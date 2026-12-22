@@ -1,0 +1,231 @@
+id: k8s-01
+title: "ليه Kubernetes؟ وأول Cluster على جهازك"
+en: Kubernetes fundamentals and your first cluster
+level: intermediate
+minutes: 30
+topics: [Kubernetes Fundamentals, Clusters]
+prereqs: [dk-14]
+objectives:
+  - تعرف Kubernetes بيحل إيه، وامتى متحتاجوش
+  - تفهم فكرة "الحالة المطلوبة"
+  - تعمل Cluster بـ 3 أجهزة بـ Kind
+  - تشغل أول تطبيق وتشوفه بيرجع لوحده
+simple: |
+  Docker عامل شاطر بيشغل صندوق على مكتب واحد. Kubernetes مدير المخزن: تقوله "عاوز 3 صناديق من ده شغالين دايمًا"، وهو يختار المكاتب، ولو مكتب اتحرق ينقل الصناديق، من غير ما تقوله إزاي.
+why: |
+  سيرفر واحد عليه Compose حلو لحد ما يقع. لما يبقى عندك 20 خدمة على 10 سيرفرات، محتاج حد يوزع ويراقب ويرجع ويحدث لوحده. ده Kubernetes.
+where: |
+  - شركات عندها خدمات كتير وفرق كتير.
+  - EKS و AKS و GKE: نفس الأوامر على أي Cloud.
+  - سؤال شبه ثابت في أي Interview لـ DevOps.
+example: |
+  شركة ناشئة بـ 4 مهندسين نقلت موقع واحد لـ Kubernetes. قعدوا 3 شهور يتعلموه بدل ما يبنوا المنتج، والفاتورة زادت. رجعوا لـ Compose على VM. بعد سنتين وعندهم 25 خدمة نقلوا تاني، والمرة دي كان قرار صح.
+sections:
+  - h: الحالة المطلوبة
+    md: |
+      بتكتب **إيه** اللي عاوزه في YAML، وبتبعته. جوه الـ Cluster في برامج اسمها **Controllers** بتلف طول الوقت:
+
+      1. إيه المطلوب؟ 3 نسخ.
+      2. إيه الموجود؟ 2.
+      3. اعمل واحدة. وارجع لـ 1.
+
+      نفس فكرة Terraform، بس دي مش بتقف. لو نسخة وقعت الساعة 3 الفجر، اللفة الجاية بترجعها.
+  - h: الكلمات الأساسية
+    md: |
+      قبل ما نبدأ:
+    diagram:
+      type: table
+      title: قاموس أول يوم
+      head: [الكلمة, يعني إيه]
+      rows:
+        - ["Cluster", "مجموعة أجهزة بيديرها Kubernetes كأنها واحد"]
+        - ["Node", "جهاز واحد من المجموعة"]
+        - ["Pod", "أصغر حاجة بتشتغل: Container أو أكتر مع بعض"]
+        - ["Deployment", "عاوز كام Pod من أنهي نسخة"]
+        - ["Service", "عنوان ثابت قدام Pods بتتغير"]
+        - ["Manifest", "ملف YAML فيه الطلب"]
+  - h: Cluster منين؟
+    md: |
+      - **على جهازك:** ‏Kind (كل Node عبارة عن Container)، أو Minikube، أو k3d. مجاني.
+      - **Managed:** ‏EKS و AKS و GKE. هما بيديروا الجزء الصعب، وبتدفع.
+      - **بنفسك على سيرفرات:** ‏kubeadm أو k3s. تحكم كامل، وشغل كتير.
+  - h: امتى متستخدموش؟
+    md: |
+      موقع واحد، وفريق صغير، ومفيش حد متفرغ له: ‏Compose على VM أو خدمة زي App Service و ECS كفاية. التعقيد ليه تمن بتدفعه كل يوم.
+commands:
+  - c: kind create cluster
+    ex: kind create cluster --name lab --config cluster.yaml
+    d: يعمل Cluster على Docker.
+  - c: kubectl get
+    ex: kubectl get pods -o wide
+    d: يعرض أي نوع. ‏`-o wide` تفاصيل، و `-o yaml` كل حاجة.
+  - c: kubectl apply
+    ex: kubectl apply -f app.yaml
+    d: ابعت الحالة المطلوبة.
+  - c: kubectl config get-contexts
+    d: أنهي Clusters عندك، وأنهي اللي عليه الدور.
+  - c: kubectl explain
+    ex: kubectl explain deployment.spec.replicas
+    d: التوثيق من جوه الـ Cluster.
+lab:
+  title: Cluster بـ 3 أجهزة، وتطبيق مبيموتش
+  goal: "هتعمل Cluster على جهازك، وتشغل تطبيق بـ 3 نسخ، وتمسح نسخة وتشوفها ترجع، وتوقف جهاز كامل."
+  tools: [WSL Ubuntu, Docker, Kind, kubectl]
+  needs: ["Docker شغال، و 6 GB رام فاضية تقريبًا"]
+  minutes: 35
+  steps:
+    - do: ثبت الأداتين.
+      cmd: |
+        mkdir -p ~/.local/bin ~/k8s; cd ~/k8s; export PATH="$HOME/.local/bin:$PATH"
+        command -v kind >/dev/null || { curl -sLo ~/.local/bin/kind https://github.com/kubernetes-sigs/kind/releases/latest/download/kind-linux-amd64; chmod +x ~/.local/bin/kind; }
+        command -v kubectl >/dev/null || { curl -sLo ~/.local/bin/kubectl "https://dl.k8s.io/release/$(curl -sL https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"; chmod +x ~/.local/bin/kubectl; }
+        kind version; kubectl version --client | head -1
+      explain: "ملفين في فولدرك، من غير sudo. ولو معالجك ARM غير `amd64` لـ `arm64`."
+      expect: "إصدارين."
+    - do: اعمل الـ Cluster.
+      cmd: |
+        cat > cluster.yaml <<'EOF'
+        kind: Cluster
+        apiVersion: kind.x-k8s.io/v1alpha4
+        nodes:
+          - role: control-plane
+            extraPortMappings:
+              - { containerPort: 30080, hostPort: 8080, listenAddress: 127.0.0.1 }
+          - role: worker
+          - role: worker
+        EOF
+        kind create cluster --name lab --config cluster.yaml --wait 90s -q; kubectl wait --for=condition=Ready node --all --timeout=90s >/dev/null
+        kubectl get nodes; docker ps --filter name=lab- --format '{{.Names}}'; kubectl config current-context
+      explain: "كل Node هو Container. والبورت 30080 جوه متوصل بـ 8080 على جهازك، هنستخدمه كتير."
+      expect: "3 Nodes حالتهم Ready، واحد منهم control-plane."
+    - do: شغل تطبيق بـ 3 نسخ.
+      cmd: |
+        cat > hello.yaml <<'EOF'
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          name: hello
+        spec:
+          replicas: 3
+          selector:
+            matchLabels: { app: hello }
+          template:
+            metadata:
+              labels: { app: hello }
+            spec:
+              containers:
+                - name: web
+                  image: nginx:1.30-alpine
+                  ports: [{ containerPort: 80 }]
+        EOF
+        kubectl apply -f hello.yaml; kubectl rollout status deployment/hello --timeout=120s; kubectl get pods -o wide | awk '{print $1, $2, $3, $7}'
+      explain: "أنت قلت 3، والـ Scheduler وزعهم على الجهازين. محددتش مين يروح فين."
+      expect: "3 Pods حالتها Running على lab-worker و lab-worker2."
+    - do: امسح نسخة وعد الثواني.
+      cmd: |
+        p=$(kubectl get pods -l app=hello -o jsonpath='{.items[0].metadata.name}'); echo "deleting $p"; kubectl delete pod "$p" --wait=false
+        sleep 3; kubectl get pods -l app=hello --no-headers | awk '{print $1, $3, $5}'
+      explain: "المطلوب 3 والموجود 2، فعمل واحدة باسم جديد. المسح هنا مش غلطة، ده طبيعي."
+      expect: "3 Pods، واحدة عمرها ثواني."
+    - do: وقف جهاز كامل.
+      cmd: |
+        docker stop lab-worker2 >/dev/null; kubectl wait --for=condition=Ready=Unknown node/lab-worker2 --timeout=100s; kubectl get nodes --no-headers | awk '{print $1, $2}'
+        docker start lab-worker2 >/dev/null; kubectl wait --for=condition=Ready node/lab-worker2 --timeout=60s
+      explain: "بياخد حوالي 40 ثانية عشان يعلن إن الجهاز وقع، وبعد 5 دقايق بيعمل الـ Pods على جهاز تاني. الصبر ده مقصود: ممكن الشبكة رمشت بس."
+      expect: "`NotReady`، وبعدها رجع Ready."
+  verify: "غير `replicas` لـ 5 في الملف واعمل apply. كام Pod على كل Node؟"
+  troubleshooting:
+    - p: "`kind create` واقف أو بيفشل."
+      s: "`docker info` الأول. وعلى WSL ارفع الرام في `.wslconfig` (‏`memory=8GB`) وبعدها `wsl --shutdown`."
+    - p: "`The connection to the server ... was refused`"
+      s: "الـ Cluster واقف أو الـ context غلط. ‏`docker start lab-control-plane lab-worker lab-worker2`."
+    - p: "بورت 8080 مستخدم."
+      s: "غير `hostPort` واعمل الـ Cluster من جديد."
+  extra: "ثبت `k9s` واتفرج على الـ Pods وأنت بتمسحها."
+  cleanup: |
+    هنستخدم نفس الـ Cluster في كل دروس المرحلة. امسح التطبيق بس:
+
+    ```Ubuntu
+    kubectl delete deployment hello
+    ```
+
+    وعشان توفر رام بين الدروس: `docker stop lab-control-plane lab-worker lab-worker2`، وبعدها `docker start` لنفس الأسماء.
+mistakes:
+  - m: "تبدأ بـ Kubernetes وأنت مش فاهم Docker."
+    fix: "أغلب المشاكل بتبقى في الصورة أو البورت. خلص مرحلة Docker."
+  - m: "أوامر من غير ما تبص على الـ context."
+    fix: "`kubectl config current-context` قبل أي أمر بيغير."
+  - m: "`kubectl create` لكل حاجة من الذاكرة."
+    fix: "ملفات YAML في Git و `apply`."
+summary:
+  - بتوصف المطلوب، والـ Controllers بتحققه وتحافظ عليه.
+  - Cluster فيه Nodes، وعليها Pods.
+  - Kind مجاني على جهازك.
+  - مش لكل مشروع.
+terms:
+  - { t: Desired State, ar: "الحالة اللي أنت طالبها." }
+  - { t: Controller, ar: "برنامج بيلف يقارن المطلوب بالموجود." }
+  - { t: Kind, ar: "Kubernetes جوه Docker، للتجربة." }
+  - { t: Context, ar: "أنهي Cluster وبأنهي مستخدم." }
+  - { t: K8s, ar: "اختصار: K وبعدها 8 حروف و s." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: المطلوب 3 نسخ وواحدة وقعت. مين بيعمل البديل؟
+    options: [Controller, أنت بأمر, Docker, الـ DNS]
+    explain: من غير تدخل.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: موقع واحد وقاعدة وفريق من اتنين. تنصحهم بإيه؟
+    options: [Compose على VM أو خدمة مدارة, Kubernetes على 5 سيرفرات, 3 Clusters, يكتبوا Orchestrator]
+    explain: أبسط حل يكفي.
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: أصغر حاجة Kubernetes بيشغلها؟
+    options: [Pod, Container, Node, Service]
+    explain: جواها Container أو أكتر.
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: أسهل طريقة تجرب على جهازك ببلاش؟
+    options: [Kind, EKS, kubeadm على 5 سيرفرات, AKS]
+    explain: كل Node عبارة عن Container.
+  - kind: tf
+    level: 1
+    ref: 0
+    q: لازم تحدد كل Pod يروح على أنهي Node.
+    answer: false
+    explain: الـ Scheduler بيختار. وتقدر تقيده لو محتاج.
+  - kind: command
+    level: 1
+    ref: 0
+    q: "ابعت الحالة المطلوبة اللي في `app.yaml`."
+    accept: ["kubectl apply -f app.yaml", "kubectl apply --filename app.yaml", "kubectl apply -f ./app.yaml"]
+    explain: ونفس الأمر للتعديل.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: كتبت أمر مسح وراح على Cluster الإنتاج. إيه اللي كان المفروض تبص عليه؟
+    options: [الـ context, الـ image, الـ replicas, الـ logs]
+    explain: وخلي لونه في الـ prompt.
+  - kind: order
+    level: 2
+    ref: 0
+    q: رتب اللي بيحصل بعد apply لـ Deployment.
+    items: [الطلب يتسجل, Controller يلاحظ إن ناقص Pods, الـ Scheduler يختار Node, الـ Node ينزل الصورة, الـ Container يشتغل]
+    explain: كل خطوة برنامج مستقل. الدرس الجاي.
+exercise:
+  q: "مديرك عاوز ينقل 3 خدمات صغيرة لـ Kubernetes عشان \"كله بيعمل كده\". اكتب 4 أسئلة تسألها قبل ما توافق."
+  answer: |
+    1. إيه المشكلة اللي عندنا دلوقتي وهو هيحلها؟ (وقوع، تحديث بيقطع، زحمة)
+    2. مين هيديره ويتناوب عليه؟
+    3. هل خدمة مدارة أبسط (ECS أو App Service أو Cloud Run) كفاية؟
+    4. كام هيزود التكلفة: الـ Control plane، وأقل عدد Nodes، ووقت الفريق؟
+
+    لو الإجابة الأولى مش واضحة، يبقى لسه بدري.
+sources:
+  - { t: "Kubernetes overview", url: "https://kubernetes.io/docs/concepts/overview/" }
+  - { t: "Kind quick start", url: "https://kind.sigs.k8s.io/docs/user/quick-start/" }

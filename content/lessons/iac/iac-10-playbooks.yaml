@@ -95,7 +95,7 @@ lab:
   title: موقع على سيرفرين من غير ما تلمسهم
   goal: "هتكتب Playbook لـ Nginx بقالب وحارس، وتشغله مرتين، وتجرب تغيير بـ check، وتنزل إعداد غلط وتشوف إنه متكسرش."
   tools: [WSL Ubuntu, Docker, Ansible]
-  needs: ["الفولدر `~/ansible/lab` من iac-09"]
+  needs: ["الفولدر `~/ansible/lab` من درس 9 في المرحلة دي"]
   minutes: 40
   steps:
     - do: سيرفرات نضيفة، و Playbook.

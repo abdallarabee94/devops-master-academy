@@ -88,7 +88,7 @@ lab:
   title: 3 سيرفرات وتليفون واحد
   goal: "هتثبت Ansible، وتعمل 3 سيرفرات تجربة بـ SSH على Docker، وتكتب Inventory، وتنفذ أوامر وتشوف الفرق بين ok و changed و unreachable."
   tools: [WSL Ubuntu, Docker, Python 3, Ansible]
-  needs: ["Docker من dk-01"]
+  needs: ["Docker من أول درس في مرحلة Docker"]
   minutes: 40
   steps:
     - do: ثبته في بيئة معزولة.

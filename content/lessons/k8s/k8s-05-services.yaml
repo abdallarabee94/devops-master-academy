@@ -1,0 +1,246 @@
+id: k8s-05
+title: "Services: عنوان ثابت لناس بتتغير"
+en: Services
+level: intermediate
+minutes: 30
+topics: [Services]
+prereqs: [k8s-04]
+objectives:
+  - تعرف ليه الـ Pod IP مينفعش
+  - تختار بين ClusterIP و NodePort و LoadBalancer
+  - تحل "الـ Service مش بيرد" بخطوات
+  - تعمل Canary بسيط بالـ Labels
+simple: |
+  موظفين خدمة العملا بيتغيروا كل يوم، بس الرقم واحد: 19xxx. الـ Service هو الرقم ده. بيعرف مين موجود وجاهز دلوقتي، ويحول المكالمة لواحد منهم.
+why: |
+  كل Pod جديد بـ IP جديد. لو التطبيق كاتب IP، هيقف مع أول تحديث. و"الـ Service مش بيرد" أشهر مشكلة عند أي حد بيبدأ.
+where: |
+  - أي كلام بين خدمتين جوه الـ Cluster.
+  - أول باب من بره.
+example: |
+  مطور قعد ساعتين: الـ Pod شغال، والـ Service موجود، و `connection refused`. أمر واحد كشفها: ‏`kubectl get endpointslice` فاضي. الـ selector مكتوب `app: frontend` والـ Label على الـ Pod `app: front-end`.
+sections:
+  - h: بيشتغل إزاي؟
+    md: |
+      1. الـ Service ليه **selector**: ‏`app: api`.
+      2. ‏Kubernetes بيكتب قايمة **EndpointSlice** فيها IP كل Pod مطابق و **Ready**.
+      3. ‏CoreDNS بيدي اسم: ‏`api.shop.svc.cluster.local`، ومن نفس الـ Namespace `api` بس.
+      4. ‏kube-proxy على كل Node بيحول العنوان الثابت لواحد من القايمة.
+
+      الـ ClusterIP مش جهاز، ده قاعدة تحويل. عشان كده `ping` عليه غالبًا مبيردش.
+  - h: الأنواع
+    md: |
+      كل واحد فوق اللي قبله:
+    diagram:
+      type: table
+      title: مين يوصله؟
+      head: [النوع, الوصول]
+      rows:
+        - ["ClusterIP", "من جوه الـ Cluster بس. الافتراضي"]
+        - ["NodePort", "بورت 30000 لـ 32767 على كل Node"]
+        - ["LoadBalancer", "الـ Cloud بيعمل Load balancer بفلوس لكل Service"]
+        - ["Headless (clusterIP: None)", "الـ DNS بيرجع IPs الـ Pods نفسها. للقواعد"]
+        - ["ExternalName", "اسم مستعار لعنوان بره"]
+  - h: port و targetPort
+    md: |
+      - `port`: اللي الناس بتكلمه على الـ Service.
+      - `targetPort`: اللي التطبيق سامع عليه جوه الـ Container.
+      - `nodePort`: اللي بره على الـ Node.
+
+      ‏`containerPort` في الـ Pod توثيق بس، مبيفتحش حاجة. وسمي البورت (`name: http`) واستخدم الاسم في targetPort، فلو الرقم اتغير مش هتعدل في مكانين.
+  - h: مش بيرد؟
+    md: |
+      امشي من جوه لبره:
+
+      1. ‏`get endpointslice`: فاضي؟ يبقى selector أو readiness.
+      2. فيه IPs؟ كلم الـ Pod IP مباشرة. مبيردش؟ التطبيق سامع على `127.0.0.1` أو بورت تاني.
+      3. الـ Pod بيرد والـ Service لأ؟ ‏targetPort غلط.
+      4. بالـ IP شغال وبالاسم لأ؟ ‏DNS أو Namespace تاني.
+  - h: توزيع
+    md: |
+      عشوائي بين الجاهزين، لكل **اتصال** مش لكل طلب. يعني gRPC و HTTP/2 بيفضلوا لازقين في Pod واحد. الحل: ‏Service mesh أو توزيع من العميل. و `sessionAffinity: ClientIP` لو عاوز نفس العميل يروح لنفس النسخة.
+commands:
+  - c: kubectl expose
+    ex: kubectl expose deployment api --port=80 --target-port=8080
+    d: يعمل Service لـ Deployment.
+  - c: kubectl get endpointslice
+    ex: kubectl get endpointslice -l kubernetes.io/service-name=api
+    d: مين فعلًا ورا الـ Service.
+  - c: kubectl port-forward svc
+    ex: kubectl port-forward svc/api 8081:80
+    d: من جهازك. ملحوظة، بيروح لـ Pod واحد بس.
+  - c: kubectl run tmp --rm -it
+    ex: kubectl run tmp --rm -it --image=nicolaka/netshoot -- bash
+    d: جهاز فحص مؤقت جوه الشبكة.
+lab:
+  title: من الاسم لحد الـ Pod، و3 أعطال
+  goal: "هتعمل Service، وتشوف التوزيع، وتوصله من جهازك، وتحل 3 أعطال مشهورة بالترتيب، وتعمل Canary بالعدد."
+  tools: [WSL Ubuntu, Kind, kubectl]
+  needs: ["الـ Cluster من درس 1 في المرحلة دي"]
+  minutes: 35
+  steps:
+    - do: تطبيق بيقول مين رد.
+      cmd: |
+        mkdir -p ~/k8s/svc && cd ~/k8s/svc; kubectl create namespace svc; kubectl config set-context --current --namespace=svc >/dev/null
+        cat > api.yaml <<'EOF'
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata: { name: api }
+        spec:
+          replicas: 3
+          selector: { matchLabels: { app: api, track: stable } }
+          template:
+            metadata: { labels: { app: api, track: stable } }
+            spec:
+              terminationGracePeriodSeconds: 2
+              containers:
+                - name: api
+                  image: python:3.14-slim
+                  command: [python, -u, -c]
+                  args:
+                    - |
+                      import http.server, os
+                      class H(http.server.BaseHTTPRequestHandler):
+                          def do_GET(s):
+                              s.send_response(200); s.end_headers(); s.wfile.write(f"{os.environ['V']} from {os.environ['HOSTNAME']}\n".encode())
+                      http.server.ThreadingHTTPServer(("", 8000), H).serve_forever()
+                  env: [{ name: V, value: v1 }]
+                  ports: [{ name: http, containerPort: 8000 }]
+                  readinessProbe: { httpGet: { path: /, port: http }, periodSeconds: 1 }
+        ---
+        apiVersion: v1
+        kind: Service
+        metadata: { name: api }
+        spec:
+          selector: { app: api }
+          ports: [{ name: http, port: 80, targetPort: http }]
+        EOF
+        kubectl apply -f api.yaml; kubectl rollout status deployment/api --timeout=60s | tail -1; kubectl run box --image=nicolaka/netshoot:latest --image-pull-policy=IfNotPresent -- sleep infinity >/dev/null; kubectl wait --for=condition=Ready pod/box --timeout=60s >/dev/null
+        kubectl get svc api --no-headers | awk '{print $2, $3, $5}'; kubectl get endpointslice -l kubernetes.io/service-name=api -o jsonpath='{range .items[0].endpoints[*]}{.addresses[0]} {.conditions.ready}{"\n"}{end}'
+        kubectl exec box -- sh -c 'dig +short +search api; for i in $(seq 30); do curl -s api; done | sort | uniq -c'
+      explain: "العنوان الثابت غير عناوين الـ Pods التلاتة. والتوزيع عشوائي، فالأرقام مش متساوية بالظبط."
+      expect: "ClusterIP، و 3 عناوين `true`، و 30 طلب على 3 Pods."
+    - do: من جهازك.
+      cmd: |
+        kubectl port-forward svc/api 8091:80 >/dev/null & f=$!; sleep 2; curl -s localhost:8091; kill $f
+        kubectl patch svc api -p '{"spec":{"type":"NodePort","ports":[{"name":"http","port":80,"targetPort":"http","nodePort":30080}]}}'; curl -s --retry 10 --retry-delay 1 --retry-connrefused localhost:8080
+      explain: "port-forward للتجربة. و NodePort فتح 30080 على كل Node، والـ Cluster بتاعنا موصله بـ 8080 على جهازك."
+      expect: "رد مرتين، من port-forward ومن 8080."
+    - do: "عطل 1: selector غلط."
+      cmd: |
+        ask() { kubectl exec box -- curl -s -m 2 -o /dev/null -w "$1 -> %{http_code} %{errormsg}\n" "$2"; true; }
+        kubectl patch svc api -p '{"spec":{"selector":{"app":"API"}}}' >/dev/null; sleep 1; ask name http://api
+        kubectl get endpointslice -l kubernetes.io/service-name=api -o jsonpath='endpoints: {.items[0].endpoints}{"\n"}'; kubectl get pods -l app=api --show-labels --no-headers | head -1 | awk '{print $NF}'
+        kubectl patch svc api -p '{"spec":{"selector":{"app":"api"}}}' >/dev/null
+      explain: "القايمة فاضية فمفيش مين يرد. قارن الـ selector بالـ labels حرف حرف."
+      expect: "فشل اتصال، و endpoints فاضية."
+    - do: "عطل 2 و 3: بورت غلط، و Namespace تاني."
+      cmd: |
+        kubectl patch svc api --type=json -p '[{"op":"replace","path":"/spec/ports/0/targetPort","value":9999}]' >/dev/null; sleep 1; ask service http://api
+        ip=$(kubectl get pod -l app=api -o jsonpath='{.items[0].status.podIP}'); ask "pod itself" "http://$ip:8000"
+        kubectl patch svc api --type=json -p '[{"op":"replace","path":"/spec/ports/0/targetPort","value":"http"}]' >/dev/null
+        kubectl run far -n default --rm -i --restart=Never -q --image=curlimages/curl:latest --image-pull-policy=IfNotPresent -- sh -c 'curl -s -m 3 api || echo "api: not found from default"; curl -s -m 3 api.svc'
+      explain: "الـ Pod بيرد والـ Service لأ، يبقى targetPort. ومن Namespace تاني لازم الاسم ومعاه الـ Namespace."
+      expect: "service 000 و pod itself 200، و `not found` وبعدها رد بـ `api.svc`."
+    - do: Canary بالعدد.
+      cmd: |
+        sed -n '1,/^---/p' api.yaml | sed 's/name: api }$/name: api-canary }/; s/track: stable/track: canary/g; s/replicas: 3/replicas: 1/; s/value: v1/value: v2/; /^---/d' | kubectl apply -f -; kubectl rollout status deployment/api-canary --timeout=60s | tail -1
+        kubectl exec box -- sh -c 'for i in $(seq 200); do curl -s api; done | cut -d" " -f1 | sort | uniq -c'
+        kubectl delete deployment api-canary >/dev/null; kubectl patch svc api -p '{"spec":{"type":"ClusterIP"}}' >/dev/null
+      explain: "الـ Service بيختار `app: api` من الاتنين، فالجديد أخد حوالي الربع (1 من 4). بسيط، بس النسبة مربوطة بالعدد."
+      expect: "حوالي 150 v1 و 50 v2."
+  verify: "اعمل Service تاني headless لنفس الـ Pods، وقارن رد `dig` بين الاتنين."
+  troubleshooting:
+    - p: "`provided port is already allocated` على 30080."
+      s: "Service تاني ماسكه. ‏`kubectl get svc -A | grep 30080`."
+    - p: "Service من نوع LoadBalancer فاضل `<pending>`."
+      s: "طبيعي على Kind، مفيش Cloud. استخدم NodePort أو `cloud-provider-kind`."
+  extra: "اضرب 1000 طلب من اتصال واحد (‏`curl` بـ keep-alive) وشوف إن كلهم راحوا لنفس الـ Pod."
+  cleanup: |
+    ```Ubuntu
+    kubectl config set-context --current --namespace=default; kubectl delete namespace svc
+    ```
+  cost: |
+    على EKS أو AKS كل Service من نوع LoadBalancer ممكن يبقى Load balancer بيتحاسب بالساعة. ‏10 خدمات يعني 10 فواتير. استخدم Ingress واحد قدامهم، وامسح الـ Services قبل ما تمسح الـ Cluster عشان متفضلش الموازنات شغالة لوحدها.
+mistakes:
+  - m: "تكتب Pod IP في الإعدادات."
+    fix: "اسم الـ Service."
+  - m: "التطبيق سامع على `127.0.0.1`."
+    fix: "`0.0.0.0`، وإلا محدش بره الـ Container هيوصله."
+  - m: "LoadBalancer لكل خدمة."
+    fix: "ClusterIP، و Ingress واحد بره."
+summary:
+  - selector ثم EndpointSlice ثم توزيع.
+  - ClusterIP جوه، و NodePort للتجربة، و LoadBalancer على الـ Cloud.
+  - "port للناس، و targetPort للتطبيق."
+  - endpoints فاضية؟ selector أو readiness.
+terms:
+  - { t: Service, ar: "عنوان ثابت قدام مجموعة Pods." }
+  - { t: ClusterIP, ar: "عنوان جوه الـ Cluster بس." }
+  - { t: EndpointSlice, ar: "قايمة الـ Pods الجاهزين ورا الـ Service." }
+  - { t: Headless Service, ar: "من غير عنوان ثابت، بيرجع عناوين الـ Pods." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: خدمة بتتنادى من جوه الـ Cluster بس. أنهي نوع؟
+    options: [ClusterIP, NodePort, LoadBalancer, ExternalName]
+    explain: الافتراضي والأأمن.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: "`get endpointslice` فاضي والـ Pods شغالة. أول شك؟"
+    options: [الـ selector أو readiness, الـ DNS, حجم الـ Node, الصورة]
+    explain: الاتنين بيمنعوا الـ Pod من القايمة.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: الـ Pod IP بيرد على 8000 والـ Service مبيردش. ليه؟
+    options: [targetPort غلط, الـ Pod واقع, الـ Node واقع, الـ Label ناقص]
+    explain: لو الـ Label ناقص كانت القايمة هتبقى فاضية.
+  - kind: fill
+    level: 2
+    ref: 0
+    q: "من Namespace تاني، عاوز تكلم Service اسمه `db` في `shop`. اكتب أقصر اسم."
+    accept: ["db.shop", "http://db.shop", "db.shop.svc", "db.shop.svc.cluster.local"]
+    explain: الاسم، نقطة، الـ Namespace.
+  - kind: tf
+    level: 2
+    ref: 0
+    q: الـ ping على ClusterIP أحسن طريقة تتأكد إن الـ Service شغال.
+    answer: false
+    explain: جرب البورت بـ curl أو nc.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: "التطبيق سامع على 8000، والناس بتكلم الـ Service على 80. الصح؟"
+    options: ["port: 80 و targetPort: 8000", "port: 8000 و targetPort: 80", "nodePort: 80", "containerPort: 80 بس"]
+    explain: port هو باب الـ Service.
+  - kind: scenario
+    level: 3
+    ref: 4
+    q: خدمة gRPC بـ 10 نسخ وواحدة بس عليها كل الضغط. ليه؟
+    options: [اتصال واحد طويل والتوزيع بيحصل وقت الاتصال, الـ DNS واقع, الـ replicas غلط, الـ limits]
+    explain: محتاج توزيع على مستوى الطلب.
+  - kind: order
+    level: 2
+    ref: 3
+    q: رتب فحص Service مبيردش.
+    items: [endpointslice, الـ Pod IP مباشرة, الـ Service بالـ IP, الـ Service بالاسم]
+    explain: من جوه لبره.
+exercise:
+  q: "تطبيقك بيكلم قاعدة على RDS بره الـ Cluster. اكتب Service يخلي الكود يستخدم الاسم `db`، وقول ميزته."
+  answer: |
+    ```yaml
+    apiVersion: v1
+    kind: Service
+    metadata: { name: db }
+    spec:
+      type: ExternalName
+      externalName: shop-prod.abc123.eu-central-1.rds.amazonaws.com
+    ```
+
+    الكود واحد في كل البيئات: على dev الـ `db` ممكن يبقى Pod، وعلى prod عنوان RDS. خد بالك: شهادة TLS هتبقى باسم RDS مش `db`، فلو بتتحقق من الاسم استخدم العنوان الحقيقي في الإعدادات.
+sources:
+  - { t: "Service", url: "https://kubernetes.io/docs/concepts/services-networking/service/" }
+  - { t: "Debug Services", url: "https://kubernetes.io/docs/tasks/debug/debug-application/debug-service/" }

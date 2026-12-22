@@ -75,7 +75,7 @@ lab:
   title: شبكة، وحارس، و VM خاصة
   goal: "هتكتب VNet و NSG و VM من غير Public IP بـ Bicep، وتعمل محاكي بيقرا الـ ARM ويقولك مين يعدي وبأنهي قاعدة، وتكتشف ثغرة."
   tools: [WSL Ubuntu, Bicep, Python 3]
-  needs: ["Bicep من درس cloud-15"]
+  needs: ["Bicep من درس 15 في المرحلة دي"]
   minutes: 35
   steps:
     - do: اكتب الملف.

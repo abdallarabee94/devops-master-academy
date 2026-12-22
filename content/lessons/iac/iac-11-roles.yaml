@@ -84,7 +84,7 @@ lab:
   title: Role بأسرار مشفرة
   goal: "هتقسم المشروع لـ Role، وتشوف ترتيب المتغيرات بعينك، وتشفر باسورد، وتخلي الـ Role يرفض مدخل غلط."
   tools: [WSL Ubuntu, Docker, Ansible]
-  needs: ["الفولدر `~/ansible/lab` من iac-09"]
+  needs: ["الفولدر `~/ansible/lab` من درس 9 في المرحلة دي"]
   minutes: 40
   steps:
     - do: ابني الـ Role.

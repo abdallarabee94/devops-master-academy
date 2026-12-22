@@ -81,7 +81,7 @@ lab:
   title: معالج ملفات CSV
   goal: "هتكتب Lambda بتقرا CSV من S3 وتكتب ملخص JSON، وتختبرها من غير AWS، وبعدها تنشرها وتربطها بالـ bucket وتعمل Alias وترجع."
   tools: [WSL Ubuntu, moto, AWS CLI, Python 3]
-  needs: ["المعمل من درس cloud-01"]
+  needs: ["المعمل من درس 1 في المرحلة دي"]
   minutes: 35
   steps:
     - do: اكتب الـ Function.

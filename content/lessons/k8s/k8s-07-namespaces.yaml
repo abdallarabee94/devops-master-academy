@@ -1,0 +1,255 @@
+id: k8s-07
+title: "Namespaces والصلاحيات والحصص"
+en: Namespaces, RBAC and quotas
+level: intermediate
+minutes: 25
+topics: [Namespaces]
+prereqs: [k8s-06]
+objectives:
+  - تقسم الـ Cluster لفرق وبيئات
+  - تدي كل فريق صلاحية على مكانه بس بـ RBAC
+  - تمنع فريق ياكل الموارد كلها
+  - تعرف الـ Namespace مش بيعزل إيه
+simple: |
+  عمارة إدارية: كل شركة ليها دور، وكارت الدخول بيفتح دورها بس، وليها حصة كهربا. الـ Namespace هو الدور. بس خد بالك، السلم والمواسير مشتركين: لو حد غرق دوره ممكن ينقط على اللي تحته.
+why: |
+  من غير تقسيم، أي حد يقدر يمسح أي حاجة، وتجربة فريق ممكن توقع الإنتاج. وده أول طلب هييجيلك كـ DevOps: "اعمل مكان للفريق الجديد".
+where: |
+  - Cluster مشترك بين فرق.
+  - فصل monitoring و ingress عن التطبيقات.
+  - بيئة مؤقتة لكل Pull request.
+example: |
+  متدرب كتب `kubectl delete deployment --all` وهو فاكر نفسه على dev. كان معاه صلاحية أدمن على كل حاجة. بعد ساعتين رجوع، بقى كل فريق معاه Role على الـ Namespace بتاعه، والإنتاج قراية بس.
+sections:
+  - h: بيقسم إيه؟
+    md: |
+      - **جوه الـ Namespace:** ‏Pods و Services و Secrets و Roles. نفس الاسم ينفع يتكرر في اتنين.
+      - **بره:** ‏Nodes و PersistentVolumes و StorageClasses و ClusterRoles.
+
+      الجاهزين: `default` (متستخدموش للشغل)، و `kube-system` (متلمسوش)، و `kube-public`، و `kube-node-lease`.
+  - h: RBAC
+    md: |
+      4 كلمات:
+    diagram:
+      type: table
+      title: مين يعمل إيه فين
+      head: [النوع, بيقول]
+      rows:
+        - ["Role", "مسموح get و list على pods جوه Namespace"]
+        - ["ClusterRole", "نفسه بس قابل للاستخدام في أي مكان"]
+        - ["RoleBinding", "الشخص أو الفريق ده معاه الدور ده **هنا**"]
+        - ["ClusterRoleBinding", "معاه **في كل مكان**. خد بالك"]
+
+  - h: مين الناس؟
+    md: |
+      - **بني آدم:** ‏Kubernetes معندوش جدول مستخدمين. بييجوا من شهادة أو IAM أو OIDC (‏Entra ID مثلًا)، ومعاهم Groups.
+      - **برنامج:** ‏**ServiceAccount**. كل Pod بياخد واحد. اللي مش محتاج يكلم الـ API: ‏`automountServiceAccountToken: false`.
+
+      أدوار جاهزة: `view` و `edit` و `admin` و `cluster-admin`. مفيش "منع": أي حاجة مش مسموحة صراحة ممنوعة.
+  - h: الحصص
+    md: |
+      - **ResourceQuota:** أقصى مجموع للـ Namespace كله.
+      - **LimitRange:** قيم افتراضية وحدود لكل Container.
+
+      لو حطيت Quota على الذاكرة، أي Pod من غير requests هيترفض. عشان كده الاتنين مع بعض.
+  - h: اللي مش بيعزله
+    md: |
+      الشبكة مفتوحة بين الـ Namespaces لحد ما تكتب NetworkPolicy، والأجهزة مشتركة، ونفس الـ Kernel. لو عميلين مش واثقين في بعض، ‏Clusters منفصلة أو vCluster. و **Pod Security** بـ Label على الـ Namespace بيمنع الـ Pods الخطرة.
+commands:
+  - c: kubectl config set-context --current --namespace
+    ex: kubectl config set-context --current --namespace=shop
+    d: يثبت الـ Namespace الافتراضي. أو أداة `kubens`.
+  - c: kubectl auth can-i
+    ex: kubectl auth can-i delete pods -n shop --as=mona
+    d: يجرب صلاحية من غير ما تبقى الشخص.
+  - c: kubectl create rolebinding
+    ex: kubectl create rolebinding devs --clusterrole=edit --group=shop-devs -n shop
+    d: يدي مجموعة دور جاهز في مكان واحد.
+  - c: kubectl describe quota
+    d: المستخدم من المسموح.
+  - c: kubectl api-resources --namespaced=false
+    d: الأنواع اللي بره الـ Namespaces.
+lab:
+  title: مكان لفريق جديد
+  goal: "هتعمل Namespace لفريق بصلاحياته وحصته وحمايته، وتجرب كمستخدم حقيقي بشهادة، وتشوف 4 طلبات بتترفض."
+  tools: [WSL Ubuntu, Kind, kubectl, openssl]
+  needs: ["الـ Cluster من درس 1 في المرحلة دي"]
+  minutes: 35
+  steps:
+    - do: ملف واحد بيجهز الفريق.
+      cmd: |
+        mkdir -p ~/k8s/team && cd ~/k8s/team
+        cat > shop.yaml <<'EOF'
+        apiVersion: v1
+        kind: Namespace
+        metadata:
+          name: shop
+          labels:
+            team: shop
+            pod-security.kubernetes.io/enforce: baseline
+            pod-security.kubernetes.io/warn: restricted
+        ---
+        apiVersion: v1
+        kind: ResourceQuota
+        metadata: { name: shop, namespace: shop }
+        spec:
+          hard: { requests.cpu: "1", requests.memory: 512Mi, limits.memory: 1Gi, pods: "10", services.loadbalancers: "0" }
+        ---
+        apiVersion: v1
+        kind: LimitRange
+        metadata: { name: defaults, namespace: shop }
+        spec:
+          limits:
+            - type: Container
+              defaultRequest: { cpu: 50m, memory: 64Mi }
+              default: { memory: 128Mi }
+              max: { memory: 512Mi }
+        ---
+        apiVersion: rbac.authorization.k8s.io/v1
+        kind: RoleBinding
+        metadata: { name: devs, namespace: shop }
+        roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit }
+        subjects: [{ kind: Group, name: shop-devs, apiGroup: rbac.authorization.k8s.io }]
+        EOF
+        kubectl apply -f shop.yaml; kubectl describe quota shop -n shop | tail -5
+      explain: "ده قالب بتكرره لكل فريق، وفي Git. ومنعنا LoadBalancer عشان الفاتورة."
+      expect: "5 أسطر والمستخدم 0."
+    - do: اعمل مستخدمة بشهادة.
+      cmd: |
+        openssl req -new -newkey ed25519 -nodes -keyout mona.key -out mona.csr -subj "/O=shop-devs/CN=mona" 2>/dev/null
+        kubectl apply -f - >/dev/null <<EOF
+        apiVersion: certificates.k8s.io/v1
+        kind: CertificateSigningRequest
+        metadata: { name: mona }
+        spec: { request: $(base64 -w0 < mona.csr), signerName: kubernetes.io/kube-apiserver-client, expirationSeconds: 86400, usages: [client auth] }
+        EOF
+        kubectl certificate approve mona; sleep 2; kubectl get csr mona -o jsonpath='{.status.certificate}' | base64 -d > mona.crt
+        kubectl config view --minify --flatten > mona.kubeconfig; export M=mona.kubeconfig
+        kubectl --kubeconfig $M config set-credentials mona --client-key=mona.key --client-certificate=mona.crt --embed-certs >/dev/null; kubectl --kubeconfig $M config set-context --current --user=mona --namespace=shop >/dev/null
+        kubectl --kubeconfig $M auth whoami | grep -E "Username|Groups"
+      explain: "‏CN هو الاسم، و O هي المجموعة. الشهادة يوم واحد، لأن مفيش طريقة سهلة تلغي شهادة. في الشغل الدخول بيبقى بـ OIDC أو IAM."
+      expect: "`mona` ومجموعة `shop-devs`."
+    - do: جربي كأنك منى.
+      cmd: |
+        k() { kubectl --kubeconfig mona.kubeconfig "$@"; }
+        k create deployment web --image=nginx:1.30-alpine >/dev/null; k rollout status deployment/web --timeout=60s | tail -1
+        k get pods -n kube-system 2>&1 | cut -c1-110; k get nodes 2>&1 | cut -c1-90; k create rolebinding me --clusterrole=admin --user=mona 2>&1 | cut -c1-110
+        k auth can-i --list | grep -cE "create"
+      explain: "تقدر تشتغل في مكانها، وماتشوفش غيره، ومتقدرش تدي نفسها صلاحية أكتر."
+      expect: "نشر ناجح، و 3 مرات `Forbidden`."
+    - do: الحصة والحدود.
+      cmd: |
+        kubectl get pod -n shop -l app=web -o jsonpath='{.items[0].spec.containers[0].resources}{"\n"}'
+        k scale deployment web --replicas=30 >/dev/null; sleep 4; k get deployment web --no-headers | awk '{print $2}'
+        k get events --field-selector reason=FailedCreate -o jsonpath='{.items[-1:].message}' | grep -oE "exceeded quota.*" | cut -c1-140
+        k run big --image=nginx:1.30-alpine --overrides='{"spec":{"containers":[{"name":"big","image":"nginx:1.30-alpine","resources":{"limits":{"memory":"2Gi"}}}]}}' 2>&1 | grep -oE "maximum memory.*"
+      explain: "الـ LimitRange حط قيم للي نسيها، والـ Quota وقفت التوسع. باقي الـ Cluster محسش بحاجة."
+      expect: "requests اتحطت لوحدها، وعدد أقل من 30، و `exceeded quota`، ورفض الـ 2Gi."
+    - do: Pod خطر، والتنضيف.
+      cmd: |
+        k run root --image=busybox:1.37 --privileged -- sleep 9 2>&1 | grep -oE "violates PodSecurity.*" | cut -c1-90
+        kubectl run root -n default --image=busybox:1.37 --privileged --dry-run=server -- sleep 9
+        kubectl delete namespace shop; kubectl delete csr mona; rm -f mona.*
+      explain: "حاوية privileged يعني root على الـ Node. ‏`baseline` منعها هنا، و default لسه مفتوح. ومسح الـ Namespace بيمسح كل اللي جواه من غير رجوع."
+      expect: "`violates PodSecurity \"baseline`، والتاني عدى، وبعدها المسح."
+  verify: "اكتب Role يخلي ServiceAccount اسمه `deployer` يعمل patch لـ Deployments بس، واتأكد بـ `can-i`."
+  troubleshooting:
+    - p: "Namespace واقف على `Terminating`."
+      s: "حاجة جواه عليها finalizer مستنية. ‏`kubectl get namespace X -o yaml` هيقول أنهي نوع. صلح السبب، ومتشيلش الـ finalizers بإيدك إلا وأنت فاهم."
+    - p: "Pods مبتتعملش والـ Deployment ساكت."
+      s: "‏`describe replicaset` أو الأحداث. الرفض بسبب Quota بيظهر هناك مش على الـ Deployment."
+  extra: "اقرا عن Hierarchical Namespaces أو vCluster، وامتى يبقى Cluster لوحده أبسط."
+  cleanup: |
+    الـ Lab نضف نفسه. امسح `~/k8s/team` لو مش محتاجه.
+mistakes:
+  - m: "cluster-admin لكل المطورين."
+    fix: "`edit` في الـ Namespace بتاعهم بـ RoleBinding."
+  - m: "كل حاجة في `default`."
+    fix: "Namespace لكل تطبيق أو فريق من أول يوم."
+  - m: "تفتكر إن الـ Namespace بيقفل الشبكة."
+    fix: "NetworkPolicy. درس الشبكات."
+summary:
+  - تقسيم للأسماء والصلاحيات والحصص.
+  - RoleBinding هنا، و ClusterRoleBinding في كل مكان.
+  - Quota و LimitRange مع بعض.
+  - مش عزل كامل.
+terms:
+  - { t: Namespace, ar: "قسم جوه الـ Cluster." }
+  - { t: RBAC, ar: "صلاحيات بالأدوار." }
+  - { t: ServiceAccount, ar: "هوية لبرنامج جوه الـ Cluster." }
+  - { t: ResourceQuota, ar: "سقف لمجموع موارد الـ Namespace." }
+  - { t: Pod Security, ar: "مستويات بتمنع Pods خطرة." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: أنهي واحد مش تبع Namespace؟
+    options: [Node, Pod, Secret, Service]
+    explain: الأجهزة بتاعة الـ Cluster كله.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: عاوز فريق يعدل في `shop` بس. تستخدم؟
+    options: [RoleBinding على ClusterRole edit في shop, ClusterRoleBinding على edit, cluster-admin, نسخة من ملف الأدمن]
+    explain: الدور عام، والربط محلي.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: بعد ما حطيت Quota على الذاكرة، Pods من غير requests بقت بتترفض. الحل؟
+    options: [LimitRange بقيم افتراضية, تشيل الـ Quota, Namespace تاني, restart]
+    explain: ومع الوقت الفرق تكتب أرقامها.
+  - kind: tf
+    level: 2
+    ref: 4
+    q: Pod في dev ميقدرش يكلم Pod في prod لأنهم في Namespaces مختلفة.
+    answer: false
+    explain: الشبكة مفتوحة افتراضيًا.
+  - kind: command
+    level: 2
+    ref: 1
+    q: "هل `mona` تقدر تمسح pods في `prod`؟ اكتب الأمر."
+    accept: ["kubectl auth can-i delete pods -n prod --as=mona", "kubectl auth can-i delete pods --namespace=prod --as=mona", "kubectl auth can-i delete pods --as=mona -n prod", "kubectl auth can-i delete pods --as mona -n prod", "kubectl auth can-i delete pod -n prod --as=mona"]
+    explain: رد yes أو no.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: Pod مبيكلمش الـ Kubernetes API خالص. الأحسن؟
+    options: ["automountServiceAccountToken: false", "cluster-admin", "token جديد كل يوم", "hostNetwork"]
+    explain: أقل حاجة تتسرق.
+  - kind: scenario
+    level: 3
+    ref: 4
+    q: بتستضيف عملاء مختلفين بيشغلوا كود من عندهم. Namespaces كفاية؟
+    options: ["لأ، Clusters منفصلة أو عزل أقوى", "آه دايمًا", "آه لو فيه Quota", "بس لو Labels"]
+    explain: نفس الـ Kernel ونفس الأجهزة.
+  - kind: bug
+    level: 2
+    ref: 1
+    q: "الهدف يقرا pods في `dev`. الغلطة؟"
+    code: |
+      kubectl create clusterrolebinding ali --clusterrole=view --user=ali
+    options: [ادته قراية على كل الـ Namespaces, view بيمسح, ناقص group, الاسم قصير]
+    explain: "rolebinding ومعاه `-n dev`."
+exercise:
+  q: "اكتب Role و RoleBinding لـ ServiceAccount اسمه `ci` يقدر يحدث صورة Deployment ويستنى الـ rollout في `shop` بس، من غير ما يقرا الأسرار."
+  answer: |
+    ```yaml
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: Role
+    metadata: { name: deployer, namespace: shop }
+    rules:
+      - { apiGroups: [apps], resources: [deployments], verbs: [get, list, watch, patch] }
+      - { apiGroups: [apps], resources: [replicasets], verbs: [get, list, watch] }
+      - { apiGroups: [""], resources: [pods], verbs: [get, list, watch] }
+    ---
+    apiVersion: rbac.authorization.k8s.io/v1
+    kind: RoleBinding
+    metadata: { name: ci, namespace: shop }
+    roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: deployer }
+    subjects: [{ kind: ServiceAccount, name: ci, namespace: shop }]
+    ```
+
+    خد بالك: اللي يقدر يعدل Deployment يقدر يركب أي Secret جوه Pod ويقراه. لو ده خطر، النشر يبقى من GitOps جوه الـ Cluster، والـ CI يكتب في Git بس.
+sources:
+  - { t: "Namespaces", url: "https://kubernetes.io/docs/concepts/overview/working-with-objects/namespaces/" }
+  - { t: "RBAC", url: "https://kubernetes.io/docs/reference/access-authn-authz/rbac/" }

@@ -69,7 +69,7 @@ lab:
   title: خدمة الفواتير
   goal: "هتبني المشروع من Template، وتشغل خط المعالجة كله محليًا، وتشوف رسالة بايظة في الـ DLQ، وتحسب التكلفة بتصميمين، وتمسح وتثبت."
   tools: [WSL Ubuntu, moto, AWS CLI, Python 3, cfn-lint]
-  needs: ["المعمل من درس cloud-01"]
+  needs: ["المعمل من درس 1 في المرحلة دي"]
   minutes: 50
   steps:
     - do: اكتب الـ Template.

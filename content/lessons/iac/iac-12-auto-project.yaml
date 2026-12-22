@@ -60,7 +60,7 @@ lab:
   title: 4 سيرفرات، و Roles، وتحديث، وكارثة
   goal: "Terraform هيعمل 4 سيرفرات و Inventory، و Ansible هيبني التطبيق، وهتحدثه تحت الضغط، وتمسح سيرفر وترجعه."
   tools: [WSL Ubuntu, Docker, Terraform, Ansible]
-  needs: ["`~/ansible/lab` من iac-09", "Terraform من iac-01"]
+  needs: ["`~/ansible/lab` من درس 9 في المرحلة دي", "Terraform من درس 1 في المرحلة دي"]
   minutes: 75
   steps:
     - do: السيرفرات بـ Terraform.

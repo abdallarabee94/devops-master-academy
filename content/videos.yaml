@@ -198,3 +198,100 @@ cloud-13:
 cloud-15:
   - { id: TOGe50KKpUw, title: "Introduction to Cloud (المقدمة)Microsoft Azure Fundamentals | AZ-900 By Mohamed Zohdy- شرح عربي", channel: Mohamed Zohdy - محمد زهدي, lang: ar, level: 1, duration: "15:14", about: "أول حلقة في كورس Azure للمبتدئين." }
   - { id: Qf7S7J621Yk, title: "AZ-104 | What is Azure Entra ID (Azure AD) | شرح بالعربي", channel: "The Cloud Warrior | Azure بالعربي", lang: ar, level: 2, about: "الهوية والـ Tenants والـ Subscriptions." }
+cicd-01:
+  - { id: "l_ih7lVHBII", title: "شرح مفصل (CI/CD) Continuous Integration و continuous delivery و continuous deployment", channel: "Abd AbuGhazaleh - عبد ابوغزالة", lang: ar, level: 1, duration: "14:12", about: "الفكرة كلها في ربع ساعة." }
+cicd-02:
+  - { id: "0LYJx43ku_4", title: "CI/CD from Scratch | in Arabic", channel: "DevOps with David", lang: ar, level: 2, duration: "1:44:59", about: "بث كامل من الصفر وبيبني مثال." }
+cicd-03:
+  - { id: "4kdu6wGnT0o", title: "CI/CD for Beginners: Stop Bad AI Code Before It Ships (GitHub Actions)", channel: "Code Aether By Walaa", lang: ar, level: 2, about: "Lint و Tests كبوابة قبل الدمج." }
+cicd-04:
+  - { id: "7gJFHjXscr8", title: "كورس GitHub Actions كامل بالعربي من الصفر للاحتراف (3 ساعات)", channel: "Ahmed Elfakharany", lang: ar, level: 2, duration: "3:12:16", about: "كورس كامل بالعربي." }
+  - { id: "iUrQWj-S2iE", title: "GitHub Actions Explained with a Practical Project (Demo)", channel: "Infra Inspector with Alaa", lang: ar, level: 2, about: "مشروع عملي من البداية للنشر." }
+cicd-05:
+  - { id: "9udPq2jDFZY", title: "مفهوم CICD واستخدامه على Jenkins و GitHub Actions - أساسيات SSH والتشفير والويب هوكس", channel: "Ali Aljaffer", lang: ar, level: 2, about: "تثبيت Jenkins و Pipeline ومقارنة بـ Actions." }
+cicd-06:
+  - { id: "S-kpjjeDZGw", title: "GitLab CI/CD from Zero to Hero (Full Course in Arabic)", channel: "Ahmed Elfakharany", lang: ar, level: 2, duration: "49:29", about: "Pipeline كامل على GitLab بالعربي." }
+cicd-08:
+  - { id: "AWVTKBUnoIg", title: "Top 5 Most-Used Deployment Strategies", channel: "ByteByteGo", lang: en, level: 2, about: "مقارنة سريعة بالرسوم." }
+cicd-09:
+  - { id: "23EghFNQdj4", title: "What is Blue Green Deployment?", channel: "Telusko", lang: en, level: 1, duration: "6:50", about: "Blue-Green في 7 دقايق." }
+  - { id: "fn2iMTdkdNA", title: "Kubernetes Blue Green Deployment Strategy Explained (Hands-On) | Kubernetes | DevOps | Zero Downtime", channel: "Aman Pathak", lang: en, level: 2, duration: "14:38", about: "تطبيق عملي." }
+cicd-10:
+  - { id: "ji6ODDnSId4", title: "Kubernetes Canary Deployment Strategy Explained (Hands-On) | Progressive Rollout | DevOps", channel: "Aman Pathak", lang: en, level: 2, about: "Canary خطوة خطوة." }
+  - { id: "0QhUhrWGB9k", title: "Kubernetes Deployment Strategies with Demos | Canary | Blue Green | Rolling Update", channel: "Abhishek.Veeramalla", lang: en, level: 3, duration: "51:58", about: "التلاتة بالتطبيق." }
+cicd-11:
+  - { id: "1121pbK1_jk", title: "أتمتة اﻹصدار والنشر وغيرها | Github Actions باستخدام CI/CD Pipelines شرح عملي لل", channel: "Saad Sayed", lang: ar, level: 3, about: "بناء Pipeline كامل بالعربي." }
+iac-01:
+  - { id: "3p0AQ_f9AgY", title: "Terraform بالعربي | Infrastructure as Code يعني ايه", channel: "Codographia", lang: ar, level: 1, duration: "17:13", about: "الفكرة قبل الأداة." }
+  - { id: "BRYwPc5bfi8", title: "إتعلم تيرافورم الآن — مهما كان تخصصك التقني - HashiCorp Terraform", channel: "DolfinED", lang: ar, level: 1, about: "ليه تتعلمه." }
+iac-02:
+  - { id: "pWVrbQhPGXg", title: "Terraform بالعربي | Terraform يعني ايه", channel: "Codographia", lang: ar, level: 1, duration: "17:16", about: "الأداة وطريقة شغلها." }
+  - { id: "Op5jZTQaUgo", title: "Terraform Arabic شرح كورس عربي", channel: "CloudKode", lang: ar, level: 2, duration: "1:31:57", about: "كورس كامل في ساعة ونص." }
+iac-03:
+  - { id: "cQZH6feHszI", title: "إنشاء بينة تحتية باستخدام Terraform علي AWS", channel: "Codographia", lang: ar, level: 2, duration: "7:43", about: "أول موارد على AWS." }
+  - { id: "lvAvkb2F93I", title: "Terraform بالعربي | Providers in Terraform", channel: "Codographia", lang: ar, level: 2, duration: "9:04", about: "الـ Providers." }
+iac-04:
+  - { id: "6f2i70oVuiY", title: "(10) Terraform for beginners | تيرافورم للمبتدئين", channel: "DolfinED", lang: ar, level: 2, duration: "3:09:26", about: "كورس طويل بالعربي لو عاوز تفاصيل أكتر." }
+iac-05:
+  - { id: "igQzPULjmr0", title: "Terraform State File شرح", channel: "JohnyDev", lang: ar, level: 2, about: "الـ State لوحده." }
+iac-06:
+  - { id: "7xngnjfIlK4", title: "Complete Terraform Course - From BEGINNER to PRO! (Learn Infrastructure as Code)", channel: "DevOps Directive", lang: en, level: 3, about: "جزء Project Organization + Modules في نص الكورس." }
+iac-07:
+  - { id: "joTCUO1H0c8", title: "Managing Multi-Environment GCP with Terraform in Arabic", channel: "Mazen Bassiouny", lang: ar, level: 3, about: "كذا بيئة بـ Terraform، على GCP." }
+iac-08:
+  - { id: "AUmNOdcWgAI", title: "Terraform تحويل البنية التحتية والسيرفرات لكود باستخدام | Infrastructure-as-Code", channel: "Saad Sayed", lang: ar, level: 3, about: "تطبيق عملي طويل بالعربي." }
+iac-09:
+  - { id: "OTV31UiSmy4", title: "Ansible Arabic شرح عربي", channel: "CloudKode", lang: ar, level: 2, duration: "1:48:41", about: "كورس كامل بالعربي." }
+iac-10:
+  - { id: "66SFgeijnck", title: "The Automation Journey with Ansible - بالعربي - Ahmed Gaber", channel: "Kubernetes بالعربي", lang: ar, level: 2, duration: "1:23:58", about: "رحلة الأتمتة بـ Ansible." }
+iac-11:
+  - { id: "qQmeoMcLsKQ", title: "Ansible: roles بستخدام playbooks الدرس السادس: كيف نقدر ننظم ال", channel: "محمد يوسف النجدي", lang: ar, level: 2, about: "تنظيم الـ Playbooks في Roles." }
+  - { id: "lxPvbD6_lTs", title: "Day-04 | Ansible Role in 30 minutes | Write your First Ansible Role", channel: "Abhishek.Veeramalla", lang: en, level: 2, duration: "38:35", about: "أول Role ليك." }
+k8s-01:
+  - { id: "CGPwajg8O48", title: "يعني ايه Kubernetes | Kubernetes شرح", channel: "Codographia", lang: ar, level: 1, duration: "11:02", about: "الفكرة ببساطة." }
+  - { id: "0S3k43Y524c", title: "09 Setup Multi-Node Cluster (Kind) | Kubernetes Arabic Course", channel: "Ahmed ELBakry - Arabic", lang: ar, level: 2, duration: "26:41", about: "نفس الـ Cluster بتاع الـ Lab." }
+k8s-02:
+  - { id: "SKaif2D8qWM", title: "Kubernetes Architecture | Kubernetes شرح", channel: "Codographia", lang: ar, level: 2, duration: "17:24", about: "مكونات الـ Cluster." }
+  - { id: "uTJtSGK6Olk", title: "05 Master Components | Kubernetes Arabic Course", channel: "Ahmed ELBakry - Arabic", lang: ar, level: 2, duration: "19:19", about: "الـ Control plane بالتفصيل." }
+k8s-03:
+  - { id: "6M3S2OZRcis", title: "Pods in Kubernetes | Kubernetes شرح", channel: "Codographia", lang: ar, level: 1, duration: "11:45", about: "الـ Pod من الأول." }
+  - { id: "H4QFplibHIM", title: "19 Multi-container Pod | Kubernetes Arabic Course", channel: "Ahmed ELBakry - Arabic", lang: ar, level: 2, duration: "28:54", about: "أكتر من Container في Pod." }
+k8s-04:
+  - { id: "wpT_xJLUzNE", title: "Deployments in Kubernetes | Kubernetes شرح", channel: "Codographia", lang: ar, level: 1, duration: "14:30", about: "الـ Deployment." }
+  - { id: "5M5U82yEEjg", title: "Rolling Update Deployment in Kubernetes | Kubernetes شرح", channel: "Codographia", lang: ar, level: 2, duration: "8:57", about: "التحديث من غير توقف." }
+k8s-05:
+  - { id: "ymP8y_X5KV0", title: "Services in Kubernetes | Kubernetes شرح", channel: "Codographia", lang: ar, level: 1, duration: "5:18", about: "الـ Service في 5 دقايق." }
+  - { id: "aNAjV_AJqdw", title: "26 Service Types Demo | Kubernetes Arabic Course", channel: "Ahmed ELBakry - Arabic", lang: ar, level: 2, duration: "17:09", about: "الأنواع بالتطبيق." }
+k8s-06:
+  - { id: "_z40tH6LHIs", title: "ConfigMaps in Kubernetes | Kubernetes شرح", channel: "Codographia", lang: ar, level: 2, duration: "11:56", about: "ConfigMap." }
+  - { id: "-_W5tG7s7oA", title: "Applying Secrets in Kubernetes | Kubernetes شرح", channel: "Codographia", lang: ar, level: 2, duration: "13:51", about: "Secrets بالتطبيق." }
+k8s-07:
+  - { id: "gDMhpX_xLcs", title: "12 Namespaces | Kubernetes Arabic Course", channel: "Ahmed ELBakry - Arabic", lang: ar, level: 2, duration: "39:12", about: "الـ Namespaces بالتطبيق." }
+  - { id: "yXGbFlgWM0E", title: "13 Resources, resourceQuota, and limitRange | Kubernetes Arabic Course", channel: "Ahmed ELBakry - Arabic", lang: ar, level: 2, duration: "18:16", about: "الحصص والحدود." }
+  - { id: "K3jNo4z5Jx8", title: "Kubernetes Namespaces Explained in 15 mins | Kubernetes Tutorial 21", channel: "TechWorld with Nana", lang: en, level: 1, about: "امتى تستخدمهم." }
+k8s-08:
+  - { id: "vowRQ_UWJrE", title: "Configuring Persistent Volumes in Kubernetes | Kubernetes شرح", channel: "Codographia", lang: ar, level: 2, duration: "5:46", about: "الـ PV." }
+  - { id: "td-vxTsauEY", title: "Configuring Persistent Volumes Claims in Kubernetes | Kubernetes شرح", channel: "Codographia", lang: ar, level: 2, duration: "8:35", about: "الـ PVC." }
+k8s-09:
+  - { id: "pPQKAR1pA9U", title: "Kubernetes StatefulSet simply explained | Deployment vs StatefulSet", channel: "TechWorld with Nana", lang: en, level: 2, about: "الفرق عن الـ Deployment." }
+  - { id: "ha3LjlD6g7g", title: "Kubernetes Operator simply explained in 10 mins", channel: "TechWorld with Nana", lang: en, level: 3, duration: "10:09", about: "ليه القواعد محتاجة Operator." }
+k8s-10:
+  - { id: "jiZdnDj-isw", title: "الفرق بين Service و Ingress في Kubernetes (شرح عملي)", channel: "Ahmed Elfakharany", lang: ar, level: 2, duration: "11:10", about: "الفرق بالتطبيق." }
+  - { id: "MWO6pjgGIOk", title: "27 Ingress Explained | Kubernetes Arabic Course", channel: "Ahmed ELBakry - Arabic", lang: ar, level: 2, duration: "11:05", about: "الـ Ingress والـ Controller." }
+k8s-11:
+  - { id: "J8jAzqbXxjE", title: "Kubernetes Networking Explained", channel: "Mischa van den Burg", lang: en, level: 2, about: "الشبكة من الأول." }
+  - { id: "18FEA5xXBGY", title: "Kubernetes Network Policies Explained", channel: "DevOps & AI Toolkit", lang: en, level: 3, about: "السياسات بالتطبيق." }
+k8s-12:
+  - { id: "jyBDbm1FHiM", title: "Autoscaling in Kubernetes", channel: "Pavan Elthepu", lang: en, level: 2, about: "الأنواع التلاتة." }
+  - { id: "hsJ2qtwoWZw", title: "Kubernetes Autoscaling: HPA vs. VPA vs. Keda vs. CA vs. Karpenter vs. Fargate", channel: "Anton Putra", lang: en, level: 3, duration: "14:38", about: "مقارنة شاملة." }
+k8s-13:
+  - { id: "-ykwb1d0DXU", title: "What is Helm in Kubernetes? Helm and Helm Charts explained | Kubernetes Tutorial 23", channel: "TechWorld with Nana", lang: en, level: 1, duration: "14:16", about: "الفكرة. جزء Tiller قديم، تخطيه." }
+k8s-14:
+  - { id: "4KOTjVE06BY", title: "Troubleshooting Kubernetes Applications: A Comprehensive Guide", channel: "Is it Observable", lang: en, level: 2, duration: "24:19", about: "منهج التشخيص." }
+  - { id: "81nnmV4iXw4", title: "Kubernetes Troubleshooting MASTERCLASS | Control Plane, Data Plane & Pod Failures", channel: "Cloud With VarJosh", lang: en, level: 3, duration: "2:32:28", about: "أعطال كتير بالتطبيق." }
+k8s-15:
+  - { id: "QoDqxm7ybLc", title: "Setup Prometheus Monitoring on Kubernetes using Helm and Prometheus Operator | Part 1", channel: "TechWorld with Nana", lang: en, level: 2, duration: "25:42", about: "التثبيت الشائع في الشغل." }
+  - { id: "qMKSBUkSRYc", title: "Prometheus Operator in Kubernetes Explained", channel: "That DevOps Guy", lang: en, level: 3, about: "ServiceMonitor بالتفصيل." }
+k8s-17:
+  - { id: "kTQ66kImZzw", title: "Deploying Node.js Application in Kubernetes | Kubernetes شرح", channel: "Codographia", lang: ar, level: 2, duration: "16:39", about: "تطبيق حقيقي من الكود للـ Cluster." }
+  - { id: "_4uQI4ihGVU", title: "Learn Kubernetes in 6 Hours – Full Course with Real-World Project", channel: "freeCodeCamp.org", lang: en, level: 3, about: "كورس بمشروع كامل." }

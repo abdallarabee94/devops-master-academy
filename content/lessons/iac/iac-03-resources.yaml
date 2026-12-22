@@ -94,7 +94,7 @@ lab:
   title: شبكة ومستخدمين وكارثة count
   goal: "على محاكي AWS: هتعمل VPC بـ Subnets من قاموس، وتشوف كارثة count وتحلها بـ moved، وتحمي جدول، وتضم Log group قديم."
   tools: [WSL Ubuntu, Terraform, moto]
-  needs: ["Terraform من iac-01", "محاكي AWS من cloud-01"]
+  needs: ["Terraform من درس 1 في المرحلة دي", "محاكي AWS من درس 1 في المرحلة دي"]
   minutes: 40
   steps:
     - do: وصل Terraform بالمحاكي.

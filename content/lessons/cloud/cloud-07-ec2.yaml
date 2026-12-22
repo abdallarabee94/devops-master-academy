@@ -93,7 +93,7 @@ lab:
   title: سيرفر بيتجهز لوحده
   goal: "هتكتب user data وتجربه في Container الأول، وتعمل Launch template، وتشغل منه، وتاخد Snapshot وترجع منها، وتقفل أجهزة dev بأمر."
   tools: [WSL Ubuntu, moto, AWS CLI, Docker]
-  needs: ["المعمل من درس cloud-01"]
+  needs: ["المعمل من درس 1 في المرحلة دي"]
   minutes: 35
   steps:
     - do: اختار الجهاز والـ AMI بالأوامر.

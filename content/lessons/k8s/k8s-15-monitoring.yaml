@@ -1,0 +1,320 @@
+id: k8s-15
+title: "مراقبة Kubernetes"
+en: Kubernetes monitoring
+level: advanced
+minutes: 30
+topics: [Kubernetes Monitoring]
+prereqs: [k8s-14]
+objectives:
+  - تعرف المقاييس بتيجي منين
+  - تشغل Prometheus بيكتشف الـ Pods لوحده
+  - تكتب 5 استعلامات مهمة وتنبيه
+  - تكتشف الموارد المحجوزة على الفاضي
+simple: |
+  في مبنى فيه 200 أوضة ناسها بتتنقل كل يوم، مش هتعلق كشف أسامي على كل باب. بتسأل الاستقبال "مين فين دلوقتي؟" وتقيس. Prometheus بيسأل الـ API، وكل Pod جديد بيتراقب لوحده.
+why: |
+  ‏Kubernetes بيصلح نفسه، وده بيخبي المشاكل: Pod بيموت كل 10 دقايق والموقع شغال، لحد يوم الضغط. المراقبة بتوريك ده قبلها.
+where: |
+  - أي Cluster إنتاج. أول إضافة بعد الـ Ingress.
+  - مراجعة التكلفة: محجوز كام ومستخدم كام؟
+example: |
+  شركة لقت من استعلام واحد إن محجوز 400 CPU والمستخدم 60. ظبطوا الـ requests لأكبر 10 خدمات، ونزلوا من 50 جهاز لـ 18.
+sections:
+  - h: 4 مصادر
+    md: |
+      كل واحد بيرد على سؤال:
+    diagram:
+      type: table
+      title: منين بتيجي الأرقام
+      head: [المصدر, السؤال, مثال]
+      rows:
+        - ["cAdvisor (جوه kubelet)", "بيستهلك كام؟", "container_memory_working_set_bytes"]
+        - ["kube-state-metrics", "الحالة إيه؟", "kube_pod_container_status_restarts_total"]
+        - ["node-exporter", "الجهاز نفسه؟", "node_filesystem_avail_bytes"]
+        - ["التطبيق", "المستخدم مبسوط؟", "http_requests_total"]
+  - h: metrics-server مش كفاية؟
+    md: |
+      ده لـ `kubectl top` والـ HPA بس: آخر قيمة من غير تاريخ. ‏Prometheus بيخزن وبينبه.
+  - h: الاكتشاف التلقائي
+    md: |
+      `kubernetes_sd_configs` بيسأل الـ API عن كل الـ Pods، و `relabel_configs` بتختار منهم وبتحول الـ Labels.
+
+      في الشغل غالبًا هتلاقي **kube-prometheus-stack** (‏Chart واحد فيه Prometheus و Grafana و Alertmanager ولوحات جاهزة)، وبدل ملف الإعدادات بتكتب مورد اسمه **ServiceMonitor** جنب تطبيقك.
+  - h: نبه على إيه؟
+    md: |
+      - Pod بيعيد نفسه: ‏`increase(...restarts_total[15m]) > 3`.
+      - ‏Deployment ناقص نسخ من 10 دقايق.
+      - ذاكرة قربت من الـ limit.
+      - ‏Node ‏NotReady، وقرص PVC هيتملي خلال 4 ساعات.
+      - والأهم: المستخدم. نسبة أخطاء وبطء عند الـ Ingress.
+
+      متنبهش على CPU عالي لوحده. ده ممكن يكون شغل كويس.
+  - h: الـ Logs
+    md: |
+      `kubectl logs` بيختفي مع الـ Pod. ‏Agent على كل Node (‏DaemonSet) بيقرا `/var/log/containers` ويبعت لـ Loki أو Elasticsearch. دي مرحلة المراقبة الجاية بالكامل.
+commands:
+  - c: kubectl top pods
+    ex: kubectl top pods -A --sort-by=memory
+    d: أكتر حاجة بتستهلك دلوقتي.
+  - c: kubectl get --raw
+    ex: kubectl get --raw /api/v1/nodes/lab-worker/proxy/metrics/cadvisor
+    d: المقاييس الخام من kubelet.
+  - c: kubectl port-forward
+    ex: kubectl port-forward svc/prometheus 9090
+    d: يفتح واجهة داخلية على جهازك.
+lab:
+  title: Prometheus من الصفر جوه الـ Cluster
+  goal: "هتشغل kube-state-metrics و Prometheus بصلاحيات قليلة، وتشوفه يكتشف تطبيقك لوحده، وتسأله 5 أسئلة، وتطلق تنبيه حقيقي."
+  tools: [WSL Ubuntu, Kind, kubectl, jq]
+  needs: ["الـ Cluster من درس 1 في المرحلة دي"]
+  minutes: 45
+  steps:
+    - do: كشاف الحالة، والصلاحيات.
+      cmd: |
+        mkdir -p ~/k8s/mon && cd ~/k8s/mon; kubectl create namespace mon; kubectl config set-context --current --namespace=mon >/dev/null
+        cat > base.yaml <<'EOF'
+        apiVersion: v1
+        kind: ServiceAccount
+        metadata: { name: prometheus }
+        ---
+        apiVersion: rbac.authorization.k8s.io/v1
+        kind: ClusterRole
+        metadata: { name: mon-lab }
+        rules:
+          - { apiGroups: [""], resources: [nodes, pods], verbs: [get, list, watch] }
+          - { apiGroups: [apps], resources: [deployments], verbs: [get, list, watch] }
+          - { apiGroups: [""], resources: [nodes/metrics], verbs: [get] }
+        ---
+        apiVersion: rbac.authorization.k8s.io/v1
+        kind: ClusterRoleBinding
+        metadata: { name: mon-lab }
+        roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: mon-lab }
+        subjects: [{ kind: ServiceAccount, name: prometheus, namespace: mon }]
+        ---
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata: { name: state }
+        spec:
+          selector: { matchLabels: { app: state } }
+          template:
+            metadata: { labels: { app: state }, annotations: { prometheus.io/scrape: "true", prometheus.io/port: "8080" } }
+            spec:
+              serviceAccountName: prometheus
+              containers:
+                - name: ksm
+                  image: registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.17.0
+                  args: ["--resources=pods,deployments,nodes"]
+        EOF
+        kubectl apply -f base.yaml | wc -l; kubectl rollout status deployment/state --timeout=90s | tail -1
+      explain: "قراية بس، ومن 3 أنواع بس. و `nodes/metrics` هي اللي بتفتح أرقام الـ kubelet."
+      expect: "`successfully rolled out`"
+    - do: شغل Prometheus.
+      cmd: |
+        cat > prometheus.yml <<'EOF'
+        global: { scrape_interval: 5s, evaluation_interval: 5s }
+        rule_files: [/etc/prometheus/rules.yml]
+        scrape_configs:
+          - job_name: pods
+            kubernetes_sd_configs: [{ role: pod }]
+            relabel_configs:
+              - { source_labels: [__meta_kubernetes_pod_annotation_prometheus_io_scrape], action: keep, regex: "true" }
+              - { source_labels: [__address__, __meta_kubernetes_pod_annotation_prometheus_io_port], regex: "([^:]+)(?::\\d+)?;(\\d+)", replacement: "$1:$2", target_label: __address__ }
+              - { source_labels: [__meta_kubernetes_namespace], target_label: scraped_namespace }
+              - { source_labels: [__meta_kubernetes_pod_name], target_label: scraped_pod }
+          - job_name: cadvisor
+            scheme: https
+            metrics_path: /metrics/cadvisor
+            authorization: { credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token }
+            tls_config: { insecure_skip_verify: true }
+            kubernetes_sd_configs: [{ role: node }]
+        EOF
+        cat > rules.yml <<'EOF'
+        groups:
+          - name: kubernetes
+            rules:
+              - alert: PodRestarting
+                expr: increase(kube_pod_container_status_restarts_total[2m]) > 1
+                labels: { severity: warning }
+                annotations: { summary: "{{ $labels.namespace }}/{{ $labels.pod }} keeps restarting" }
+              - alert: DeploymentShort
+                expr: kube_deployment_status_replicas_available < kube_deployment_spec_replicas
+                for: 20s
+                labels: { severity: critical }
+        EOF
+        kubectl create configmap prometheus --from-file=prometheus.yml --from-file=rules.yml
+        kubectl apply -f - <<'EOF'
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata: { name: prometheus }
+        spec:
+          selector: { matchLabels: { app: prometheus } }
+          template:
+            metadata: { labels: { app: prometheus } }
+            spec:
+              serviceAccountName: prometheus
+              securityContext: { runAsNonRoot: true, runAsUser: 65534, fsGroup: 65534 }
+              containers:
+                - name: prometheus
+                  image: prom/prometheus:v3.17.0
+                  args: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.path=/data, --storage.tsdb.retention.time=2d]
+                  readinessProbe: { httpGet: { path: /-/ready, port: 9090 }, periodSeconds: 2 }
+                  volumeMounts: [{ name: config, mountPath: /etc/prometheus }, { name: data, mountPath: /data }]
+              volumes: [{ name: config, configMap: { name: prometheus } }, { name: data, emptyDir: {} }]
+        EOF
+        kubectl rollout status deployment/prometheus --timeout=90s | tail -1; sleep 12
+        q() { kubectl exec deployment/prometheus -- wget -qO- --post-data="query=$1" http://localhost:9090/api/v1/query | jq -r '.data.result[] | "\(.metric | del(.__name__) | to_entries | map(.value) | join(" "))  \(.value[1])"'; }
+        q 'count by (job) (up == 1)'
+      explain: "البيانات هنا emptyDir عشان الـ Lab. في الشغل PVC. و jq بيخلي الرد مقروء."
+      expect: "`cadvisor 3` و `pods 1`"
+    - do: نزل تطبيقات، ومتلمسش Prometheus.
+      cmd: |
+        cat > apps.yaml <<'EOF'
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata: { name: shop }
+        spec:
+          replicas: 2
+          selector: { matchLabels: { app: shop } }
+          template:
+            metadata: { labels: { app: shop }, annotations: { prometheus.io/scrape: "true", prometheus.io/port: "8000" } }
+            spec:
+              containers:
+                - name: shop
+                  image: python:3.14-slim
+                  command:
+                    - python
+                    - -c
+                    - |
+                      import http.server as h
+                      n = 0
+                      class H(h.BaseHTTPRequestHandler):
+                          def do_GET(self):
+                              global n
+                              n += self.path != "/metrics"
+                              self.send_response(200); self.send_header("Content-Type", "text/plain; version=0.0.4"); self.end_headers()
+                              self.wfile.write(b"# TYPE shop_requests_total counter\nshop_requests_total %d\n" % n)
+                          def log_message(self, *a): pass
+                      h.ThreadingHTTPServer(("", 8000), H).serve_forever()
+                  resources: { requests: { cpu: 500m, memory: 256Mi }, limits: { memory: 256Mi } }
+        ---
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata: { name: crashy }
+        spec:
+          selector: { matchLabels: { app: crashy } }
+          template:
+            metadata: { labels: { app: crashy } }
+            spec: { containers: [{ name: c, image: "busybox:1.37", command: [sh, -c, "sleep 4; exit 1"] }] }
+        EOF
+        kubectl apply -f apps.yaml; kubectl rollout status deployment/shop --timeout=60s | tail -1; sleep 12; q 'up{job="pods"}'; q 'sum(shop_requests_total)'
+      explain: "اكتشف النسختين لوحده من الـ annotation. وده جمال المراقبة بالـ Pull مع Kubernetes."
+      expect: "3 أهداف قيمتهم 1."
+    - do: 4 أسئلة مهمة.
+      cmd: |
+        echo "== memory MB"; q 'topk(4, sum by (pod) (container_memory_working_set_bytes{namespace="mon",container!=""})) / 1024 / 1024' | cut -c1-60
+        echo "== CPU reserved / used by shop"; q 'sum(kube_pod_container_resource_requests{namespace="mon",resource="cpu",container="shop"})'; until q 'sum(rate(container_cpu_usage_seconds_total{namespace="mon",container="shop"}[1m]))' | grep .; do sleep 5; done
+        echo "== restarts"; q 'sum by (pod) (kube_pod_container_status_restarts_total{namespace="mon"}) > 0'
+        echo "== not ready"; q 'kube_deployment_spec_replicas - kube_deployment_status_replicas_available > 0' | cut -c1-90
+      explain: "‏shop حاجز 1 CPU كامل وبيستخدم أقل من 1% منه. ده فلوس ضايعة، واضربها في 100 خدمة."
+      expect: "محجوز `1`، والمستخدم كسر صغير، و crashy عمال يعيد."
+    - do: التنبيه.
+      cmd: |
+        for i in $(seq 12); do n=$(kubectl exec deployment/prometheus -- wget -qO- http://localhost:9090/api/v1/alerts | jq '[.data.alerts[] | select(.state=="firing")] | length'); [ "$n" -ge 1 ] && break; sleep 5; done
+        kubectl exec deployment/prometheus -- wget -qO- http://localhost:9090/api/v1/alerts | jq -r '.data.alerts[] | "\(.labels.alertname) \(.state) \(.labels.pod // .labels.deployment)"'
+      explain: "الموقع شغال وماحدش اشتكى، والتنبيه طلع. ناقص Alertmanager يوصله، وده في مرحلة المراقبة."
+      expect: "`PodRestarting firing crashy-...`"
+  verify: "افتح `kubectl port-forward deployment/prometheus 9090` وارسم استهلاك الذاكرة لـ shop."
+  troubleshooting:
+    - p: "هدف cadvisor قيمته 0."
+      s: "افتح Status > Targets واقرا الخطأ. ‏403 يعني ناقص `nodes/metrics`، و x509 يعني شهادة kubelet."
+    - p: "النتيجة فاضية."
+      s: "استنى دورتين scrape، واتأكد من اسم الـ label. ‏`container!=\"\"` بتشيل المجموع المتكرر."
+  extra: "ركب kube-prometheus-stack بـ Helm على Cluster جديد، وافتح لوحة Compute Resources / Namespace."
+  cleanup: |
+    ```Ubuntu
+    kubectl config set-context --current --namespace=default; kubectl delete namespace mon; kubectl delete clusterrole,clusterrolebinding mon-lab
+    ```
+mistakes:
+  - m: "تنبيه على كل Pod يقع."
+    fix: "على التكرار، أو على إحساس المستخدم. الـ Pod الواحد Kubernetes بيتصرف فيه."
+  - m: "‏Prometheus من غير قرص ولا مراقبة عليه هو."
+    fix: "PVC، وتنبيه Watchdog من بره."
+  - m: "label فيه رقم المستخدم أو الطلب."
+    fix: "بيعمل ملايين السلاسل ويوقع Prometheus. دي مكانها الـ Logs."
+summary:
+  - ‏cAdvisor للاستهلاك، و kube-state-metrics للحالة.
+  - الاكتشاف من الـ API بـ annotation أو ServiceMonitor.
+  - قارن المحجوز بالمستخدم.
+  - نبه على التكرار وعلى المستخدم.
+terms:
+  - { t: cAdvisor, ar: "بيقيس استهلاك كل Container، جوه kubelet." }
+  - { t: kube-state-metrics, ar: "بيحول حالة الموارد لأرقام." }
+  - { t: ServiceMonitor, ar: "مورد بيقول لـ Prometheus راقب مين." }
+  - { t: relabel, ar: "اختيار الأهداف وتعديل Labels قبل القياس." }
+quiz:
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: عدد مرات إعادة الـ Pod بييجي من؟
+    options: [kube-state-metrics, node-exporter, metrics-server, CoreDNS]
+    explain: حالة مش استهلاك.
+  - kind: tf
+    level: 1
+    ref: 1
+    q: "`kubectl top` بيوريك استهلاك امبارح."
+    answer: false
+    explain: آخر قيمة بس.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: أنهي تنبيه يستاهل يصحي حد الساعة 3؟
+    options: [نسبة أخطاء الموقع 8%, CPU ‏85%, Pod واحد عاد نفسه, نشر جديد حصل]
+    explain: المستخدم متضرر.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: عاوز تعرف القرص بتاع الـ Node فاضل فيه كام.
+    options: [node-exporter, kube-state-metrics, الـ Events, Ingress]
+    explain: مقاييس الجهاز.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: في kube-prometheus-stack بتضيف تطبيقك إزاي؟
+    options: [ServiceMonitor, تعدل prometheus.yml بإيدك, restart للـ Cluster, Ingress جديد]
+    explain: مورد جنب التطبيق في Git.
+  - kind: scenario
+    level: 3
+    ref: 0
+    q: "محجوز 200 CPU والمستخدم 30، والـ Cluster رافض Pods جديدة. ليه؟"
+    options: [الـ scheduler بيحسب بالمحجوز, الأجهزة تعبانة, Prometheus غلط, الشبكة]
+    explain: قلل requests للقيم الحقيقية.
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: Pod اتمسح من ساعة وعاوز الـ Logs بتاعته.
+    options: [من Loki أو Elasticsearch, "logs --previous", من etcd, من الـ Events]
+    explain: بعد المسح مفيش غير المخزن بره.
+  - kind: bug
+    level: 3
+    ref: 3
+    q: "التنبيه مبيطلعش أبدًا رغم الإعادات. ليه؟"
+    code: |
+      expr: kube_pod_container_status_restarts_total[15m] > 3
+    options: ["ناقص increase() حوالين المدى", "15m قليلة", "لازم for", "المقياس مش موجود"]
+    explain: المدى لوحده مينفعش يتقارن برقم.
+exercise:
+  q: "اكتب استعلام يطلع أكتر 10 Containers بيضيعوا ذاكرة (محجوز ناقص أعلى استهلاك في أسبوع)."
+  answer: |
+    ```promql
+    topk(10,
+      sum by (namespace, pod, container) (kube_pod_container_resource_requests{resource="memory"})
+      -
+      sum by (namespace, pod, container) (max_over_time(container_memory_working_set_bytes{container!=""}[7d]))
+    ) / 1024 / 1024
+    ```
+
+    ابدأ بالأكبر، وسيب مساحة 20% فوق الأعلى.
+sources:
+  - { t: "Resource metrics pipeline", url: "https://kubernetes.io/docs/tasks/debug/debug-cluster/resource-metrics-pipeline/" }
+  - { t: "kube-state-metrics", url: "https://github.com/kubernetes/kube-state-metrics" }
+  - { t: "Prometheus kubernetes_sd", url: "https://prometheus.io/docs/prometheus/latest/configuration/configuration/#kubernetes_sd_config" }

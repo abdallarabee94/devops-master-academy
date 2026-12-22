@@ -1,0 +1,232 @@
+id: k8s-02
+title: "Kubernetes من جوه"
+en: Kubernetes architecture and nodes
+level: intermediate
+minutes: 30
+topics: [Kubernetes Architecture, Nodes]
+prereqs: [k8s-01]
+objectives:
+  - تعرف كل جزء في الـ Control plane بيعمل إيه
+  - تتبع طلب من kubectl لحد الـ Container
+  - تفضي Node للصيانة من غير ما توقع حاجة
+  - تتحكم مين يشتغل على أنهي Node
+simple: |
+  مطعم كبير. الـ API server هو الكاشير: كل الطلبات من عنده. etcd دفتر الطلبات. الـ Scheduler بيقرر أنهي مطبخ، والـ Kubelet شيف كل مطبخ، والـ Controllers مشرفين بيلفوا يتأكدوا إن كل طلب اتنفذ.
+why: |
+  لما حاجة تقف، السؤال الأول: أنهي جزء؟ Pod لسه Pending دي مشكلة Scheduler، و ImagePullBackOff مشكلة Kubelet. اللي فاهم الصورة بيوصل في دقيقتين.
+where: |
+  - أي Troubleshooting.
+  - صيانة وترقية الأجهزة.
+  - اختيار أجهزة خاصة (GPU، رخيصة) لشغل معين.
+example: |
+  مهندس عمل reboot لـ Node عشان تحديث من غير ما يفضيه. عليه 14 Pod منهم الاتنين الوحيدين بتوع الدفع. دقيقتين والدفع واقف. الأمر الصح كان `kubectl drain`، ومعاه PodDisruptionBudget يرفض لو هيوقع آخر نسخة.
+sections:
+  - h: الأجزاء
+    md: |
+      الـ **Control plane** المخ، والـ **Workers** العضلات:
+    diagram:
+      type: layers
+      title: مين فين
+      items:
+        - { t: "kube-apiserver", s: "الباب الوحيد. كله بيكلمه هو" }
+        - { t: "etcd", s: "قاعدة بيانات فيها كل حاجة. لو ضاعت ضاع الـ Cluster" }
+        - { t: "kube-scheduler", s: "يختار Node لكل Pod جديد" }
+        - { t: "controller-manager", s: "المشرفين: Deployments و Nodes وغيره" }
+        - { t: "kubelet (كل Node)", s: "بيشغل الـ Pods ويبلغ عنها" }
+        - { t: "containerd (كل Node)", s: "بينزل الصور ويشغل" }
+        - { t: "kube-proxy (كل Node)", s: "بيوصل الـ Services" }
+  - h: رحلة apply
+    md: |
+      1. ‏kubectl يبعت لـ **API server**: مين أنت؟ مسموحلك؟ الـ YAML سليم؟
+      2. يتسجل في **etcd**، وترجعلك `created`. لسه مفيش Container.
+      3. ‏**Controller** يلاقي Deployment جديد فيعمل ReplicaSet، وده يعمل Pods من غير Node.
+      4. ‏**Scheduler** يختار Node ويكتبه.
+      5. ‏**Kubelet** على الجهاز ده يلاقي شغل، فينزل الصورة ويشغلها.
+
+      محدش بيكلم التاني مباشرة. كله بيراقب الـ API server.
+  - h: Requests و Limits
+    md: |
+      ‏**requests** هي اللي الـ Scheduler بيحجزها. و **limits** أقصى حاجة يستخدمها: لو عدى الذاكرة بيتقتل (OOMKilled)، ولو عدى الـ CPU بيبطأ.
+
+      من غير requests الـ Scheduler بيشتغل وهو مغمي. دي أشهر غلطة في الإنتاج.
+  - h: مين يروح فين؟
+    md: |
+      - `nodeSelector`: روح على Node عليه Label كذا.
+      - **Taint** على الـ Node: "ممنوع"، و **Toleration** على الـ Pod: "معايا تصريح". الـ Control plane عليه Taint جاهز.
+      - `topologySpreadConstraints`: وزعهم بالتساوي على الأجهزة أو الـ Zones.
+  - h: صيانة Node
+    md: |
+      `cordon` يمنع الجديد، و `drain` يفضي الموجود بأدب، و `uncordon` يرجعه. و **PodDisruptionBudget** بيقول "سيب على الأقل كذا شغالين".
+commands:
+  - c: kubectl get nodes
+    ex: kubectl get nodes -o wide
+    d: الأجهزة وإصداراتها.
+  - c: kubectl describe node
+    ex: kubectl describe node lab-worker
+    d: المحجوز، والـ Conditions، والـ Pods عليه.
+  - c: kubectl drain
+    ex: kubectl drain lab-worker --ignore-daemonsets --delete-emptydir-data
+    d: يفضيه للصيانة.
+  - c: kubectl get events
+    ex: kubectl get events --sort-by=.lastTimestamp
+    d: مين عمل إيه وامتى.
+  - c: kubectl taint
+    ex: kubectl taint node lab-worker gpu=yes:NoSchedule
+    d: يمنع اللي مامعهوش تصريح.
+lab:
+  title: اتبع الطلب، وفضي جهاز
+  goal: "هتشوف أجزاء الـ Control plane، وتتبع Pod من الأحداث، وتخلي واحدة Pending وتعرف ليه، وتفضي Node للصيانة بأمان."
+  tools: [WSL Ubuntu, Kind, kubectl]
+  needs: ["الـ Cluster من درس 1 في المرحلة دي"]
+  minutes: 35
+  steps:
+    - do: شوف الأجزاء شغالة.
+      cmd: |
+        kubectl create namespace arch; kubectl config set-context --current --namespace=arch >/dev/null
+        kubectl get pods -n kube-system -o custom-columns=NAME:.metadata.name,NODE:.spec.nodeName | grep -E "NAME|etcd|apiserver|scheduler|controller|proxy"
+        docker exec lab-worker sh -c 'pgrep -l "kubelet|containerd$"'; docker exec lab-worker crictl ps 2>/dev/null | awk '{print $NF}' | sort -u | head -5
+      explain: "المخ على control-plane، و kube-proxy على كل واحد، والـ kubelet برنامج عادي مش Pod: هو اللي بيشغل الـ Pods أصلًا."
+      expect: "etcd و apiserver على lab-control-plane، و kubelet و containerd على الـ worker."
+    - do: اتبع طلب خطوة خطوة.
+      cmd: |
+        kubectl create deployment trace --image=nginx:1.30-alpine >/dev/null; kubectl wait --for=condition=Available deployment/trace --timeout=60s >/dev/null
+        kubectl get events --sort-by=.metadata.creationTimestamp -o custom-columns=WHO:.source.component,BY:.reportingComponent,WHAT:.reason,ON:.involvedObject.kind | sort -u -k3 | head -12
+      explain: "كل سطر جزء مختلف عمل شغله وسابه للي بعده."
+      expect: "deployment-controller و replicaset-controller و default-scheduler و kubelet."
+    - do: Pod محدش عاوزه.
+      cmd: |
+        cat > big.yaml <<'EOF'
+        apiVersion: v1
+        kind: Pod
+        metadata: { name: big }
+        spec:
+          containers:
+            - name: web
+              image: nginx:1.30-alpine
+              resources:
+                requests: { cpu: "50", memory: 64Mi }
+        EOF
+        kubectl apply -f big.yaml; sleep 2; kubectl get pod big --no-headers | awk '{print $1, $3}'
+        kubectl describe pod big | grep -A3 "^Events" | tail -1 | cut -c1-170
+      explain: "محجوز 50 معالج ومحدش عنده. الـ Scheduler مبيقتلش حد عشانه، بيستنى. والسبب مكتوب بالحرف."
+      expect: "`Pending`، و `Insufficient cpu`، وكمان الـ taint بتاع control-plane."
+    - do: مين يروح فين.
+      cmd: |
+        kubectl delete pod big >/dev/null; kubectl label node lab-worker2 disk=ssd --overwrite >/dev/null; kubectl taint node lab-worker2 only=db:NoSchedule --overwrite >/dev/null
+        mk() { kubectl run "$1" --image=nginx:1.30-alpine --overrides="{\"spec\":{\"nodeSelector\":{\"disk\":\"ssd\"}$2}}" >/dev/null; }
+        mk no-pass ''; mk with-pass ',"tolerations":[{"key":"only","value":"db","effect":"NoSchedule"}]'
+        kubectl wait --for=condition=Ready pod/with-pass --timeout=40s >/dev/null; kubectl get pods no-pass with-pass -o custom-columns=NAME:.metadata.name,STATUS:.status.phase,NODE:.spec.nodeName
+        kubectl delete pod no-pass with-pass --now >/dev/null; kubectl taint node lab-worker2 only- >/dev/null; kubectl label node lab-worker2 disk- >/dev/null
+      explain: "الـ Label بيجذب، والـ Taint بيمنع. محتاج الاتنين عشان تخصص جهاز لشغل معين."
+      expect: "no-pass في Pending، و with-pass شغال على lab-worker2."
+    - do: فضي جهاز للصيانة.
+      cmd: |
+        kubectl scale deployment trace --replicas=4 >/dev/null; kubectl create poddisruptionbudget trace --selector=app=trace --min-available=3 >/dev/null; kubectl rollout status deployment/trace --timeout=60s >/dev/null
+        kubectl drain lab-worker --ignore-daemonsets --delete-emptydir-data --pod-selector=app=trace 2>&1 | grep -vE "^(Warning|node/)" | sort | uniq -c | sort -rn | head -4
+        kubectl get pods -l app=trace -o custom-columns=NODE:.spec.nodeName --no-headers | sort | uniq -c; kubectl get node lab-worker --no-headers | awk '{print $2}'
+        kubectl uncordon lab-worker
+      explain: "الـ PDB خلاه يفضي واحدة واحدة ويستنى البديل. لو شفت `Cannot evict` دي مش مشكلة، ده الحارس شغال."
+      expect: "الـ 4 على lab-worker2، و `Ready,SchedulingDisabled`، وبعدها uncordoned."
+  verify: "ارسم من دماغك رحلة apply في 5 خطوات، وجنب كل خطوة الحالة اللي هتشوفها لو وقفت عندها."
+  troubleshooting:
+    - p: "drain واقف وبيعيد `Cannot evict pod`."
+      s: "الـ PDB مش سامح. زود النسخ أو استنى، ومتستخدمش `--disable-eviction` على الإنتاج."
+    - p: "الـ Pods مرجعتش على الجهاز بعد uncordon."
+      s: "طبيعي. الـ Scheduler بيختار للجديد بس. ‏`kubectl rollout restart` لو عاوز توزيع جديد."
+  extra: "`docker exec lab-control-plane ls /etc/kubernetes/manifests`: الـ Control plane نفسه Pods من ملفات."
+  cleanup: |
+    ```Ubuntu
+    kubectl config set-context --current --namespace=default; kubectl delete namespace arch
+    ```
+mistakes:
+  - m: "Pods من غير requests."
+    fix: "حطهم دايمًا، وابدأ من الاستخدام الحقيقي."
+  - m: "reboot لـ Node من غير drain."
+    fix: "drain، وصيانة، و uncordon."
+  - m: "مفيش نسخة من etcd على Cluster بتديره بنفسك."
+    fix: "Snapshot كل يوم، وتجربة استرجاع."
+summary:
+  - كله بيعدي على الـ API server ويتسجل في etcd.
+  - Scheduler يختار، و Kubelet ينفذ.
+  - requests للحجز و limits للسقف.
+  - cordon و drain و uncordon.
+terms:
+  - { t: Control Plane, ar: "الأجزاء اللي بتقرر." }
+  - { t: Kubelet, ar: "المندوب على كل Node." }
+  - { t: etcd, ar: "قاعدة بيانات الـ Cluster." }
+  - { t: Taint, ar: "منع على Node إلا بتصريح." }
+  - { t: PodDisruptionBudget, ar: "أقل عدد لازم يفضل شغال وقت الصيانة." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: فين متسجل كل حاجة عن الـ Cluster؟
+    options: [etcd, kubelet, kube-proxy, containerd]
+    explain: وأي نسخة احتياطية تبدأ منه.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: "Pod في Pending من 10 دقايق ومفيش Node جنبه. مين وقف؟"
+    options: [Scheduler ملقاش مكان مناسب, Kubelet, الصورة غلط, الـ Service]
+    explain: "`describe pod` هيقولك السبب."
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: الـ Container بيتقتل ومكتوب OOMKilled. ليه؟
+    options: [عدى limit الذاكرة, عدى limit الـ CPU, الصورة كبيرة, الـ Node وقع]
+    explain: الـ CPU بيبطأ مبيقتلش.
+  - kind: order
+    level: 2
+    ref: 4
+    q: رتب صيانة Node.
+    items: [cordon, drain, تحديث و reboot, يرجع Ready, uncordon]
+    explain: drain بيعمل cordon لوحده كمان.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: عاوز Node الـ GPU ميشتغلش عليه غير شغل الـ AI. تستخدم؟
+    options: [Taint و Toleration ومعاهم nodeSelector, replicas, Service, Namespace]
+    explain: المنع والجذب مع بعض.
+  - kind: tf
+    level: 2
+    ref: 1
+    q: kubectl بيكلم الـ kubelet مباشرة عشان يشغل Pod.
+    answer: false
+    explain: كله من الـ API server.
+  - kind: command
+    level: 2
+    ref: 4
+    q: "رجع `node1` يستقبل Pods بعد الصيانة."
+    accept: ["kubectl uncordon node1", "kubectl uncordon node/node1"]
+    explain: ناس كتير بتنساها.
+  - kind: scenario
+    level: 3
+    ref: 0
+    q: الـ API server وقع 5 دقايق. التطبيقات الشغالة؟
+    options: [تفضل شغالة بس مفيش تغيير ولا إصلاح, تقف كلها, تتمسح, الـ Nodes بتعمل reboot]
+    explain: الـ kubelet مكمل باللي عنده.
+exercise:
+  q: "اكتب جزء من Deployment يوزع 4 نسخ بالتساوي على الأجهزة، وبحجز 100m CPU و 128Mi، وسقف ذاكرة 256Mi."
+  answer: |
+    ```yaml
+    spec:
+      replicas: 4
+      template:
+        spec:
+          topologySpreadConstraints:
+            - maxSkew: 1
+              topologyKey: kubernetes.io/hostname
+              whenUnsatisfiable: ScheduleAnyway
+              labelSelector: { matchLabels: { app: web } }
+          containers:
+            - name: web
+              image: nginx:1.30-alpine
+              resources:
+                requests: { cpu: 100m, memory: 128Mi }
+                limits: { memory: 256Mi }
+    ```
+
+    كتير من الفرق بتسيب limit الـ CPU فاضي عن قصد، عشان التطبيق يستخدم الفاضي ومايبطأش من غير داعي.
+sources:
+  - { t: "Cluster architecture", url: "https://kubernetes.io/docs/concepts/architecture/" }
+  - { t: "Safely drain a node", url: "https://kubernetes.io/docs/tasks/administer-cluster/safely-drain-node/" }

@@ -72,7 +72,7 @@ lab:
   title: من ملف فاتورة لخطة توفير
   goal: "هتعمل ملف استخدام شبه Export بتاع Azure، وتحلله، وتلاقي اليتامى، وتحسب التوفير بالترتيب الصح، وتكتب Budget و Policy."
   tools: [WSL Ubuntu, Python 3, Bicep]
-  needs: ["Bicep من درس cloud-15"]
+  needs: ["Bicep من درس 15 في المرحلة دي"]
   minutes: 30
   steps:
     - do: اعمل بيانات شهر.

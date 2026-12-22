@@ -65,7 +65,7 @@ lab:
   title: 3 طبقات بحارس ومفتش
   goal: "هتكتب المشروع بـ 3 Modules، وسياسات، وسكريبت Pipeline واحد، وتشوفه بيرفض تغييرين وبيمسك Drift."
   tools: [WSL Ubuntu, Docker, Terraform, Python 3]
-  needs: ["Terraform من iac-01"]
+  needs: ["Terraform من درس 1 في المرحلة دي"]
   minutes: 60
   steps:
     - do: اكتب الـ Modules.

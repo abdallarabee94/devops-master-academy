@@ -1,0 +1,250 @@
+id: k8s-08
+title: "PV و PVC: بيانات بتعيش بعد الـ Pod"
+en: Persistent volumes and claims
+level: intermediate
+minutes: 30
+topics: [Persistent Volumes, Persistent Volume Claims]
+prereqs: [k8s-07]
+objectives:
+  - تفرق بين Volume و PV و PVC و StorageClass
+  - تطلب قرص وتثبت إن البيانات بتعيش
+  - تختار Access mode و Reclaim policy
+  - تعمل باك أب وترجع
+simple: |
+  عاوز مخزن: بتقدم طلب "10 متر، سريع" (PVC). شركة المخازن (StorageClass) بتبني أو تجيب مخزن مناسب (PV) وتديك المفتاح. لو نقلت الشقة، بتاخد المفتاح معاك.
+why: |
+  ملفات الـ Container بتروح مع أول إعادة. من غير الدرس ده، أول تحديث لقاعدة بيانات هيمسحها.
+where: |
+  - قواعد بيانات، و Prometheus، وملفات المستخدمين.
+  - أي حاجة لو راحت هتزعل.
+example: |
+  مهندس مسح Namespace تجربة، وكان فيه PVC. الـ StorageClass عليها `Delete` (الافتراضي)، فالقرص على AWS اتمسح في نفس الثانية. البيانات كانت "تجربة" بس الفريق كان بيشتغل عليها من شهرين. من بعدها أي حاجة مهمة `Retain` ومعاها Snapshot.
+sections:
+  - h: 4 كلمات
+    md: |
+      مين بيطلب ومين بيدي:
+    diagram:
+      type: flow
+      items:
+        - { t: "Pod", s: "عاوز فولدر" }
+        - { t: "PVC", s: "طلب: 10Gi" }
+        - { t: "StorageClass", s: "نوع القرص ومين بيعمله" }
+        - { t: "PV", s: "القرص نفسه" }
+  - h: أنواع مؤقتة
+    md: |
+      - `emptyDir`: بيعيش مع الـ Pod. للـ Cache والملفات المؤقتة.
+      - `hostPath`: فولدر على الـ Node. خطر، ومبيتنقلش. للأدوات بس.
+      - `configMap` و `secret`: اللي عرفناهم.
+  - h: مين يقدر يركبه؟
+    md: |
+      الـ Access modes:
+    diagram:
+      type: table
+      title: Access modes
+      head: [الاختصار, المعنى, مثال]
+      rows:
+        - ["RWO", "Node واحد يكتب", "EBS و Azure Disk"]
+        - ["RWOP", "Pod واحد بس", "أأمن لقاعدة"]
+        - ["RWX", "كتير يكتبوا", "EFS و Azure Files و NFS"]
+        - ["ROX", "كتير يقروا", "بيانات ثابتة"]
+  - h: Reclaim policy
+    md: |
+      مسحت الـ PVC، القرص يحصله إيه؟ ‏**Delete** بيتمسح (الافتراضي مع التلقائي)، و **Retain** بيفضل ومحتاج شغل يدوي.
+
+      و `volumeBindingMode: WaitForFirstConsumer` بيستنى الـ Pod عشان يعمل القرص في نفس الـ Zone بتاعته. من غيره ممكن القرص يبقى في zone والـ Pod في تانية ويفضل Pending.
+  - h: الباك أب
+    md: |
+      القرص المستديم **مش** باك أب. غلطة `DROP TABLE` بتستديم برضه.
+
+      - ‏`pg_dump` بـ CronJob لمكان بره الـ Cluster.
+      - ‏**VolumeSnapshot** للقرص كله (لو الـ CSI بيدعم).
+      - ‏**Velero** للموارد والأقراص مع بعض.
+commands:
+  - c: kubectl get pv,pvc
+    d: الطلبات والأقراص وحالتها.
+  - c: kubectl get storageclass
+    d: الأنواع المتاحة، وأنهي الافتراضي.
+  - c: kubectl patch pv
+    ex: "kubectl patch pv NAME -p '{\"spec\":{\"persistentVolumeReclaimPolicy\":\"Retain\"}}'"
+    d: يحمي قرص موجود من المسح.
+  - c: kubectl cp
+    ex: kubectl cp shop/db-0:/tmp/dump.sql ./dump.sql
+    d: ينقل ملف من وإلى Pod.
+lab:
+  title: امسح الـ Pod، والبيانات تفضل
+  goal: "هتشوف البيانات بتضيع من غير قرص، وبعدها بتعيش مع PVC، وتحمي القرص بـ Retain، وتعمل dump وترجعه في قاعدة جديدة."
+  tools: [WSL Ubuntu, Kind, kubectl]
+  needs: ["الـ Cluster من درس 1 في المرحلة دي"]
+  minutes: 35
+  steps:
+    - do: قاعدة من غير قرص.
+      cmd: |
+        mkdir -p ~/k8s/disk && cd ~/k8s/disk; kubectl create namespace disk; kubectl config set-context --current --namespace=disk >/dev/null
+        cat > db.yaml <<'EOF'
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata: { name: db }
+        spec:
+          replicas: 1
+          strategy: { type: Recreate }
+          selector: { matchLabels: { app: db } }
+          template:
+            metadata: { labels: { app: db } }
+            spec:
+              terminationGracePeriodSeconds: 20
+              containers:
+                - name: postgres
+                  image: postgres:18-alpine
+                  env: [{ name: POSTGRES_PASSWORD, value: lab-only }]
+                  readinessProbe: { exec: { command: [pg_isready, -h, 127.0.0.1, -U, postgres] }, periodSeconds: 1 }
+                  volumeMounts: [{ name: data, mountPath: /var/lib/postgresql }]
+              volumes:
+                - name: data
+                  emptyDir: {}
+        EOF
+        kubectl apply -f db.yaml; kubectl rollout status deployment/db --timeout=90s | tail -1
+        sql() { kubectl exec deployment/db -- psql -h 127.0.0.1 -U postgres -tAc "$1"; }
+        sql "create table orders as select 7 as id"; kubectl delete pod -l app=db >/dev/null; kubectl rollout status deployment/db --timeout=90s | tail -1; sql "select * from orders" 2>&1 | head -1
+      explain: "‏emptyDir راح مع الـ Pod. و Recreate عشان ميبقاش فيه نسختين على نفس البيانات."
+      expect: "`relation \"orders\" does not exist`"
+    - do: اطلب قرص.
+      cmd: |
+        kubectl get storageclass
+        cat > pvc.yaml <<'EOF'
+        apiVersion: v1
+        kind: PersistentVolumeClaim
+        metadata: { name: db-data }
+        spec:
+          accessModes: [ReadWriteOnce]
+          resources: { requests: { storage: 1Gi } }
+        EOF
+        kubectl apply -f pvc.yaml; sleep 2; kubectl get pvc db-data --no-headers | awk '{print $1, $2}'
+        sed 's/emptyDir: {}/persistentVolumeClaim: { claimName: db-data }/' db.yaml > db-disk.yaml; kubectl apply -f db-disk.yaml >/dev/null; kubectl rollout status deployment/db --timeout=90s | tail -1
+        kubectl get pvc db-data --no-headers | awk '{print $1, $2, $4, $5}'
+      explain: "فضل Pending لحد ما Pod طلبه: ده WaitForFirstConsumer. وبعدها القرص اتعمل لوحده."
+      expect: "`standard` من نوع local-path، و Pending وبعدها Bound."
+    - do: امسح الـ Pod، وشوف.
+      cmd: |
+        sql "create table orders as select generate_series(1,1000) as id"; node=$(kubectl get pod -l app=db -o jsonpath='{.items[0].spec.nodeName}')
+        kubectl delete pod -l app=db >/dev/null; kubectl rollout status deployment/db --timeout=90s | tail -1; sql "select count(*) from orders"
+        echo "before: $node  now: $(kubectl get pod -l app=db -o jsonpath='{.items[0].spec.nodeName}')"; kubectl get pv -o jsonpath='{range .items[*]}{.spec.claimRef.name} {.spec.nodeAffinity.required.nodeSelectorTerms[0].matchExpressions[0].values[0]}{"\n"}{end}' | grep db-data
+      explain: "البيانات رجعت. ولأن القرص هنا فولدر على جهاز معين، الـ Pod ملزوق في نفس الـ Node. على EBS نفس الفكرة بس على مستوى الـ Zone."
+      expect: "`1000`، ونفس الـ Node."
+    - do: باك أب بره القرص.
+      cmd: |
+        kubectl exec deployment/db -- pg_dump -h 127.0.0.1 -U postgres -Fc postgres > orders.dump; ls -la orders.dump | awk '{print $5, $9}'
+        sql "drop table orders"; sql "select count(*) from orders" 2>&1 | head -1
+        kubectl exec -i deployment/db -- pg_restore -h 127.0.0.1 -U postgres -d postgres < orders.dump; sql "select count(*) from orders"
+      explain: "القرص حفظ الـ DROP كمان بأمانة. اللي أنقذك هو الـ dump."
+      expect: "ملف، وبعدها الجدول راح، وبعدها `1000`."
+    - do: احمي القرص من المسح.
+      cmd: |
+        pv=$(kubectl get pvc db-data -o jsonpath='{.spec.volumeName}'); kubectl patch pv "$pv" -p '{"spec":{"persistentVolumeReclaimPolicy":"Retain"}}' >/dev/null
+        kubectl delete deployment db >/dev/null; kubectl delete pvc db-data; kubectl get pv "$pv" --no-headers | awk '{print $1, $4, $5}' | cut -c1-70
+        kubectl patch pv "$pv" --type=json -p '[{"op":"remove","path":"/spec/claimRef"}]' >/dev/null
+        sed "s/  accessModes/  volumeName: $pv\n  accessModes/" pvc.yaml | kubectl apply -f - >/dev/null; kubectl apply -f db-disk.yaml >/dev/null; kubectl rollout status deployment/db --timeout=90s | tail -1; sql "select count(*) from orders"
+        kubectl patch pv "$pv" -p '{"spec":{"persistentVolumeReclaimPolicy":"Delete"}}' >/dev/null
+      explain: "الطلب اتمسح والقرص فضل `Released`. شلنا اسم الصاحب القديم، وربطناه بطلب جديد. وفي الآخر رجعناه Delete عشان الـ Lab ينضف."
+      expect: "`Retain Released`، وبعدها `1000`."
+  verify: "اعمل CronJob بيكتب `pg_dump` على PVC تاني كل ساعة، وشغله بإيدك بـ `kubectl create job --from=cronjob/...`."
+  troubleshooting:
+    - p: "PVC واقف Pending ومعاه Pod."
+      s: "`describe pvc`. غالبًا مفيش StorageClass افتراضية، أو الـ CSI driver مش متثبت (على EKS الـ EBS CSI إضافة لوحده)."
+    - p: "`Multi-Attach error`"
+      s: "القرص RWO ولسه متركب على Node قديم. استنى الـ Pod القديم يتقفل، واستخدم Recreate."
+  extra: "اقرا عن `allowVolumeExpansion`، وكبر PVC من 1Gi لـ 2Gi على Cluster بيدعمه."
+  cleanup: |
+    ```Ubuntu
+    kubectl config set-context --current --namespace=default; kubectl delete namespace disk; kubectl get pv
+    ```
+  cost: |
+    على الـ Cloud كل PVC قرص حقيقي بيتحاسب حتى لو مفيش Pod مستخدمه. بعد أي تجربة: ‏`kubectl get pv`، وبص على الأقراص اللي `available` في حسابك. اللي عليها Retain لازم تتمسح بإيدك.
+mistakes:
+  - m: "Deployment بـ 3 نسخ على PVC واحد RWO."
+    fix: "كل نسخة ليها قرص: ‏StatefulSet. الدرس الجاي."
+  - m: "PVC يعني عندي باك أب."
+    fix: "لأ. dump أو snapshot بره، وتجربة استرجاع."
+  - m: "بيانات إنتاج بـ Delete."
+    fix: "StorageClass لوحدها بـ Retain."
+summary:
+  - PVC بيطلب، و StorageClass بتعمل، و PV هو القرص.
+  - emptyDir بيموت مع الـ Pod.
+  - RWO لجهاز واحد، و RWX محتاج نظام ملفات شبكة.
+  - Retain وباك أب للمهم.
+terms:
+  - { t: PersistentVolume, ar: "قرص حقيقي متسجل في الـ Cluster." }
+  - { t: PersistentVolumeClaim, ar: "طلب قرص." }
+  - { t: StorageClass, ar: "نوع أقراص وطريقة عملها." }
+  - { t: CSI, ar: "الواجهة اللي شركات التخزين بتركب عليها." }
+  - { t: Reclaim Policy, ar: "مصير القرص بعد مسح الطلب." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: التطبيق بيكتب أنهي واحد عشان ياخد قرص؟
+    options: [PVC, PV, StorageClass, CSI]
+    explain: الباقي شغل البنية.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: مسحت PVC على EKS بإعدادات افتراضية. القرص؟
+    options: [اتمسح, فضل للأبد, اتنقل لـ S3, اتقفل بس]
+    explain: Delete هي الافتراضي.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: 5 نسخ على أجهزة مختلفة محتاجين يكتبوا في نفس الفولدر.
+    options: [RWX زي EFS, RWO زي EBS, emptyDir, hostPath]
+    explain: ولو تقدر تستخدم S3 من الكود أحسن.
+  - kind: tf
+    level: 1
+    ref: 4
+    q: PVC بيغنيك عن الباك أب.
+    answer: false
+    explain: بيحفظ الغلطات كمان.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: "PVC في Pending ومكتوب waiting for first consumer. مشكلة؟"
+    options: ["لأ، مستني Pod يطلبه", "آه، القرص تالف", "آه، ناقص صلاحية", "الـ Node واقع"]
+    explain: طبيعي مع WaitForFirstConsumer.
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: "`emptyDir` مناسب لإيه؟"
+    options: [Cache مؤقت, قاعدة بيانات, صور المستخدمين, باك أب]
+    explain: عمره عمر الـ Pod.
+  - kind: bug
+    level: 3
+    ref: 2
+    q: "مستني من ساعة ومكتوب Multi-Attach error. ليه؟"
+    code: |
+      kind: Deployment
+      strategy: RollingUpdate
+      volumes: PVC (ReadWriteOnce)
+    options: ["الجديد على Node تاني والقديم لسه ماسك القرص", "الحجم صغير", "الصورة غلط", "ناقص Service"]
+    explain: Recreate أو StatefulSet.
+  - kind: order
+    level: 2
+    ref: 0
+    q: رتب رحلة القرص.
+    items: [PVC يتكتب, Pod يطلبه, الـ CSI يعمل القرص, PV يتسجل و Bound, القرص يتركب على الـ Node]
+    explain: مع WaitForFirstConsumer.
+exercise:
+  q: "اكتب StorageClass لـ EBS على EKS: نوع gp3، ومشفر، وقابل للتكبير، ومبيتمسحش، ومستني الـ Pod."
+  answer: |
+    ```yaml
+    apiVersion: storage.k8s.io/v1
+    kind: StorageClass
+    metadata: { name: gp3-keep }
+    provisioner: ebs.csi.aws.com
+    parameters: { type: gp3, encrypted: "true" }
+    reclaimPolicy: Retain
+    allowVolumeExpansion: true
+    volumeBindingMode: WaitForFirstConsumer
+    ```
+
+    والـ CSI driver محتاج يبقى متثبت كـ Addon ومعاه هوية IAM.
+sources:
+  - { t: "Persistent Volumes", url: "https://kubernetes.io/docs/concepts/storage/persistent-volumes/" }
+  - { t: "Storage Classes", url: "https://kubernetes.io/docs/concepts/storage/storage-classes/" }

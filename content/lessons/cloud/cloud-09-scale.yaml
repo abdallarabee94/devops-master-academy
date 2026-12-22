@@ -76,7 +76,7 @@ lab:
   title: خدمة بتصلح نفسها
   goal: "هتبني ALB و Target group و Auto Scaling على 2 AZ، وتقتل سيرفر وتشوف بديله، وتعمل Weighted DNS لنسخة تجريبية."
   tools: [WSL Ubuntu, moto, AWS CLI]
-  needs: ["المعمل من درس cloud-01"]
+  needs: ["المعمل من درس 1 في المرحلة دي"]
   minutes: 35
   steps:
     - do: جهز الشبكة والقالب.

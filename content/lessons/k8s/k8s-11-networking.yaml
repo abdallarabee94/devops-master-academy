@@ -1,0 +1,275 @@
+id: k8s-11
+title: "شبكة Kubernetes و NetworkPolicy"
+en: Kubernetes networking
+level: advanced
+minutes: 30
+topics: [Kubernetes Networking]
+prereqs: [k8s-10]
+objectives:
+  - تتبع باكت من Pod لـ Pod على جهاز تاني
+  - تفهم DNS جوه الـ Cluster
+  - تقفل الشبكة وتفتح المحتاج بس
+  - تشخص مشكلة اتصال بالترتيب
+simple: |
+  مجمع سكني كل شقة فيه ليها رقم تليفون داخلي، وأي حد يقدر يتصل بأي حد، حتى من عمارة تانية. مريح، بس لو حرامي دخل شقة واحدة يقدر يخبط على الكل. الـ NetworkPolicy هي "القائمة المسموح لها تتصل بيا".
+why: |
+  نص أعطال Kubernetes شبكة. ولو موقعك اتخترق، أول حاجة المهاجم هيعملها إنه يمسح الشبكة من جوه. القفل بيخليه محبوس.
+where: |
+  - عزل قاعدة البيانات عن أي حد غير الـ API.
+  - شهادات زي PCI بتطلبه.
+  - اختيار الـ CNI لأي Cluster.
+example: |
+  مكتبة npm اتخترقت وبدأت تبعت بيانات لسيرفر بره. في شركة، الـ Pod كان مقفول الخروج إلا للقاعدة، فالمحاولة فشلت وظهرت في الـ Logs. في شركة تانية من غير سياسة، المفاتيح خرجت كلها.
+sections:
+  - h: 3 قواعد
+    md: |
+      1. كل Pod ليه IP لوحده.
+      2. أي Pod يكلم أي Pod مباشرة من غير NAT، حتى على جهاز تاني.
+      3. الـ Containers جوه نفس الـ Pod بتتكلم على `localhost`.
+
+      اللي بينفذ ده هو الـ **CNI**: ‏Calico و Cilium و Flannel، و VPC CNI على AWS.
+    diagram:
+      type: flow
+      title: Pod بيكلم Service على جهاز تاني
+      items:
+        - { t: "Pod A", s: "http://api" }
+        - { t: "CoreDNS", s: "الاسم لـ ClusterIP" }
+        - { t: "kube-proxy", s: "ClusterIP لـ Pod IP" }
+        - { t: "CNI", s: "يعدي بين الأجهزة" }
+        - { t: "Pod B", s: "10.244.2.7" }
+  - h: 4 شبكات متتلخبطش
+    md: |
+      - **Nodes:** شبكة الأجهزة الحقيقية.
+      - **Pods:** مثلًا `10.244.0.0/16`، وكل Node بياخد جزء `/24`.
+      - **Services:** مثلًا `10.96.0.0/12`، عناوين وهمية بتعيش في iptables أو nftables بس، فـ ping عليها غالبًا مش بيرد.
+      - **بره:** الإنترنت، والخروج بـ IP الـ Node.
+
+      لو شبكة الـ Pods متداخلة مع شبكة الشركة، هتعيش أسبوع نكد. خططها قبل ما تعمل الـ Cluster.
+  - h: DNS
+    md: |
+      `api` من نفس الـ Namespace، و `api.shop` من غيره، والكامل `api.shop.svc.cluster.local`.
+
+      ‏`ndots:5` في `/etc/resolv.conf` معناه إن اسم زي `api.github.com` بيتجرب مع 3 نهايات داخلية الأول، فبيبقى 4 أسئلة بدل واحد. نقطة في الآخر (`api.github.com.`) بتمنع ده.
+  - h: NetworkPolicy
+    md: |
+      - من غير أي سياسة: كله مفتوح.
+      - أول سياسة تختار Pod معين: الاتجاه ده بيتقفل عليه، ومبيعديش غير المكتوب.
+      - السياسات بتتجمع: أي واحدة سمحت، عدى. مفيش "منع" صريح.
+      - محتاجة CNI بينفذها. ‏Flannel لوحده بيقبل الملف **ويتجاهله**.
+    diagram:
+      type: table
+      title: الفرق اللي بيوقع ناس
+      head: [الشكل, المعنى]
+      rows:
+        - ["شرطتين: - podSelector ثم - namespaceSelector", "ده **أو** ده"]
+        - ["شرطة واحدة فيها الاتنين", "ده **و** ده"]
+        - ["podSelector: {}", "كل الـ Pods في الـ Namespace"]
+
+  - h: ترتيب التشخيص
+    md: |
+      1. الاسم بيتحل؟ ‏`nslookup api`.
+      2. الـ Service وراه Pods؟ ‏`get endpointslices`.
+      3. الـ Pod نفسه بيرد على IP بتاعه؟
+      4. فيه NetworkPolicy؟
+      5. التطبيق سامع على `0.0.0.0` ولا `127.0.0.1`؟
+commands:
+  - c: kubectl run tmp --rm -it
+    ex: "kubectl run tmp --rm -it --image=nicolaka/netshoot -- bash"
+    d: ‏Pod فيه كل أدوات الشبكة، وبيتمسح لما تخرج.
+  - c: kubectl get networkpolicy
+    d: السياسات. الاختصار `netpol`.
+  - c: kubectl get pods -o wide
+    d: الـ IP والـ Node لكل Pod.
+  - c: kubectl debug
+    ex: kubectl debug -it web-abc --image=nicolaka/netshoot --target=web
+    d: يدخل أدوات على Pod شغال مفيهوش shell.
+lab:
+  title: اقفل القاعدة على الـ API بس
+  goal: "هتشوف العناوين والـ DNS، وتثبت إن الكل بيوصل للكل، وبعدها تقفل كل حاجة وتفتح 3 طرق بس."
+  tools: [WSL Ubuntu, Kind, kubectl]
+  needs: ["الـ Cluster من درس 1 في المرحلة دي (إصدار حديث من Kind، فيه NetworkPolicy جاهزة)"]
+  minutes: 40
+  steps:
+    - do: 3 طبقات وواحد غريب.
+      cmd: |
+        mkdir -p ~/k8s/net && cd ~/k8s/net; kubectl create namespace net; kubectl create namespace other; kubectl config set-context --current --namespace=net >/dev/null
+        for a in web api db; do kubectl run $a --image=nginx:1.30-alpine --labels=app=$a --port=80 >/dev/null; kubectl expose pod $a --port=80 >/dev/null; done
+        kubectl run stranger -n other --image=nginx:1.30-alpine >/dev/null; kubectl wait --for=condition=ready pod --all --timeout=60s >/dev/null; kubectl wait -n other --for=condition=ready pod/stranger --timeout=60s >/dev/null
+        kubectl get pods -o custom-columns=POD:.metadata.name,IP:.status.podIP,NODE:.spec.nodeName; kubectl get svc --no-headers | awk '{print $1, $3}'; kubectl get nodes -o custom-columns=NODE:.metadata.name,PODS:.spec.podCIDR
+      explain: "الـ IP بتاع الـ Pod من نصيب الـ Node اللي هو عليه. والـ Services من عيلة تانية خالص."
+      expect: "10.244.X للـ Pods، و 10.96.X للـ Services."
+    - do: الـ DNS من جوه.
+      cmd: |
+        kubectl exec web -- cat /etc/resolv.conf; kubectl exec web -- nslookup api 2>/dev/null | grep -A1 "^Name"
+        kubectl exec -n other stranger -- sh -c 'nslookup api >/dev/null 2>&1 && echo found || echo "api: not here"; nslookup api.net.svc.cluster.local | grep -A1 ^Name'
+      explain: "الاسم القصير شغال جوه نفس الـ Namespace بس."
+      expect: "`search net.svc.cluster.local`، والغريب محتاج الاسم الكامل."
+    - do: مين يوصل لمين دلوقتي؟
+      cmd: |
+        cat > check.sh <<'EOF'
+        try() { kubectl exec -n $1 $2 -- curl -s -o /dev/null -m 2 http://$3.net.svc.cluster.local && echo "$2 -> $3  OPEN" || echo "$2 -> $3  closed"; }
+        try net web api; try net api db; try net web db; try other stranger web; try other stranger db
+        EOF
+        bash check.sh
+      explain: "الغريب وصل للقاعدة. ده الافتراضي في أي Cluster."
+      expect: "5 مرات OPEN."
+    - do: اقفل كله، وافتح المطلوب.
+      cmd: |
+        cat > policy.yaml <<'EOF'
+        apiVersion: networking.k8s.io/v1
+        kind: NetworkPolicy
+        metadata: { name: default-deny }
+        spec: { podSelector: {}, policyTypes: [Ingress, Egress] }
+        ---
+        apiVersion: networking.k8s.io/v1
+        kind: NetworkPolicy
+        metadata: { name: allow-dns }
+        spec:
+          podSelector: {}
+          policyTypes: [Egress]
+          egress:
+            - to: [{ namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: kube-system } }, podSelector: { matchLabels: { k8s-app: kube-dns } } }]
+              ports: [{ port: 53, protocol: UDP }, { port: 53, protocol: TCP }]
+        ---
+        apiVersion: networking.k8s.io/v1
+        kind: NetworkPolicy
+        metadata: { name: web }
+        spec:
+          podSelector: { matchLabels: { app: web } }
+          policyTypes: [Ingress, Egress]
+          ingress: [{ ports: [{ port: 80 }] }]
+          egress: [{ to: [{ podSelector: { matchLabels: { app: api } } }], ports: [{ port: 80 }] }]
+        ---
+        apiVersion: networking.k8s.io/v1
+        kind: NetworkPolicy
+        metadata: { name: api }
+        spec:
+          podSelector: { matchLabels: { app: api } }
+          policyTypes: [Ingress, Egress]
+          ingress: [{ from: [{ podSelector: { matchLabels: { app: web } } }], ports: [{ port: 80 }] }]
+          egress: [{ to: [{ podSelector: { matchLabels: { app: db } } }], ports: [{ port: 80 }] }]
+        ---
+        apiVersion: networking.k8s.io/v1
+        kind: NetworkPolicy
+        metadata: { name: db }
+        spec:
+          podSelector: { matchLabels: { app: db } }
+          policyTypes: [Ingress]
+          ingress: [{ from: [{ podSelector: { matchLabels: { app: api } } }], ports: [{ port: 80 }] }]
+        EOF
+        kubectl apply -f policy.yaml | wc -l; sleep 3; bash check.sh
+      explain: "لازم الطرفين يسمحوا: خروج من web **و** دخول لـ api. والـ DNS أول حاجة بتتنسي، ومن غيره كل حاجة بتبان واقعة."
+      expect: "web لـ api، و api لـ db، والغريب لـ web مفتوحين. والاتنين التانيين closed."
+    - do: شخص Service بايظ.
+      cmd: |
+        kubectl run lonely --image=python:3.14-slim --labels=app=api -- python -m http.server 80 --bind 127.0.0.1 >/dev/null; kubectl wait --for=condition=ready pod/lonely --timeout=60s >/dev/null
+        ip=$(kubectl get pod lonely -o jsonpath='{.status.podIP}'); kubectl exec web -- curl -s -m 2 -o /dev/null -w '%{exitcode} %{errormsg}\n' http://$ip
+        kubectl exec lonely -- python -c "import urllib.request as u; print('inside:', u.urlopen('http://127.0.0.1').status)"
+        kubectl get endpointslices -l kubernetes.io/service-name=api -o jsonpath='{.items[*].endpoints[*].targetRef.name}{"\n"}'
+      explain: "‏refused غير timeout: ‏refused يعني وصلت ومفيش حد سامع، و timeout غالبًا سياسة أو شبكة. هنا التطبيق سامع على 127.0.0.1. والأسوأ إن الـ Service ضمه، فنص الطلبات هتفشل: ناقصه readinessProbe."
+      expect: "`7` ومعاها couldn't connect، و `inside: 200`، واسمين ورا الـ Service."
+  verify: "اسمح لـ Namespace عليه `team=monitoring` بس يوصل لـ db على بورت 80، من غير ما تفتح للغريب."
+  troubleshooting:
+    - p: "السياسة اتطبقت ومفيش حاجة اتقفلت."
+      s: "الـ CNI مش بينفذها. ‏Kind القديم و Flannel كده. حدث Kind أو ركب Calico أو Cilium."
+    - p: "كله وقع بعد default-deny."
+      s: "DNS. ضيف `allow-dns`، وجرب بالـ IP مباشرة عشان تتأكد."
+  extra: "ارسم سياساتك على editor.networkpolicy.io، وشوف Hubble من Cilium بيرسم الحركة الحقيقية."
+  cleanup: |
+    ```Ubuntu
+    kubectl config set-context --current --namespace=default; kubectl delete namespace net other
+    ```
+mistakes:
+  - m: "تقفل الـ Egress وتنسى DNS."
+    fix: "سياسة DNS مع default-deny دايمًا."
+  - m: "تطبيق سامع على 127.0.0.1 جوه Container."
+    fix: "0.0.0.0."
+  - m: "شبكة Pods متداخلة مع الـ VPC."
+    fix: "خطط الـ CIDR قبل الإنشاء، تغييره بعد كده يعني Cluster جديد."
+summary:
+  - كل Pod بـ IP والكل بيوصل للكل افتراضيًا.
+  - الـ CNI بينفذ الشبكة والسياسات.
+  - ‏default-deny وبعدها افتح، ومتنساش DNS.
+  - ‏refused غير timeout.
+terms:
+  - { t: CNI, ar: "الإضافة المسؤولة عن شبكة الـ Pods." }
+  - { t: NetworkPolicy, ar: "قائمة المسموح في الدخول والخروج." }
+  - { t: CoreDNS, ar: "دليل الأسماء جوه الـ Cluster." }
+  - { t: Egress, ar: "الاتصالات الخارجة." }
+  - { t: Pod CIDR, ar: "نصيب الـ Node من العناوين." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: مين بيوصل Pods على أجهزة مختلفة ببعض؟
+    options: [CNI, kubelet, etcd, Ingress]
+    explain: زي Calico و Cilium.
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: "الاتصال رجع `connection refused` فورًا. الأقرب؟"
+    options: [محدش سامع على البورت ده, NetworkPolicy, الـ DNS واقع, الـ Node واقع]
+    explain: السياسة غالبًا بتعمل timeout.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: حطيت default-deny للـ Egress وكل التطبيقات قالت `could not resolve host`.
+    options: [اسمح ببورت 53 لـ CoreDNS, restart لـ CoreDNS, زود replicas, غير الـ CNI]
+    explain: أول سطر بعد القفل دايمًا.
+  - kind: tf
+    level: 2
+    ref: 3
+    q: أي CNI بينفذ NetworkPolicy.
+    answer: false
+    explain: Flannel لوحده لأ، والملف بيتقبل في صمت.
+  - kind: mcq
+    level: 3
+    ref: 3
+    q: "podSelector و namespaceSelector تحت **نفس** الشرطة يعني؟"
+    options: [الاتنين مع بعض, واحد منهم كفاية, خطأ, الأول بس]
+    explain: شرطتين يعني "أو".
+  - kind: fill
+    level: 2
+    ref: 2
+    q: "اسم Service ‏`api` في Namespace ‏`shop` بأقصر شكل من Namespace تاني؟"
+    accept: ["api.shop"]
+    explain: والباقي بيتكمل من search.
+  - kind: order
+    level: 2
+    ref: 4
+    q: رتب التشخيص.
+    items: [الاسم بيتحل, الـ Service وراه Pods, الـ Pod بيرد على IP, سياسات الشبكة, التطبيق سامع على إيه]
+    explain: من بره لجوه.
+  - kind: bug
+    level: 3
+    ref: 3
+    q: "الهدف monitoring بس يوصل. ليه كل Pods الـ Namespace وصلت؟"
+    code: |
+      ingress:
+        - from:
+            - namespaceSelector: { matchLabels: { team: monitoring } }
+            - podSelector: {}
+    options: ["شرطتين يعني أو، و {} يعني الكل", "ناقص ports", "ناقص egress", "الـ label غلط"]
+    explain: ادمجهم تحت شرطة واحدة، أو شيل التانية.
+exercise:
+  q: "اكتب سياسة تسمح لـ `api` يخرج للإنترنت على 443 بس، من غير ما يوصل لشبكات الشركة الداخلية."
+  answer: |
+    ```yaml
+    apiVersion: networking.k8s.io/v1
+    kind: NetworkPolicy
+    metadata: { name: api-internet }
+    spec:
+      podSelector: { matchLabels: { app: api } }
+      policyTypes: [Egress]
+      egress:
+        - to:
+            - ipBlock:
+                cidr: 0.0.0.0/0
+                except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 169.254.0.0/16]
+          ports: [{ port: 443, protocol: TCP }]
+    ```
+
+    ‏169.254 مهم: ده عنوان الـ Metadata على الـ Cloud اللي بيدي مفاتيح الـ Node. ولو عاوز تسمح بدومين معين بدل IP، محتاج Cilium أو بروكسي خروج.
+sources:
+  - { t: "Cluster networking", url: "https://kubernetes.io/docs/concepts/cluster-administration/networking/" }
+  - { t: "Network Policies", url: "https://kubernetes.io/docs/concepts/services-networking/network-policies/" }

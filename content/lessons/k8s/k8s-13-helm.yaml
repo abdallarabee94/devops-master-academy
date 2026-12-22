@@ -1,0 +1,299 @@
+id: k8s-13
+title: "Helm: حزمة بدل 12 ملف"
+en: Helm
+level: advanced
+minutes: 30
+topics: [Helm]
+prereqs: [k8s-12]
+objectives:
+  - تثبت وتحدث وترجع Chart
+  - تكتب Chart لتطبيقك بقيم لكل بيئة
+  - تفحص القالب قبل ما تطبقه
+  - تختار بين Helm و Kustomize
+simple: |
+  أثاث جاهز للتركيب: كرتونة واحدة فيها كل القطع والتعليمات، وبتختار اللون والمقاس وأنت بتطلب. الـ Chart هو الكرتونة، و `values.yaml` هي اختياراتك، والـ Release هي الترابيزة اللي اتركبت عندك.
+why: |
+  تطبيق واحد 8 ملفات، و 3 بيئات يبقوا 24 ملف متشابهين، وتعديل بيتنسي في واحد منهم. وعشان تركب Prometheus محتاج عشرات الموارد، والناس عملتهالك جاهزة.
+where: |
+  - تثبيت أدوات: cert-manager و Traefik و Prometheus.
+  - تطبيقات الشركة على كذا بيئة.
+  - ‏Argo CD و Flux بيقروا Charts.
+example: |
+  شركة عندها 30 خدمة شبه بعض. عملت Chart واحد مشترك، وكل خدمة بقى ليها ملف قيم 15 سطر. لما احتاجوا يضيفوا securityContext للكل، اتعدل مكان واحد.
+sections:
+  - h: 3 كلمات
+    md: |
+      الكرتونة والاختيارات والنتيجة:
+    diagram:
+      type: flow
+      items:
+        - { t: "Chart", s: "قوالب + قيم افتراضية" }
+        - { t: "values", s: "اختياراتك للبيئة" }
+        - { t: "helm", s: "بيملى القالب ويطبقه" }
+        - { t: "Release", s: "نسخة مركبة ليها تاريخ" }
+  - h: شكل الـ Chart
+    md: |
+      ```
+      shop/
+        Chart.yaml        الاسم والإصدار
+        values.yaml       الافتراضي
+        templates/        ملفات Kubernetes بقوالب
+          _helpers.tpl    أجزاء مشتركة
+      ```
+
+      جوه القالب: ‏`{{ .Values.replicas }}` و `{{ .Release.Name }}`، و `{{- if }}` و `{{- range }}`. و `version` للـ Chart نفسه، و `appVersion` للتطبيق.
+  - h: الأولوية
+    md: |
+      `values.yaml` جوه الـ Chart، وبعدها `-f prod.yaml`، وبعدها `--set`. الأخير بيكسب.
+
+      خلي كل حاجة في ملفات في Git، و `--set` لحاجة زي رقم الصورة من الـ CI بس.
+  - h: عادات كويسة
+    md: |
+      - `helm upgrade --install`: أمر واحد للتثبيت والتحديث.
+      - `--rollback-on-failure` مع `--timeout`: لو الـ Pods ماقامتش، يرجع لوحده. (في Helm 3 كان اسمه `--atomic`.)
+      - `helm template` و `helm lint` في الـ CI.
+      - ثبت `--version` لأي Chart من بره، واقرا `helm show values` قبله.
+      - ‏**Helm 4** نزل في نوفمبر 2025. الأوامر الأساسية زي ما هي، وبيستخدم Server-side apply.
+  - h: Helm ولا Kustomize؟
+    md: |
+      **Kustomize** (جوه kubectl): ملفات عادية وفوقها تعديلات لكل بيئة، من غير قوالب. أبسط لتطبيقاتك أنت.
+
+      **Helm:** لما تنشر حاجة لناس تانية تركبها، أو محتاج شروط وتاريخ إصدارات. وكتير بيستخدموا الاتنين.
+commands:
+  - c: helm upgrade --install
+    ex: "helm upgrade --install shop ./shop -n shop -f prod.yaml --rollback-on-failure --timeout 3m"
+    d: يثبت أو يحدث.
+  - c: helm template
+    ex: helm template shop ./shop -f prod.yaml
+    d: يطلع الـ YAML النهائي من غير ما يطبق.
+  - c: helm history
+    d: كل إصدارات الـ Release.
+  - c: helm rollback
+    ex: helm rollback shop 2
+    d: يرجع لإصدار قديم.
+  - c: helm show values
+    ex: helm show values oci://docker.io/envoyproxy/gateway-helm
+    d: كل اللي تقدر تغيره في Chart جاهز.
+  - c: kubectl apply -k
+    ex: kubectl apply -k overlays/prod
+    d: يطبق Kustomize.
+lab:
+  title: Chart لتطبيقك ببيئتين
+  goal: "هتكتب Chart صغير بإيدك، وتركبه مرتين بقيم مختلفة، وتحدثه، وتشوفه بيرجع لوحده لما يفشل، وتعمل نفس الحاجة بـ Kustomize."
+  tools: [WSL Ubuntu, Kind, kubectl, Helm]
+  needs: ["الـ Cluster من درس 1 في المرحلة دي"]
+  minutes: 45
+  steps:
+    - do: ثبت Helm.
+      cmd: |
+        command -v helm >/dev/null || curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-4 | bash
+        helm version --short; mkdir -p ~/k8s/helm/shop/templates && cd ~/k8s/helm; kubectl create namespace dev; kubectl create namespace prod
+      explain: "سكريبت التثبيت الرسمي من مشروع Helm. بص عليه الأول لو بتركبه على جهاز شغل."
+      expect: "رقم بيبدأ بـ v4."
+    - do: اكتب الـ Chart.
+      cmd: |
+        cat > shop/Chart.yaml <<'EOF'
+        apiVersion: v2
+        name: shop
+        version: 0.1.0
+        appVersion: "1.30"
+        EOF
+        cat > shop/values.yaml <<'EOF'
+        replicas: 1
+        image: { repository: nginx, tag: "" }
+        message: hello
+        resources: { requests: { cpu: 20m, memory: 32Mi } }
+        pdb: { enabled: false }
+        EOF
+        cat > shop/templates/_helpers.tpl <<'EOF'
+        {{- define "shop.labels" -}}
+        app.kubernetes.io/name: {{ .Chart.Name }}
+        app.kubernetes.io/instance: {{ .Release.Name }}
+        {{- end }}
+        EOF
+        cat > shop/templates/app.yaml <<'EOF'
+        apiVersion: v1
+        kind: ConfigMap
+        metadata:
+          name: {{ .Release.Name }}
+        data:
+          index.html: |
+            {{ .Values.message }} from {{ .Release.Namespace }}
+        ---
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          name: {{ .Release.Name }}
+          labels: {{- include "shop.labels" . | nindent 4 }}
+        spec:
+          replicas: {{ .Values.replicas }}
+          selector:
+            matchLabels: {{- include "shop.labels" . | nindent 6 }}
+          template:
+            metadata:
+              labels: {{- include "shop.labels" . | nindent 8 }}
+              annotations:
+                checksum/config: {{ .Values.message | sha256sum }}
+            spec:
+              containers:
+                - name: web
+                  image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default (printf "%s-alpine" .Chart.AppVersion) }}"
+                  readinessProbe: { httpGet: { path: /, port: 80 }, periodSeconds: 1 }
+                  resources: {{- toYaml .Values.resources | nindent 12 }}
+                  volumeMounts: [{ name: html, mountPath: /usr/share/nginx/html }]
+              volumes: [{ name: html, configMap: { name: {{ .Release.Name }} } }]
+        ---
+        apiVersion: v1
+        kind: Service
+        metadata:
+          name: {{ .Release.Name }}
+        spec:
+          selector: {{- include "shop.labels" . | nindent 4 }}
+          ports: [{ port: 80 }]
+        {{- if .Values.pdb.enabled }}
+        ---
+        apiVersion: policy/v1
+        kind: PodDisruptionBudget
+        metadata:
+          name: {{ .Release.Name }}
+        spec:
+          minAvailable: 1
+          selector:
+            matchLabels: {{- include "shop.labels" . | nindent 6 }}
+        {{- end }}
+        EOF
+        printf 'replicas: 2\nmessage: welcome\npdb: { enabled: true }\n' > prod.yaml
+        helm lint shop | tail -1; helm template web shop | grep -E "^kind|image:|replicas:"; echo ---; helm template web shop -f prod.yaml | grep -cE "^kind"
+      explain: "`nindent` بيظبط المسافات، وده أكتر مكان بيتغلط فيه. و checksum بيخلي الـ Pods تتغير لما الإعدادات تتغير."
+      expect: "`0 chart(s) failed`، و 3 أنواع في dev، و 4 في prod."
+    - do: ركبه مرتين.
+      cmd: |
+        for e in dev prod; do f=""; [ $e = prod ] && f="-f prod.yaml"; helm upgrade --install web shop -n $e $f --wait --timeout 60s | grep -E "STATUS|REVISION"; done
+        helm list -A | awk -F'\t' '{print $1, $2, $3, $6}'; for e in dev prod; do kubectl exec -n $e deployment/web -- cat /usr/share/nginx/html/index.html; kubectl get pods -n $e --no-headers | wc -l; done
+      explain: "نفس الكرتونة، وترابيزتين مختلفتين."
+      expect: "`hello from dev` و 1، و `welcome from prod` و 2."
+    - do: تحديث صح، وتحديث بايظ.
+      cmd: |
+        helm upgrade web shop -n prod -f prod.yaml --set message=sale --wait --timeout 60s >/dev/null; kubectl exec -n prod deployment/web -- cat /usr/share/nginx/html/index.html
+        helm upgrade web shop -n prod -f prod.yaml --set image.tag=nope --rollback-on-failure --timeout 15s 2>&1 | tail -1 | cut -c1-150
+        helm history web -n prod | awk -F'\t' '{print $1, $3, $6}'; kubectl exec -n prod deployment/web -- cat /usr/share/nginx/html/index.html
+      explain: "الصورة مش موجودة، فـ Helm استنى ورجع لآخر إصدار سليم. والموقع مانزلش لحظة بفضل RollingUpdate."
+      expect: "`sale`، وفشل، و Rollback في التاريخ، ولسه `sale`."
+    - do: ارجع بإيدك، واقرا Chart جاهز.
+      cmd: |
+        helm rollback web 1 -n prod --wait >/dev/null; kubectl exec -n prod deployment/web -- cat /usr/share/nginx/html/index.html
+        helm show chart oci://docker.io/envoyproxy/gateway-helm 2>/dev/null | grep -E "^(name|version|description)"; helm show values oci://docker.io/envoyproxy/gateway-helm 2>/dev/null | head -8
+        kubectl get secret -n prod -l owner=helm --no-headers | awk '{print $1}'
+      explain: "كل إصدار متخزن كـ Secret في الـ Namespace. عشان كده القيم السرية في values مش سر: أي حد يقرا الـ Secrets دي يشوفها."
+      expect: "`welcome`، ومعلومات Chart من بره، و `sh.helm.release.v1.web.v...`."
+    - do: نفس الفكرة بـ Kustomize.
+      cmd: |
+        mkdir -p kz/base kz/prod; kubectl create deployment api --image=nginx:1.29-alpine --dry-run=client -o yaml > kz/base/deployment.yaml; printf 'resources: [deployment.yaml]\n' > kz/base/kustomization.yaml
+        cat > kz/prod/kustomization.yaml <<'EOF'
+        resources: [../base]
+        namespace: prod
+        namePrefix: prod-
+        images: [{ name: nginx, newTag: 1.30-alpine }]
+        replicas: [{ name: api, count: 3 }]
+        EOF
+        kubectl kustomize kz/prod | grep -E "name: prod|namespace|replicas|image:"
+      explain: "الأساس ملف عادي يتطبق لوحده، والبيئة فروق بس."
+      expect: "`prod-api` و 3 و 1.30."
+  verify: "ضيف HPA للـ Chart بـ `if`، واشيل `replicas` لما يبقى شغال."
+  troubleshooting:
+    - p: "`error converting YAML to JSON`"
+      s: "مسافات غلط من القالب. ‏`helm template --debug` وبص على السطر، وغالبًا رقم nindent."
+    - p: "`another operation is in progress`"
+      s: "تحديث اتقطع في نصه. ‏`helm history`، وبعدها rollback لآخر `deployed`."
+  extra: "انشر الـ Chart على ghcr.io: ‏`helm package` وبعدها `helm push` لعنوان `oci://`."
+  cleanup: |
+    ```Ubuntu
+    helm uninstall web -n dev; helm uninstall web -n prod; kubectl delete namespace dev prod
+    ```
+mistakes:
+  - m: "تعدل بـ kubectl حاجة Helm مركبها."
+    fix: "التحديث الجاي هيمسح تعديلك أو يتخانق معاه. عدل الـ values."
+  - m: "باسوردات في values.yaml في Git."
+    fix: "External Secrets أو SOPS، والـ Chart ياخد اسم الـ Secret بس."
+  - m: "Chart فيه 200 اختيار من أول يوم."
+    fix: "ابدأ باللي بيتغير فعلًا بين البيئات."
+summary:
+  - Chart و values و Release.
+  - "`upgrade --install` مع rollback تلقائي."
+  - اتفرج بـ `helm template` قبل التطبيق.
+  - Kustomize أبسط لتطبيقاتك.
+terms:
+  - { t: Chart, ar: "حزمة Helm." }
+  - { t: Release, ar: "نسخة متركبة من Chart." }
+  - { t: values, ar: "اختياراتك." }
+  - { t: Kustomize, ar: "تعديلات فوق ملفات عادية." }
+  - { t: Overlay, ar: "فروق بيئة معينة في Kustomize." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: ركبت نفس الـ Chart مرتين. ده اسمه؟
+    options: [اتنين Releases, اتنين Charts, اتنين Overlays, Revision]
+    explain: كل واحد ليه اسم وتاريخ.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: "`values.yaml` فيه 1، و `-f prod.yaml` فيه 3، و `--set replicas=5`. النتيجة؟"
+    options: ["5", "3", "1", "خطأ"]
+    explain: الأخير بيكسب.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: عاوز النشر من الـ CI يرجع لوحده لو الـ Pods ماقامتش.
+    options: ["--rollback-on-failure مع --timeout", "--dry-run", "helm lint", "--set replicas=0"]
+    explain: كان اسمه atomic في Helm 3.
+  - kind: command
+    level: 2
+    ref: 3
+    q: "رجع الـ Release ‏`shop` للإصدار 4."
+    accept: ["helm rollback shop 4"]
+    explain: ومع Namespace ضيف -n.
+  - kind: tf
+    level: 2
+    ref: 1
+    q: "`version` في Chart.yaml هو إصدار التطبيق."
+    answer: false
+    explain: ده appVersion.
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: تطبيق داخلي واحد، و 3 بيئات بينهم فرق العدد والصورة. الأبسط؟
+    options: [Kustomize, Chart عام فيه 50 اختيار, 3 نسخ من الملفات, سكريبت sed]
+    explain: فروق صغيرة.
+  - kind: scenario
+    level: 3
+    ref: 3
+    q: "هتركب Chart مشهور على الإنتاج. أول حاجة؟"
+    options: [show values و template وتثبيت الإصدار, install على طول, تشيل الـ requests, تعدل القوالب بإيدك]
+    explain: اعرف هيعمل إيه.
+  - kind: bug
+    level: 3
+    ref: 1
+    q: "الـ YAML طلع مكسور عند labels. ليه؟"
+    code: |
+      metadata:
+        labels: {{ include "shop.labels" . }}
+    options: ["ناقص nindent فالسطر التاني من غير مسافة", "include غلط والصح template", "ناقص $", "labels لازم List"]
+    explain: "`{{- include \"shop.labels\" . | nindent 4 }}`"
+exercise:
+  q: "اكتب خطوة GitHub Actions بتنشر الـ Chart على prod بصورة رقمها هو الـ commit، وترجع لوحدها، وبتفحص قبلها."
+  answer: |
+    ```yaml
+    - run: helm lint ./chart -f envs/prod.yaml
+    - run: helm template shop ./chart -f envs/prod.yaml | kubectl apply --dry-run=server -f -
+    - run: |
+        helm upgrade --install shop ./chart -n shop \
+          -f envs/prod.yaml \
+          --set-string image.tag=${{ github.sha }} \
+          --rollback-on-failure --timeout 5m
+    ```
+
+    ‏`--set-string` عشان commit كله أرقام زي `1234567` ميتقلبش رقم.
+sources:
+  - { t: "Helm docs", url: "https://helm.sh/docs/" }
+  - { t: "Kustomize", url: "https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/" }

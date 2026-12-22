@@ -87,7 +87,7 @@ lab:
   title: اقفل وافتح باب باب
   goal: "هتعمل مستخدم بأقل صلاحية وتشوف AccessDenied حقيقي، وتصلحه، وتجرب Deny و Role مؤقتة."
   tools: [WSL Ubuntu, moto, AWS CLI, jq]
-  needs: ["المعمل من درس cloud-01"]
+  needs: ["المعمل من درس 1 في المرحلة دي"]
   minutes: 35
   steps:
     - do: جهز bucket ومستخدم.

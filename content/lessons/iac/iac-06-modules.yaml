@@ -82,7 +82,7 @@ lab:
   title: Module لخدمة بإصدارات واختبارات
   goal: "هتكتب Module بيشغل خدمة بشروط أمان، وتختبره، وتنشره على Git بـ Tags، وتستخدم إصدارين مع بعض، وتنقل كود قديم جواه من غير ما يتمسح."
   tools: [WSL Ubuntu, Docker, Terraform, Git]
-  needs: ["Terraform من iac-01"]
+  needs: ["Terraform من درس 1 في المرحلة دي"]
   minutes: 45
   steps:
     - do: اكتب الـ Module.

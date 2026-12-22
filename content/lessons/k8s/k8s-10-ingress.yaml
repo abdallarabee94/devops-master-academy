@@ -1,0 +1,272 @@
+id: k8s-10
+title: "Ingress: باب واحد لكل المواقع"
+en: Ingress and Gateway API
+level: intermediate
+minutes: 30
+topics: [Ingress]
+prereqs: [k8s-09]
+objectives:
+  - تفهم الفرق بين Ingress والـ Controller
+  - توجه بالدومين والمسار لكذا Service
+  - تشغل HTTPS بشهادة في Secret
+  - تعرف Gateway API ولأنهي مشاريع
+simple: |
+  برج فيه 20 شركة. بدل باب شارع لكل شركة، مدخل واحد وموظف استقبال بيسألك "رايح لمين؟" ويوجهك. الـ Ingress هو الورقة اللي فيها التعليمات، والـ Controller هو الموظف. الورقة لوحدها مبتعملش حاجة.
+why: |
+  ‏LoadBalancer لكل خدمة يعني فاتورة لكل خدمة، وشهادات متفرقة. الـ Ingress بيجمعهم: عنوان واحد، و HTTPS في مكان واحد.
+where: |
+  - أي موقع أو API بره الـ Cluster.
+  - ‏EKS بيستخدم AWS Load Balancer Controller، و AKS ليه App Gateway، و Kind و K3s غالبًا Traefik.
+example: |
+  شركة عندها 14 LoadBalancer على AWS بحوالي 18 دولار للواحد في الشهر. نقلتهم لـ Ingress واحد وفرت حوالي 230 دولار شهريًا، وبقى تجديد الشهادات أوتوماتيك.
+sections:
+  - h: الطلب بيمشي إزاي
+    md: |
+      من المتصفح للـ Pod:
+    diagram:
+      type: flow
+      items:
+        - { t: "المتصفح", s: "shop.example.com/api" }
+        - { t: "LoadBalancer", s: "عنوان واحد" }
+        - { t: "Ingress Controller", s: "بيقرا القواعد ويفك HTTPS" }
+        - { t: "Service", s: "api" }
+        - { t: "Pod", s: "التطبيق" }
+  - h: القواعد
+    md: |
+      - **host:** الدومين.
+      - **path** مع `pathType`: ‏`Prefix` (أي حاجة تحته) أو `Exact`.
+      - **ingressClassName:** أنهي Controller يقرا القاعدة دي.
+      - **tls:** ‏Secret نوعه `kubernetes.io/tls` فيه الشهادة والمفتاح.
+
+      الأطول بيكسب: ‏`/api` قبل `/`.
+  - h: الشهادات
+    md: |
+      بدل ما تجدد بإيدك: ‏**cert-manager**. بتركبه مرة، وتكتب annotation على الـ Ingress، وهو يجيب من Let's Encrypt ويجدد قبل ما تخلص.
+  - h: Gateway API
+    md: |
+      الـ Ingress محدود، وكل Controller زود annotations خاصة بيه. البديل الرسمي **Gateway API**: فريق البنية بيكتب `Gateway` (الباب والشهادة)، وكل فريق بيكتب `HTTPRoute` بتاعه، والوزن للـ Canary جزء أصلي منه.
+
+      الـ Ingress لسه شغال ومدعوم ومجمد: مفيش مزايا جديدة. ومشروع **ingress-nginx** المشهور اتوقف عن الصيانة في مارس 2026، فلو لقيته في شغلك خطط للنقل. للمشروع الجديد ابدأ بـ Gateway API.
+commands:
+  - c: kubectl get ingress
+    d: الدومينات والعنوان والبورتات.
+  - c: kubectl describe ingress
+    d: القواعد، وأنهي Pods ورا كل واحدة.
+  - c: kubectl get ingressclass
+    d: الـ Controllers الموجودة. لو فاضي، الـ Ingress مش هيشتغل.
+  - c: kubectl create secret tls
+    ex: kubectl create secret tls shop-tls --cert=tls.crt --key=tls.key
+    d: يحط الشهادة.
+lab:
+  title: موقعين و HTTPS من باب واحد
+  goal: "هتشغل Traefik كـ Controller، وتوجه دومينين ومسار، وتركب شهادة، وتشوف الورقة من غير موظف مبتعملش حاجة."
+  tools: [WSL Ubuntu, Kind, kubectl, openssl]
+  needs: ["الـ Cluster من درس 1 في المرحلة دي", "بورت 8080 فاضي"]
+  minutes: 40
+  steps:
+    - do: 3 تطبيقات، و Ingress من غير Controller.
+      cmd: |
+        mkdir -p ~/k8s/ing && cd ~/k8s/ing; kubectl create namespace ing; kubectl config set-context --current --namespace=ing >/dev/null
+        for a in shop api blog; do
+          kubectl create deployment $a --image=nginx:1.30-alpine -- sh -c "echo 'server{listen 80;location /{return 200 \"$a \$request_uri\\n\";}}' > /etc/nginx/conf.d/default.conf; exec nginx -g 'daemon off;'" >/dev/null
+          kubectl expose deployment $a --port=80 >/dev/null; done
+        cat > ingress.yaml <<'EOF'
+        apiVersion: networking.k8s.io/v1
+        kind: Ingress
+        metadata: { name: sites }
+        spec:
+          ingressClassName: traefik
+          rules:
+            - host: shop.localhost
+              http:
+                paths:
+                  - { path: /, pathType: Prefix, backend: { service: { name: shop, port: { number: 80 } } } }
+                  - { path: /api, pathType: Prefix, backend: { service: { name: api, port: { number: 80 } } } }
+            - host: blog.localhost
+              http:
+                paths:
+                  - { path: /, pathType: Prefix, backend: { service: { name: blog, port: { number: 80 } } } }
+        EOF
+        kubectl apply -f ingress.yaml; kubectl get ingressclass; curl -s -m 3 -H "Host: shop.localhost" localhost:8080 || echo "nobody home"
+      explain: "الـ API قبلها من غير اعتراض. بس مفيش حد بيقراها."
+      expect: "`No resources found` و `nobody home`."
+    - do: ركب الـ Controller.
+      cmd: |
+        cat > traefik.yaml <<'EOF'
+        apiVersion: v1
+        kind: ServiceAccount
+        metadata: { name: traefik }
+        ---
+        apiVersion: rbac.authorization.k8s.io/v1
+        kind: ClusterRole
+        metadata: { name: traefik-lab }
+        rules:
+          - { apiGroups: [""], resources: [services, secrets, nodes], verbs: [get, list, watch] }
+          - { apiGroups: [discovery.k8s.io], resources: [endpointslices], verbs: [get, list, watch] }
+          - { apiGroups: [networking.k8s.io], resources: [ingresses, ingressclasses], verbs: [get, list, watch] }
+          - { apiGroups: [networking.k8s.io], resources: [ingresses/status], verbs: [update] }
+        ---
+        apiVersion: rbac.authorization.k8s.io/v1
+        kind: ClusterRoleBinding
+        metadata: { name: traefik-lab }
+        roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: traefik-lab }
+        subjects: [{ kind: ServiceAccount, name: traefik, namespace: ing }]
+        ---
+        apiVersion: networking.k8s.io/v1
+        kind: IngressClass
+        metadata: { name: traefik }
+        spec: { controller: traefik.io/ingress-controller }
+        ---
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata: { name: traefik }
+        spec:
+          replicas: 2
+          selector: { matchLabels: { app: traefik } }
+          template:
+            metadata: { labels: { app: traefik } }
+            spec:
+              serviceAccountName: traefik
+              containers:
+                - name: traefik
+                  image: traefik:v3
+                  imagePullPolicy: IfNotPresent
+                  args: [--providers.kubernetesingress, --providers.kubernetesingress.allowemptyservices, --entrypoints.web.address=:8000, --entrypoints.websecure.address=:8443, --entrypoints.websecure.http.tls, --ping, --accesslog, --global.checknewversion=false, --global.sendanonymoususage=false]
+                  ports: [{ name: web, containerPort: 8000 }, { name: websecure, containerPort: 8443 }]
+                  readinessProbe: { httpGet: { path: /ping, port: 8080 }, periodSeconds: 2 }
+                  securityContext: { runAsNonRoot: true, runAsUser: 65532, readOnlyRootFilesystem: true, allowPrivilegeEscalation: false, capabilities: { drop: [ALL] } }
+        ---
+        apiVersion: v1
+        kind: Service
+        metadata: { name: traefik }
+        spec:
+          type: NodePort
+          selector: { app: traefik }
+          ports: [{ name: web, port: 80, targetPort: web, nodePort: 30080 }, { name: websecure, port: 443, targetPort: websecure }]
+        EOF
+        kubectl apply -f traefik.yaml | wc -l; kubectl rollout status deployment/traefik --timeout=90s | tail -1; sleep 3
+        get() { curl -s -m 5 -H "Host: $1.localhost" "localhost:8080$2"; }
+        get shop /; get shop /api/orders; get blog /post/1; get nope / ; echo; kubectl logs -l app=traefik --tail=20 | grep -c "blog"
+      explain: "نفس الورقة، بس دلوقتي فيه حد بيقراها. في الشغل بتركبه بـ Helm، وهنا كتبناه عشان تشوف إنه Deployment عادي معاه إذن قراية."
+      expect: "`shop /` و `api /api/orders` و `blog /post/1` و 404."
+    - do: HTTPS بشهادة.
+      cmd: |
+        openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 30 -keyout tls.key -out tls.crt -subj "/CN=shop.localhost" -addext "subjectAltName=DNS:shop.localhost" 2>/dev/null
+        kubectl create secret tls shop-tls --cert=tls.crt --key=tls.key
+        kubectl patch ingress sites --type=merge -p '{"spec":{"tls":[{"hosts":["shop.localhost"],"secretName":"shop-tls"}]}}'; sleep 3
+        kubectl port-forward svc/traefik 9443:443 >/dev/null 2>&1 & pf=$!; sleep 2
+        curl -s --cacert tls.crt --resolve shop.localhost:9443:127.0.0.1 https://shop.localhost:9443/; curl -s --resolve shop.localhost:9443:127.0.0.1 https://shop.localhost:9443/ || echo "untrusted without --cacert"
+        echo | openssl s_client -connect 127.0.0.1:9443 -servername shop.localhost 2>/dev/null | openssl x509 -noout -subject; kill $pf; wait $pf 2>/dev/null
+      explain: "الشهادة بتتفك عند الـ Controller، والـ Pods متعرفش عنها حاجة. وبعد كده cert-manager هو اللي بيملى الـ Secret ده."
+      expect: "`shop /`، وبعدها untrusted، و `CN=shop.localhost`."
+    - do: اكسره، واعرف مكان العطل.
+      cmd: |
+        kubectl scale deployment api --replicas=0 >/dev/null; sleep 3; curl -s -o /dev/null -w '%{http_code}\n' -H "Host: shop.localhost" localhost:8080/api; kubectl scale deployment api --replicas=1 >/dev/null
+        kubectl patch ingress sites --type=json -p '[{"op":"replace","path":"/spec/rules/1/http/paths/0/backend/service/name","value":"blogg"}]' >/dev/null; sleep 3
+        curl -s -o /dev/null -w '%{http_code}\n' -H "Host: blog.localhost" localhost:8080/; kubectl describe ingress sites | grep blogg; kubectl logs -l app=traefik --tail=50 | grep -oE "service not found|blogg" | sort -u
+      explain: "‏503 يعني القاعدة صح ومفيش Pods جاهزة. ‏404 من الـ Controller يعني مفيش قاعدة مطابقة. ابدأ دايمًا من الكود."
+      expect: "503، وبعدها 404، و `blogg` عليها خطأ."
+  verify: "ضيف `docs.localhost` لخدمة رابعة من غير ما تلمس الـ Controller."
+  troubleshooting:
+    - p: "`ADDRESS` فاضي و 404 لكل حاجة."
+      s: "الـ ingressClassName مش مطابق، أو الـ Controller مش شغال. ‏`kubectl get ingressclass`."
+    - p: "الموقع بيفتح من غير ستايل لما نقلته تحت `/shop`."
+      s: "التطبيق فاكر نفسه على `/`. يا إما rewrite عند الـ Controller، يا إما تظبط الـ base path. الأسهل دومين فرعي لكل تطبيق."
+  extra: "كرر الـ Lab بـ Gateway API: ركب الـ CRDs، وشغل Traefik بـ `--providers.kubernetesgateway`، واكتب HTTPRoute بوزن 90 و 10."
+  cleanup: |
+    ```Ubuntu
+    kubectl config set-context --current --namespace=default; kubectl delete namespace ing
+    kubectl delete clusterrole,clusterrolebinding traefik-lab; kubectl delete ingressclass traefik
+    ```
+mistakes:
+  - m: "تكتب Ingress من غير Controller وتستنى."
+    fix: "`kubectl get ingressclass` الأول."
+  - m: "تبدأ مشروع جديد على ingress-nginx."
+    fix: "متوقف. ‏Gateway API مع Controller مدعوم."
+  - m: "شهادة بتتجدد باليد."
+    fix: "cert-manager، وتنبيه قبل الانتهاء برضه."
+summary:
+  - Ingress قواعد، والـ Controller بينفذ.
+  - توجيه بالدومين والمسار، و TLS في Secret.
+  - 404 مفيش قاعدة، و 503 مفيش Pods.
+  - Gateway API هو المستقبل.
+terms:
+  - { t: Ingress, ar: "قواعد توجيه HTTP من بره." }
+  - { t: Ingress Controller, ar: "البروكسي اللي بينفذ القواعد." }
+  - { t: Gateway API, ar: "البديل الأحدث للـ Ingress." }
+  - { t: cert-manager, ar: "بيجيب الشهادات ويجددها." }
+quiz:
+  - kind: scenario
+    level: 1
+    ref: 1
+    q: عملت Ingress على Cluster جديد ومفيش حاجة حصلت. أول سؤال؟
+    options: [فيه Controller مركب؟, الـ Pods كفاية؟, الـ DNS سريع؟, الـ Quota؟]
+    explain: الـ Ingress لوحده مجرد كلام.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: "عندك `/` و `/api`. طلب `/api/users` يروح فين؟"
+    options: [api, الاتنين, "/", "محدش، 404"]
+    explain: الأطول بيكسب.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: "الموقع بيرد 503 والـ Ingress سليم. تبص على؟"
+    options: [Pods الخدمة وجاهزيتها, الشهادة, الـ DNS, الـ IngressClass]
+    explain: مفيش حد ورا الـ Service.
+  - kind: tf
+    level: 1
+    ref: 0
+    q: كل موقع جديد محتاج LoadBalancer جديد.
+    answer: false
+    explain: كلهم ورا Controller واحد.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: ميزة أساسية في Gateway API؟
+    options: [فصل الباب عن مسارات الفرق, بيلغي الـ Services, مش محتاج Controller, بيشتغل على AWS بس]
+    explain: Gateway للبنية و HTTPRoute للفريق.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: مين بيجدد شهادة Let's Encrypt لوحده؟
+    options: [cert-manager, kubelet, CoreDNS, kube-proxy]
+    explain: وبيكتبها في الـ Secret.
+  - kind: fill
+    level: 2
+    ref: 1
+    q: "نوع الـ Secret للشهادات: `kubernetes.io/____`"
+    accept: ["tls"]
+    explain: فيه tls.crt و tls.key.
+  - kind: bug
+    level: 2
+    ref: 1
+    q: "`/api/users` بيرجع 404 و `/api` شغال. ليه؟"
+    code: |
+      paths:
+        - path: /api
+          pathType: Exact
+    options: [Exact بيقبل المسار ده بالظبط بس, ناقص host, البورت غلط, ناقص tls]
+    explain: Prefix.
+exercise:
+  q: "اكتب HTTPRoute يوجه `shop.example.com/api` بنسبة 90% لـ `api-v1` و 10% لـ `api-v2` عن طريق Gateway اسمه `public` في Namespace اسمه `infra`."
+  answer: |
+    ```yaml
+    apiVersion: gateway.networking.k8s.io/v1
+    kind: HTTPRoute
+    metadata: { name: api, namespace: shop }
+    spec:
+      parentRefs: [{ name: public, namespace: infra }]
+      hostnames: [shop.example.com]
+      rules:
+        - matches: [{ path: { type: PathPrefix, value: /api } }]
+          backendRefs:
+            - { name: api-v1, port: 80, weight: 90 }
+            - { name: api-v2, port: 80, weight: 10 }
+    ```
+
+    والـ Gateway لازم يسمح لـ Routes من Namespaces تانية في `allowedRoutes`.
+sources:
+  - { t: "Ingress", url: "https://kubernetes.io/docs/concepts/services-networking/ingress/" }
+  - { t: "Gateway API", url: "https://gateway-api.sigs.k8s.io/" }
+  - { t: "ingress-nginx retirement", url: "https://kubernetes.io/blog/2025/11/11/ingress-nginx-retirement/" }

@@ -76,7 +76,7 @@ lab:
   title: قاعدة مُدارة، وتطبيق بيستحمل
   goal: "هتعمل RDS بإعدادات إنتاج، و Snapshot ورجوع، وتكتب مراجع إعدادات، وتجرب على PostgreSQL محلي تطبيق بيعدي من Failover."
   tools: [WSL Ubuntu, moto, AWS CLI, PostgreSQL, Python 3]
-  needs: ["المعمل من درس cloud-01"]
+  needs: ["المعمل من درس 1 في المرحلة دي"]
   minutes: 35
   steps:
     - do: اعمل قاعدة بإعدادات محترمة، وواحدة وحشة.

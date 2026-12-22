@@ -1,0 +1,231 @@
+id: k8s-09
+title: "StatefulSets: اللي ليه اسم وذاكرة"
+en: StatefulSets
+level: intermediate
+minutes: 25
+topics: [StatefulSets]
+prereqs: [k8s-08]
+objectives:
+  - تعرف إمتى Deployment مش كفاية
+  - تشغل StatefulSet بقرص واسم ثابت لكل نسخة
+  - تتحكم في الترتيب والتحديث الجزئي
+  - تقرر تشغل قاعدتك جوه Kubernetes ولا لأ
+simple: |
+  عمال المصنع بيتبدلوا وماحدش بياخد باله. إنما المدرسين لأ: مدرس العربي ليه فصله ودفتره، ولو غاب، اللي ييجي مكانه ياخد نفس الفصل ونفس الدفتر. الـ StatefulSet للمدرسين.
+why: |
+  قواعد البيانات والـ Queues محتاجة كل نسخة تعرف هي مين، ومين زميلها، وفين بياناتها. الـ Deployment بيدي أسماء عشوائية وقرص واحد للكل.
+where: |
+  - PostgreSQL و MongoDB و Kafka و Elasticsearch.
+  - ‏Prometheus و Loki بيتثبتوا كده.
+example: |
+  فريق شغل Redis بـ Deployment نسختين. كل ما Pod يتغير، التطبيق بيكلم واحد فاضي شوية وواحد مليان شوية. الـ StatefulSet إدى كل واحد اسم: الكتابة على `redis-0`، والقراية من `redis-1`.
+sections:
+  - h: الفرق
+    md: |
+      Deployment ولا StatefulSet؟
+    diagram:
+      type: table
+      title: الفرق
+      head: ["الموضوع", Deployment, StatefulSet]
+      rows:
+        - ["الاسم", "web-7f9c-x2x", "db-0 و db-1"]
+        - ["القرص", "واحد مشترك", "واحد لكل نسخة"]
+        - ["الترتيب", "كله مع بعض", "0 وبعدها 1"]
+        - ["عنوان DNS", "للـ Service بس", "لكل Pod"]
+  - h: 3 أجزاء
+    md: |
+      1. **Headless Service** (`clusterIP: None`): بيدي كل Pod عنوان: `db-0.db.shop.svc.cluster.local`.
+      2. **`serviceName`** في الـ StatefulSet بيشاور عليه.
+      3. **`volumeClaimTemplates`:** قالب، بيعمل PVC لكل نسخة: `data-db-0`.
+
+      لو مسحت الـ StatefulSet أو قللت العدد، الأقراص **بتفضل** حماية ليك. تقدر تغير ده بـ `persistentVolumeClaimRetentionPolicy`.
+  - h: التحديث
+    md: |
+      من الآخر للأول: ‏db-2 وبعدها db-1 وبعدها db-0، وكل واحد يستنى اللي قبله يجهز. لو واحد وقع، بيقف.
+
+      `partition: 2` يعني "حدث من رقم 2 وطالع بس": ‏Canary جاهز لقاعدة بيانات.
+  - h: مش سحر
+    md: |
+      الـ StatefulSet **مش** بيعمل Replication. بيدي أسماء وأقراص بس، والنسخ بين القواعد شغلك.
+
+      عشان كده في الإنتاج يا إما **Operator** (‏CloudNativePG مثلًا، بيعمل النسخ والتبديل والباك أب)، يا إما خدمة مدارة زي RDS. لفريق صغير، المدارة غالبًا أرخص بحساب وقتك.
+commands:
+  - c: kubectl get statefulset
+    d: العدد الجاهز. الاختصار `sts`.
+  - c: kubectl rollout status statefulset/db
+    d: يتابع التحديث بالترتيب.
+  - c: kubectl scale statefulset db
+    ex: kubectl scale statefulset db --replicas=3
+    d: يزود من الآخر، ويقلل من الآخر.
+  - c: kubectl get pvc -l
+    ex: kubectl get pvc -l app=db
+    d: أقراص النسخ.
+lab:
+  title: Redis أساسي ونسخ
+  goal: "هتشغل Redis بـ 3 نسخ: صفر بيكتب والباقي بينسخ منه لوحده، وتثبت إن الاسم والقرص بيرجعوا، وتجرب Canary بـ partition."
+  tools: [WSL Ubuntu, Kind, kubectl]
+  needs: ["الـ Cluster من درس 1 في المرحلة دي"]
+  minutes: 35
+  steps:
+    - do: Headless Service و StatefulSet.
+      cmd: |
+        mkdir -p ~/k8s/state && cd ~/k8s/state; kubectl create namespace state; kubectl config set-context --current --namespace=state >/dev/null
+        cat > redis.yaml <<'EOF'
+        apiVersion: v1
+        kind: Service
+        metadata: { name: redis }
+        spec: { clusterIP: None, selector: { app: redis }, ports: [{ port: 6379 }] }
+        ---
+        apiVersion: apps/v1
+        kind: StatefulSet
+        metadata: { name: redis }
+        spec:
+          serviceName: redis
+          replicas: 3
+          selector: { matchLabels: { app: redis } }
+          template:
+            metadata: { labels: { app: redis } }
+            spec:
+              terminationGracePeriodSeconds: 10
+              containers:
+                - name: redis
+                  image: redis:8-alpine
+                  command: [sh, -c]
+                  args:
+                    - |
+                      if [ "$HOSTNAME" = redis-0 ]; then exec redis-server --appendonly yes --protected-mode no
+                      else exec redis-server --appendonly yes --protected-mode no --replicaof redis-0.redis 6379; fi
+                  readinessProbe: { exec: { command: [redis-cli, ping] }, periodSeconds: 1 }
+                  volumeMounts: [{ name: data, mountPath: /data }]
+          volumeClaimTemplates:
+            - metadata: { name: data }
+              spec: { accessModes: [ReadWriteOnce], resources: { requests: { storage: 100Mi } } }
+        EOF
+        kubectl apply -f redis.yaml; for i in 1 2 3 4; do kubectl get pods --no-headers | awk '{printf "%s:%s  ", $1, $2}'; echo; sleep 3; done; kubectl rollout status statefulset/redis --timeout=90s | tail -1
+      explain: "نفس الـ Image ونفس القالب، والاسم هو اللي بيقرر الدور."
+      expect: "redis-0 وبعده 1 وبعده 2."
+    - do: كل واحد ليه عنوان وقرص.
+      cmd: |
+        kubectl get pvc --no-headers | awk '{print $1, $2}'
+        r() { n=$1; shift; kubectl exec redis-$n -- redis-cli "$@"; }
+        r 0 set course k8s; sleep 1; r 2 get course; r 2 set x 1 2>&1; r 0 info replication | grep -E "role|connected_slaves"
+        kubectl exec redis-1 -- getent hosts redis-0.redis redis-2.redis | awk '{print $2}'
+      explain: "الكتابة على 0 وصلت لـ 2. ولو كتبت على نسخة: ‏READONLY."
+      expect: "3 أقراص، و `k8s`، و READONLY، و `connected_slaves:2`."
+    - do: امسح redis-0.
+      cmd: |
+        old=$(kubectl get pod redis-0 -o jsonpath='{.status.podIP}'); kubectl delete pod redis-0; kubectl wait --for=condition=ready pod/redis-0 --timeout=60s
+        echo "$old -> $(kubectl get pod redis-0 -o jsonpath='{.status.podIP}')"; r 0 get course; sleep 5; r 0 info replication | grep connected_slaves
+      explain: "الـ IP اتغير، والاسم والقرص والبيانات رجعوا، والنسخ لقته بالاسم. بس في الثواني دي مكانش فيه كتابة: محدش بقى أساسي مكانه. ده شغل Operator."
+      expect: "IP مختلف، و `k8s`، و 2."
+    - do: Canary بـ partition.
+      cmd: |
+        kubectl patch statefulset redis -p '{"spec":{"updateStrategy":{"rollingUpdate":{"partition":2}},"template":{"metadata":{"annotations":{"v":"2"}}}}}' >/dev/null; sleep 8; kubectl wait --for=condition=ready pod/redis-2 --timeout=60s >/dev/null
+        v() { kubectl get pods -o jsonpath='{range .items[*]}{.metadata.name}={.metadata.annotations.v}{"  "}{end}'; echo; }
+        v; kubectl patch statefulset redis -p '{"spec":{"updateStrategy":{"rollingUpdate":{"partition":0}}}}' >/dev/null; kubectl rollout status statefulset/redis --timeout=90s | tail -1; v
+      explain: "جربت على آخر نسخة، ولما اطمنت نزلت الباقي. الأساسي اتحدث في الآخر."
+      expect: "`redis-2=2` لوحده، وبعدها التلاتة."
+    - do: قلل العدد، وبص على الأقراص.
+      cmd: |
+        kubectl scale statefulset redis --replicas=1 >/dev/null; sleep 6; kubectl get pods --no-headers | wc -l; kubectl get pvc --no-headers | wc -l
+        kubectl delete statefulset redis >/dev/null; kubectl get pvc --no-headers | wc -l; kubectl apply -f redis.yaml >/dev/null 2>&1; kubectl rollout status statefulset/redis --timeout=90s | tail -1; r 0 get course
+      explain: "مسحت الـ StatefulSet كله، والأقراص مستنياه. على الـ Cloud ده معناه كمان إن الفاتورة مستمرة."
+      expect: "1 وبعدها 3 وبعدها 3، و `k8s` رجعت."
+  verify: "وصل برنامج يكتب على `redis-0.redis` ويقرا من Service عادي على كل النسخ. إيه المشكلة لو قرا بعد الكتابة على طول؟"
+  troubleshooting:
+    - p: "واقف على redis-1 ومبيكملش."
+      s: "بيستنى اللي قبله يبقى Ready. ‏`describe pod redis-1`: غالبًا القرص أو الـ probe."
+    - p: "عدلت حجم القرص في volumeClaimTemplates واترفض."
+      s: "الجزء ده مبيتغيرش. كبر الـ PVC نفسه، وبعدها امسح الـ StatefulSet بـ `--cascade=orphan` وارجعه بالحجم الجديد."
+  extra: "اقرا عن CloudNativePG، واعمل قاعدة بـ 3 نسخ، واقفل الأساسي وراقب التبديل."
+  cleanup: |
+    ```Ubuntu
+    kubectl config set-context --current --namespace=default; kubectl delete namespace state
+    ```
+mistakes:
+  - m: "فاكر إن replicas: 3 يعني قاعدة بـ 3 نسخ متزامنة."
+    fix: "دول 3 قواعد منفصلة لحد ما تظبط الـ Replication أو تستخدم Operator."
+  - m: "StatefulSet لتطبيق ويب عادي."
+    fix: "لو مش محتاج اسم أو قرص، ‏Deployment أبسط وأسرع."
+  - m: "تنسى الأقراص بعد المسح."
+    fix: "`kubectl get pvc -A` بعد كل تنضيف."
+summary:
+  - اسم ثابت وقرص لكل نسخة وترتيب.
+  - محتاج Headless Service.
+  - partition للـ Canary.
+  - مش بيعمل Replication، ده شغل الـ Operator.
+terms:
+  - { t: StatefulSet, ar: "Pods بأسماء وأقراص ثابتة." }
+  - { t: Headless Service, ar: "Service من غير IP، بيرجع عناوين الـ Pods." }
+  - { t: volumeClaimTemplates, ar: "قالب قرص لكل نسخة." }
+  - { t: Operator, ar: "برنامج جوه الـ Cluster بيدير نظام معين بخبرته." }
+  - { t: partition, ar: "أول رقم يتحدث." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: أنهي واحد محتاج StatefulSet؟
+    options: [Kafka, موقع nginx, API من غير حالة, CronJob]
+    explain: كل Broker ليه رقم وبيانات.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: عنوان ثاني نسخة من `db` في Service اسمه `db` ونفس الـ Namespace؟
+    options: [db-1.db, db-2.db, db.1, db-1-db]
+    explain: العد من صفر.
+  - kind: tf
+    level: 2
+    ref: 3
+    q: "StatefulSet لـ PostgreSQL بـ replicas: 3 بيعمل نسخ بين القواعد لوحده."
+    answer: false
+    explain: 3 قواعد فاضية منفصلة.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: قللت من 3 لـ 1. القرصين التانيين؟
+    options: [لسه موجودين وبيتحاسبوا, اتمسحوا, اتدمجوا, اتنقلوا لـ 0]
+    explain: ولو رجعت لـ 3 هيتركبوا تاني.
+  - kind: order
+    level: 2
+    ref: 2
+    q: رتب التحديث لـ 3 نسخ.
+    items: [db-2 يتحدث, db-2 يجهز, db-1 يتحدث, db-1 يجهز, db-0 يتحدث]
+    explain: من الآخر.
+  - kind: fill
+    level: 2
+    ref: 1
+    q: "Headless يعني `clusterIP:` كام؟"
+    accept: ["None", "none"]
+    explain: DNS بيرجع عناوين الـ Pods.
+  - kind: scenario
+    level: 3
+    ref: 3
+    q: فريق 3 أفراد على AWS محتاج PostgreSQL للإنتاج. ترشح؟
+    options: [RDS, StatefulSet مكتوب بإيدهم, Deployment بـ emptyDir, 3 قواعد على EC2 يدوي]
+    explain: أو Operator لو عندهم خبرة وسبب.
+  - kind: bug
+    level: 2
+    ref: 1
+    q: "`redis-0.redis` مش بيتحل في DNS. ليه؟"
+    code: |
+      kind: Service
+      metadata: { name: redis-svc }
+      spec: { clusterIP: None }
+      ---
+      kind: StatefulSet
+      spec: { serviceName: redis }
+    options: [serviceName مش مطابق لاسم الـ Service, clusterIP لازم رقم, ناقص Ingress, لازم replicas 1]
+    explain: الاسمين لازم يبقوا واحد.
+exercise:
+  q: "مديرك عاوز PostgreSQL جوه Kubernetes. اكتب 5 أسئلة ترد عليهم قبل ما تقول آه."
+  answer: |
+    1. مين هيتصرف الساعة 3 لو الأساسي وقع؟ والتبديل تلقائي؟
+    2. الباك أب فين، ورجعناه آخر مرة إمتى؟
+    3. الأقراص سرعتها كام، وهل بتتنقل بين الـ Zones؟
+    4. الترقية من إصدار لإصدار هتتم إزاي؟
+    5. الفرق في التكلفة عن المدارة بعد حساب وقت الفريق؟
+
+    لو معندكش رد على 1 و 2، المدارة أأمن.
+sources:
+  - { t: "StatefulSets", url: "https://kubernetes.io/docs/concepts/workloads/controllers/statefulset/" }
+  - { t: "Operator pattern", url: "https://kubernetes.io/docs/concepts/extend-kubernetes/operator/" }

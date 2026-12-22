@@ -88,7 +88,7 @@ lab:
   title: بيئتين من نفس الكود
   goal: "هتكتب متغيرات بأنواع وشروط، وتشغل dev و prod، وتشوف مين بيكسب، وتوصل المخرجات لسكريبت، وتلاقي السر جوه الـ State."
   tools: [WSL Ubuntu, Docker, Terraform, jq]
-  needs: ["Terraform من iac-01"]
+  needs: ["Terraform من درس 1 في المرحلة دي"]
   minutes: 35
   steps:
     - do: اكتب الكود.

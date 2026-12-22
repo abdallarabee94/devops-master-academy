@@ -99,7 +99,7 @@ lab:
   title: اتقن الـ CLI
   goal: "هتتعامل مع Regions و profiles و query، وتعمل حارس بيمنعك تشتغل على الحساب الغلط."
   tools: [WSL Ubuntu, moto, AWS CLI, jq]
-  needs: ["المعمل من درس cloud-01"]
+  needs: ["المعمل من درس 1 في المرحلة دي"]
   minutes: 25
   steps:
     - do: استكشف الـ Regions والـ AZs.

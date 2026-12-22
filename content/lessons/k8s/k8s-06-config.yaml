@@ -1,0 +1,259 @@
+id: k8s-06
+title: "ConfigMaps و Secrets"
+en: ConfigMaps and Secrets
+level: intermediate
+minutes: 30
+topics: [ConfigMaps, Secrets]
+prereqs: [k8s-05]
+objectives:
+  - تفصل الإعدادات عن الصورة
+  - تختار بين env و ملف، وتعرف كل واحد بيتحدث إزاي
+  - تعرف ليه الـ Secret مش سر كفاية
+  - تخلي تغيير الإعدادات يعمل تحديث آمن
+simple: |
+  نفس الموظف بيشتغل في فرعين. الشغل واحد، بس ورقة التعليمات مختلفة: مواعيد الفرع ورقم الخزنة. الـ ConfigMap ورقة على الحيطة، والـ Secret ظرف مقفول بدبوس: أي حد يقدر يوصله يقدر يفتحه.
+why: |
+  صورة واحدة تمشي من dev لـ prod من غير بناء جديد. وأول سؤال أمان بيتسأل: "الأسرار فين؟"
+where: |
+  - عنوان القاعدة، ومستوى الـ Logs، وملف nginx.conf.
+  - باسوردات، ومفاتيح API، وشهادات TLS.
+example: |
+  شركة رفعت ملفات YAML كلها على GitHub وقالت "الأسرار متشفرة". كانت `base64`. سطر واحد فك الـ 14 سر. base64 تغليف مش تشفير.
+sections:
+  - h: طريقتين
+    md: |
+      ```yaml
+      envFrom:
+        - configMapRef: { name: app }      # متغيرات
+        - secretRef: { name: app }
+      volumeMounts:
+        - { name: conf, mountPath: /etc/app, readOnly: true }   # ملفات
+      ```
+    diagram:
+      type: table
+      title: env ولا ملف؟
+      head: [المقارنة, env, ملف]
+      rows:
+        - ["لو غيرت القيمة", "لازم Pod جديد", "الملف بيتحدث لوحده خلال دقيقة أو أكتر"]
+        - ["بتظهر في", "describe والعمليات الأبناء وتقارير الأعطال", "ملف بصلاحيات"]
+        - ["مناسبة لـ", "إعدادات بسيطة", "الأسرار وملفات كاملة"]
+
+  - h: الـ Secret مش سر
+    md: |
+      - متخزن `base64`، يعني نص عادي.
+      - في etcd من غير تشفير، إلا لو فعلت **encryption at rest** (على EKS و AKS موجود).
+      - أي حد يقدر يعمل Pod في الـ Namespace يقدر يقراه.
+
+      فاقفل الصلاحيات بـ RBAC، ومتحطش القيم في Git.
+  - h: والأسرار في GitOps؟
+    md: |
+      1. ‏**External Secrets Operator:** بيجيبها من AWS Secrets Manager أو Key Vault ويعمل Secret. الأشهر.
+      2. ‏**Sealed Secrets** أو **SOPS:** مشفرة في Git، ومتتفكش غير جوه الـ Cluster.
+      3. ‏**Secrets Store CSI:** تتركب ملف من غير ما تبقى Secret أصلًا.
+      4. أحسن حاجة: **من غير سر**. هوية للـ Pod (‏IRSA أو Workload Identity).
+  - h: التحديث الآمن
+    md: |
+      غيرت ConfigMap؟ الـ Deployment ملاحظش. حلين:
+
+      - اسم فيه بصمة المحتوى: ‏`app-7g2k`. ‏**Kustomize** بيعملها لوحده، وده بيخلي `rollout undo` يرجع الإعداد القديم كمان.
+      - ‏Annotation فيها checksum في القالب (طريقة Helm).
+
+      و `immutable: true` بيمنع أي تعديل، وبيخفف الضغط على الـ API server.
+commands:
+  - c: kubectl create configmap
+    ex: kubectl create configmap app --from-env-file=app.env --from-file=nginx.conf
+    d: من ملفات.
+  - c: kubectl create secret generic
+    ex: kubectl create secret generic db --from-file=password=./pw.txt
+    d: من ملف، عشان القيمة متظهرش في history.
+  - c: kubectl get secret -o jsonpath
+    ex: kubectl get secret db -o jsonpath='{.data.password}' | base64 -d
+    d: يقرا قيمة. شايف سهلة إزاي؟
+  - c: kubectl apply -k
+    ex: kubectl apply -k overlays/prod
+    d: يطبق فولدر Kustomize.
+  - c: kubectl auth can-i
+    ex: kubectl auth can-i get secrets --as=system:serviceaccount:shop:api
+    d: مين يقدر يقرا الأسرار؟
+lab:
+  title: نفس الصورة، إعدادات مختلفة، وتحديث من غير مفاجآت
+  goal: "هتشغل تطبيق بـ ConfigMap و Secret، وتشوف مين بيتحدث لوحده، وتفك السر بسطر، وتستخدم Kustomize لبيئتين وتحديث آمن."
+  tools: [WSL Ubuntu, Kind, kubectl]
+  needs: ["الـ Cluster من درس 1 في المرحلة دي"]
+  minutes: 35
+  steps:
+    - do: إعدادات وأسرار من ملفات.
+      cmd: |
+        mkdir -p ~/k8s/conf/base && cd ~/k8s/conf; kubectl create namespace conf; kubectl config set-context --current --namespace=conf >/dev/null
+        printf 'LOG_LEVEL=info\nGREETING=hello\n' > app.env; (umask 077; head -c 18 /dev/urandom | base64 | tr -d '\n' > pw.txt)
+        kubectl create configmap app --from-env-file=app.env; kubectl create secret generic db --from-file=password=pw.txt
+        kubectl get secret db -o jsonpath='{.data.password}' | base64 -d | cmp - pw.txt && echo "decoded with one command"
+        cat > app.yaml <<'EOF'
+        apiVersion: v1
+        kind: Pod
+        metadata: { name: app }
+        spec:
+          containers:
+            - name: app
+              image: busybox:1.37
+              command: [sleep, infinity]
+              envFrom: [{ configMapRef: { name: app } }]
+              volumeMounts:
+                - { name: conf, mountPath: /etc/app }
+                - { name: db, mountPath: /run/secrets/db, readOnly: true }
+          volumes:
+            - { name: conf, configMap: { name: app } }
+            - { name: db, secret: { secretName: db, defaultMode: 0400 } }
+        EOF
+        kubectl apply -f app.yaml; kubectl wait --for=condition=Ready pod/app --timeout=40s >/dev/null
+        kubectl exec app -- sh -c 'echo "$GREETING / $LOG_LEVEL"; ls /etc/app; ls -lL /run/secrets/db; df /run/secrets/db | tail -1 | cut -d" " -f1'
+      explain: "السر كملف بصلاحية للقراية بس وعلى `tmpfs`، يعني في الذاكرة مش على القرص."
+      expect: "`decoded with one command`، والقيم، و `-r--------` و tmpfs."
+    - do: غير القيمة وشوف مين عرف.
+      cmd: |
+        kubectl patch configmap app -p '{"data":{"GREETING":"ahlan"}}'; kubectl exec app -- sh -c 'echo "env: $GREETING"'
+        for i in $(seq 30); do v=$(kubectl exec app -- cat /etc/app/GREETING); [ "$v" = ahlan ] && break; sleep 4; done; echo "file: $v after about $((i * 4))s"
+      explain: "الملف اتحدث لوحده بعد شوية، والمتغير لأ ولا هيتحدث أبدًا. والتطبيق لازم يقرا الملف من جديد عشان يستفيد."
+      expect: "`env: hello`، و `file: ahlan` بعد أقل من دقيقتين."
+    - do: مين يقدر يقرا السر؟
+      cmd: |
+        for w in view edit; do kubectl create serviceaccount $w >/dev/null; kubectl create rolebinding $w --clusterrole=$w --serviceaccount=conf:$w >/dev/null
+          echo "$w reads secrets: $(kubectl auth can-i get secrets --as=system:serviceaccount:conf:$w) / creates pods: $(kubectl auth can-i create pods --as=system:serviceaccount:conf:$w)"; done
+      explain: "دور `view` الجاهز مستبعد الأسرار عن قصد. و `edit` بيقراها، وأي حد بيعمل Pods يقدر يركبها ويقراها."
+      expect: "view: ‏no / no. و edit: ‏yes / yes."
+    - do: Kustomize لبيئتين.
+      cmd: |
+        cat > base/deploy.yaml <<'EOF'
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata: { name: web }
+        spec:
+          selector: { matchLabels: { app: web } }
+          template:
+            metadata: { labels: { app: web } }
+            spec:
+              terminationGracePeriodSeconds: 1
+              containers:
+                - name: web
+                  image: nginx:1.30-alpine
+                  volumeMounts: [{ name: conf, mountPath: /etc/nginx/conf.d }]
+                  readinessProbe: { httpGet: { path: /, port: 80 }, periodSeconds: 1 }
+              volumes: [{ name: conf, configMap: { name: site } }]
+        EOF
+        printf 'resources: [deploy.yaml]\n' > base/kustomization.yaml
+        for e in dev prod; do mkdir -p $e; [ $e = dev ] && n=1 || n=3
+          printf 'server { listen 80; default_type text/plain; location / { return 200 "%s v1\\n"; } }\n' $e > $e/site.conf
+          printf 'resources: [../base]\nnamePrefix: %s-\nlabels:\n  - { pairs: { env: %s }, includeSelectors: true }\nreplicas: [{ name: web, count: %s }]\nconfigMapGenerator:\n  - { name: site, files: [site.conf] }\n' $e $e $n > $e/kustomization.yaml
+          kubectl apply -k $e; kubectl rollout status deployment/$e-web --timeout=60s | tail -1; done
+        diff <(kubectl kustomize dev) <(kubectl kustomize prod) | grep -E "^[<>]" | sort -u | head -12
+      explain: "Base واحد، وكل بيئة فيها اختلافها بس. ومن غير قوالب ولا متغيرات."
+      expect: "dev-web و prod-web، والفرق: الاسم والعدد والإعداد."
+    - do: غير الإعداد، وارجع بيه.
+      cmd: |
+        say() { kubectl exec deployment/prod-web -- wget -qO- localhost; kubectl get deployment prod-web -o jsonpath='{.spec.template.spec.volumes[0].configMap.name}{"\n"}'; }
+        say; sed -i 's/v1/v2/' prod/site.conf; kubectl apply -k prod >/dev/null; kubectl rollout status deployment/prod-web --timeout=60s | tail -1; sleep 2; say
+        sed 's/return 200/retrun 200/' prod/site.conf > x && mv x prod/site.conf; kubectl apply -k prod >/dev/null; sleep 8; kubectl get pods -l app=web,env=prod --no-headers | awk '{print $3}' | sort | uniq -c
+        kubectl rollout undo deployment/prod-web >/dev/null; kubectl rollout status deployment/prod-web --timeout=60s | tail -1; say
+      explain: "الاسم اتغير بالبصمة، فالإعداد نزل كـ Rolling update عادي. والإعداد المكسور وقف عند أول Pod، والرجوع رجع الإعداد القديم."
+      expect: "بصمة جديدة مع v2، وواحدة بتقع والباقي Running، وبعد الرجوع v2."
+  verify: "ضيف `immutable: true` على ConfigMap وجرب تعدله. إيه الرسالة؟"
+  troubleshooting:
+    - p: "`CreateContainerConfigError`"
+      s: "ConfigMap أو Secret مش موجود أو المفتاح غلط. ‏`describe pod` هيقول أنهي واحد."
+    - p: "ملف متركب بـ `subPath` مبيتحدثش."
+      s: "دي طبيعة subPath. ركب الفولدر كله أو اعمل rollout."
+  extra: "جرب `kubectl create secret tls` بشهادة من mkcert. هتحتاجها في درس الـ Ingress."
+  cleanup: |
+    ```Ubuntu
+    rm -f ~/k8s/conf/pw.txt; kubectl config set-context --current --namespace=default; kubectl delete namespace conf
+    ```
+mistakes:
+  - m: "Secret YAML في Git."
+    fix: "External Secrets أو SOPS. واللي اترفع قبل كده اعتبره اتسرب وغيره."
+  - m: "صورة لكل بيئة."
+    fix: "صورة واحدة وإعدادات بره."
+  - m: "تعدل ConfigMap وتستنى التطبيق يتغير."
+    fix: "اسم ببصمة، أو `rollout restart`."
+summary:
+  - صورة واحدة، وإعدادات من بره.
+  - env مبيتحدثش، والملف بيتحدث.
+  - base64 مش تشفير.
+  - اسم ببصمة يعني تحديث ورجوع آمن.
+terms:
+  - { t: ConfigMap, ar: "إعدادات مش سرية." }
+  - { t: Secret, ar: "قيم حساسة، محتاجة حماية زيادة." }
+  - { t: Kustomize, ar: "Base وتعديلات لكل بيئة من غير قوالب." }
+  - { t: External Secrets, ar: "بيجيب الأسرار من خزنة بره الـ Cluster." }
+quiz:
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: غيرت ConfigMap مستخدم كـ env. التطبيق هياخد القيمة امتى؟
+    options: [لما الـ Pod يتعمل من جديد, فورًا, بعد دقيقة, بعد apply تاني]
+    explain: المتغيرات بتتقرا وقت التشغيل بس.
+  - kind: tf
+    level: 1
+    ref: 1
+    q: base64 بيحمي الباسورد.
+    answer: false
+    explain: بيتفك من غير مفتاح.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: عاوز الأسرار تفضل في AWS Secrets Manager والـ Cluster ياخدها لوحده.
+    options: [External Secrets Operator, ConfigMap, base64 في Git, NodePort]
+    explain: ومصدر الحقيقة واحد.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: ليه Kustomize بيحط بصمة في اسم الـ ConfigMap؟
+    options: [أي تغيير يعمل Rolling update ويبقى ليه رجوع, عشان الشكل, للتشفير, للسرعة]
+    explain: قالب الـ Pod اتغير.
+  - kind: command
+    level: 2
+    ref: 1
+    q: "اقرا قيمة `token` من Secret اسمه `api` مفكوكة."
+    accept: ["kubectl get secret api -o jsonpath='{.data.token}' | base64 -d", "kubectl get secret api -o jsonpath={.data.token} | base64 -d", "kubectl get secret api -o jsonpath='{.data.token}' | base64 --decode", "kubectl get secret api -o jsonpath=\"{.data.token}\" | base64 -d"]
+    explain: وأي حد معاه get يقدر يعمل زيك.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: "مطور معاه `create pods` بس من غير `get secrets`. يقدر يوصل للأسرار؟"
+    options: ["آه، يركبها في Pod ويقراها", "لأ أبدًا", "بس لو root", "بس من etcd"]
+    explain: عشان كده افصل بـ Namespaces.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: "الـ Pod واقف على CreateContainerConfigError. غالبًا؟"
+    options: [ConfigMap أو Secret ناقص, الصورة كبيرة, الـ Node مليان, البورت مستخدم]
+    explain: "`describe` هيقول اسمه."
+  - kind: bug
+    level: 2
+    ref: 0
+    q: "إيه الخطر هنا؟"
+    code: |
+      env:
+        - { name: DB_PASSWORD, value: "S3cret!" }
+    options: [السر مكتوب في الملف وباين لأي حد يقرا الـ Deployment, الاسم غلط, محتاج base64, ناقص volume]
+    explain: secretKeyRef أو ملف.
+exercise:
+  q: "اكتب ExternalSecret بيجيب باسورد القاعدة من AWS Secrets Manager كل ساعة، وقول إيه اللي لازم يبقى موجود قبله."
+  answer: |
+    ```yaml
+    apiVersion: external-secrets.io/v1
+    kind: ExternalSecret
+    metadata: { name: db }
+    spec:
+      refreshInterval: 1h
+      secretStoreRef: { name: aws, kind: ClusterSecretStore }
+      target: { name: db }
+      data:
+        - secretKey: password
+          remoteRef: { key: shop/prod/db, property: password }
+    ```
+
+    قبله: الـ Operator متثبت، و `ClusterSecretStore` بيشاور على المنطقة، و ServiceAccount بهوية IAM (‏IRSA أو Pod Identity) مسموحلها `secretsmanager:GetSecretValue` على `shop/prod/*` بس. ولو الباسورد اتغير، التطبيق محتاج يقرا الملف من جديد أو يتعمله restart.
+sources:
+  - { t: "ConfigMaps", url: "https://kubernetes.io/docs/concepts/configuration/configmap/" }
+  - { t: "Good practices for Secrets", url: "https://kubernetes.io/docs/concepts/security/secrets-good-practices/" }
+  - { t: "Kustomize", url: "https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/" }

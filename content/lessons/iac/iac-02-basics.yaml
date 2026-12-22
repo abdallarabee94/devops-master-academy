@@ -81,7 +81,7 @@ lab:
   title: من خطة لحارس خطة
   goal: "هتعمل تطبيق من 4 موارد، وتقرا الشجرة، وتبدل واحد بس، وتكتب سكريبت بيرفض أي خطة فيها مسح."
   tools: [WSL Ubuntu, Docker, Terraform, jq]
-  needs: ["Terraform من درس iac-01"]
+  needs: ["Terraform من درس 1 في المرحلة دي"]
   minutes: 35
   steps:
     - do: اكتب التطبيق.

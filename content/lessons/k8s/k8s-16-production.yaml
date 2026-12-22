@@ -1,0 +1,273 @@
+id: k8s-16
+title: "Kubernetes في الإنتاج"
+en: Production Kubernetes
+level: advanced
+minutes: 35
+topics: [Production Kubernetes]
+prereqs: [k8s-15]
+objectives:
+  - تمشي على قايمة فحص قبل الإطلاق
+  - تفضي Node للصيانة من غير ما المستخدم يحس
+  - تمنع الغلطات بسياسة بدل المراجعة باليد
+  - تخطط للترقية والباك أب
+simple: |
+  إنك تسوق عربية في جراج فاضي غير إنك تسوق أتوبيس ناس على طريق سريع. نفس الدركسيون، بس دلوقتي محتاج أحزمة، وفرامل طوارئ، وصيانة من غير ما توقف الرحلة.
+why: |
+  الـ Cluster اللي شغال على جهازك ناقصه كل اللي بيخلي الناس تنام بالليل. والأجهزة هتتبدل وتتحدث كل شهر، سواء جهزت أو لأ.
+where: |
+  - مراجعة قبل أول إطلاق.
+  - ترقية Kubernetes كل 4 لـ 12 شهر.
+  - أول سؤال في انترفيو Senior.
+example: |
+  ‏AWS بدلت جهاز في صيانة عادية. الـ 3 نسخ من خدمة الدفع كانوا عليه هو بالصدفة. 4 دقايق توقف. سطرين `topologySpreadConstraints` و PDB كانوا منعوها.
+sections:
+  - h: قايمة الفحص
+    md: |
+      لكل خدمة قبل ما تنزل:
+    diagram:
+      type: table
+      title: قبل الإطلاق
+      head: [المجال, المطلوب]
+      rows:
+        - ["التوفر", "نسختين على الأقل، على أجهزة و Zones مختلفة، و PDB"]
+        - ["الصحة", "readiness صح، و liveness بسيطة، و preStop"]
+        - ["الموارد", "requests من قياس، وحد ذاكرة"]
+        - ["الأمان", "non-root، وملفات للقراية بس، و NetworkPolicy"]
+        - ["الصورة", "رقم ثابت أو digest، ومفحوصة"]
+        - ["المراقبة", "أخطاء وبطء وتنبيه وليه صاحب"]
+        - ["الرجوع", "نشر من Git ورجوع مجرب"]
+        - ["البيانات", "باك أب بره الـ Cluster، واسترجاع مجرب"]
+  - h: صيانة من غير توقف
+    md: |
+      - **drain:** يقفل الـ Node على الجديد (cordon)، ويخرج الـ Pods بأدب.
+      - **PodDisruptionBudget:** "لازم 2 شغالين دايمًا". الـ drain هيستنى. بيحمي من الصيانة، **مش** من عطل مفاجئ.
+      - **topologySpreadConstraints:** وزع النسخ على الأجهزة والـ Zones.
+
+      خد بالك: ‏PDB بـ `minAvailable: 1` لخدمة ليها نسخة واحدة يعني الـ drain مش هيخلص أبدًا.
+  - h: السياسات
+    md: |
+      بدل ما تقول "متستخدموش latest" كل أسبوع، خلي الـ Cluster يرفضها. ‏**ValidatingAdmissionPolicy** جاهزة جوه Kubernetes بلغة CEL، و **Kyverno** و **Gatekeeper** لو محتاج أكتر.
+
+      ابدأ بـ `Warn` و `Audit` أسبوعين، وبعدها `Deny`.
+  - h: الترقية
+    md: |
+      إصدار جديد كل 4 شهور تقريبًا، والدعم حوالي سنة. نسخة نسخة، ومينفعش تنط واحدة.
+
+      1. اقرا الـ Changelog، ودور على APIs متشالة.
+      2. الـ Control plane الأول، وبعدها الـ Nodes.
+      3. الـ Nodes: مجموعة جديدة، و drain للقديمة.
+      4. جرب على staging قبلها بأسبوع.
+
+      على EKS لو اتأخرت بتدفع دعم ممتد بـ 6 أضعاف سعر الـ Control plane.
+  - h: Managed ولا بنفسك؟
+    md: |
+      ‏EKS و AKS و GKE بيشيلوا عنك الـ Control plane و etcd والشهادات. إنك تديره بنفسك له معنى لو عندك سبب قوي: ‏On-premise، أو قانون، أو حجم ضخم وفريق.
+
+      وسؤال أصعب: محتاج Kubernetes أصلًا؟ ‏3 خدمات وفريق اتنين غالبًا ECS أو Cloud Run أو جهازين بـ Compose أريح.
+commands:
+  - c: kubectl drain
+    ex: kubectl drain node1 --ignore-daemonsets --delete-emptydir-data
+    d: يفضي الجهاز للصيانة.
+  - c: kubectl cordon
+    d: يمنع الجديد بس. والعكس uncordon.
+  - c: kubectl get pdb
+    d: مسموح يقع كام دلوقتي.
+  - c: kubectl get --raw /metrics
+    ex: kubectl get --raw /metrics | grep apiserver_requested_deprecated_apis
+    d: مين لسه بيستخدم API قديم.
+  - c: etcdctl snapshot save
+    d: باك أب لحالة الـ Cluster، لو بتديره بنفسك.
+lab:
+  title: صيانة جهاز والموقع شغال
+  goal: "هتوزع خدمة على جهازين، وتفضي واحد والطلبات شغالة وتعد الأخطاء، وتشوف PDB بيوقف drain خطر، وتمنع latest بسياسة، وتاخد باك أب etcd."
+  tools: [WSL Ubuntu, Kind, kubectl]
+  needs: ["الـ Cluster من درس 1 في المرحلة دي"]
+  minutes: 45
+  steps:
+    - do: خدمة جاهزة للإنتاج.
+      cmd: |
+        mkdir -p ~/k8s/live && cd ~/k8s/live; kubectl create namespace live; kubectl config set-context --current --namespace=live >/dev/null
+        cat > web.yaml <<'EOF'
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata: { name: web }
+        spec:
+          replicas: 4
+          selector: { matchLabels: { app: web } }
+          template:
+            metadata: { labels: { app: web } }
+            spec:
+              automountServiceAccountToken: false
+              securityContext: { runAsNonRoot: true, runAsUser: 101, seccompProfile: { type: RuntimeDefault } }
+              topologySpreadConstraints:
+                - { maxSkew: 1, topologyKey: kubernetes.io/hostname, whenUnsatisfiable: ScheduleAnyway, labelSelector: { matchLabels: { app: web } } }
+              containers:
+                - name: web
+                  image: nginx:1.30-alpine
+                  command: [sh, -c, "echo 'pid /tmp/n.pid; events{} http{client_body_temp_path /tmp/a; proxy_temp_path /tmp/b; fastcgi_temp_path /tmp/c; uwsgi_temp_path /tmp/d; scgi_temp_path /tmp/e; access_log off; server{listen 8080; location /{return 200 ok;}}}' > /tmp/n.conf; exec nginx -c /tmp/n.conf -g 'daemon off;'"]
+                  readinessProbe: { httpGet: { path: /, port: 8080 }, periodSeconds: 1 }
+                  lifecycle: { preStop: { sleep: { seconds: 4 } } }
+                  resources: { requests: { cpu: 20m, memory: 32Mi }, limits: { memory: 64Mi } }
+                  securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+                  volumeMounts: [{ name: tmp, mountPath: /tmp }]
+              volumes: [{ name: tmp, emptyDir: {} }]
+        ---
+        apiVersion: v1
+        kind: Service
+        metadata: { name: web }
+        spec: { selector: { app: web }, ports: [{ port: 80, targetPort: 8080 }] }
+        ---
+        apiVersion: policy/v1
+        kind: PodDisruptionBudget
+        metadata: { name: web }
+        spec: { minAvailable: 3, selector: { matchLabels: { app: web } } }
+        EOF
+        kubectl apply -f web.yaml | wc -l; kubectl rollout status deployment/web --timeout=60s | tail -1; kubectl get pods -l app=web -o jsonpath='{range .items[*]}{.spec.nodeName}{"\n"}{end}' | sort | uniq -c; kubectl get pdb web --no-headers
+      explain: "كل سطر هنا من درس فات. و preStop sleep بيدي وقت للشبكة تبطل تبعت قبل ما التطبيق يقفل."
+      expect: "2 على كل جهاز، ومسموح يقع 1."
+    - do: فضي جهاز، والعداد شغال.
+      cmd: |
+        kubectl run load --image=nginx:1.30-alpine --overrides='{"spec":{"nodeName":"lab-control-plane"}}' --command -- sh -c 'i=0; bad=0; while [ $i -lt 600 ]; do i=$((i+1)); curl -s -m 1 -o /dev/null http://web || bad=$((bad+1)); sleep 0.05; done; echo "requests=$i failed=$bad"' >/dev/null; kubectl wait --for=condition=ready pod/load --timeout=60s >/dev/null
+        kubectl drain lab-worker2 --ignore-daemonsets --delete-emptydir-data --force --timeout=80s 2>&1 | grep -E "evicting pod live|Cannot evict|drained" | sort | uniq -c | cut -c1-110
+        kubectl get pods -l app=web -o jsonpath='{range .items[*]}{.spec.nodeName}{"\n"}{end}' | sort | uniq -c; kubectl get node lab-worker2 --no-headers | awk '{print $2}'
+      explain: "‏PDB خلاه يخرج واحد، ويستنى بديله يجهز، وبعدها التاني. رسالة Cannot evict هنا نظام شغال صح مش خطأ."
+      expect: "كله على lab-worker، والجهاز `SchedulingDisabled`."
+    - do: النتيجة عند المستخدم.
+      cmd: |
+        kubectl wait --for=jsonpath='{.status.containerStatuses[0].restartCount}'=1 pod/load --timeout=60s >/dev/null; kubectl logs load --previous 2>/dev/null || kubectl logs load; kubectl delete pod load --force >/dev/null 2>&1
+        kubectl scale deployment web --replicas=3 >/dev/null; sleep 6; kubectl get pdb web -o jsonpath='allowed={.status.disruptionsAllowed}{"\n"}'; kubectl drain lab-worker --ignore-daemonsets --delete-emptydir-data --force --pod-selector=app=web --timeout=6s 2>&1 | grep -oE "Cannot evict pod.*|global timeout.*" | sort -u | tail -1 | cut -c1-100
+        kubectl uncordon lab-worker2 lab-worker; kubectl scale deployment web --replicas=4 >/dev/null
+      explain: "صيانة كاملة من غير طلب واحد فاشل. ولما بقوا 3 والحد الأدنى 3، الـ drain اتمنع: الحماية شغالة. و uncordon مبيرجعش الـ Pods القديمة، بيفتح للجديد بس."
+      expect: "`failed=0`، وبعدها `allowed=0` والـ drain اترفض."
+    - do: امنع latest بسياسة.
+      cmd: |
+        cat > policy.yaml <<'EOF'
+        apiVersion: admissionregistration.k8s.io/v1
+        kind: ValidatingAdmissionPolicy
+        metadata: { name: lab-images }
+        spec:
+          matchConstraints:
+            resourceRules: [{ apiGroups: [apps], apiVersions: [v1], operations: [CREATE, UPDATE], resources: [deployments] }]
+          validations:
+            - expression: "object.spec.template.spec.containers.all(c, c.image.contains(':') && !c.image.endsWith(':latest'))"
+              message: "use a fixed image tag, not latest"
+            - expression: "object.spec.template.spec.containers.all(c, has(c.resources) && has(c.resources.limits) && 'memory' in c.resources.limits)"
+              message: "every container needs a memory limit"
+        ---
+        apiVersion: admissionregistration.k8s.io/v1
+        kind: ValidatingAdmissionPolicyBinding
+        metadata: { name: lab-images }
+        spec:
+          policyName: lab-images
+          validationActions: [Deny]
+          matchResources: { namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: live } } }
+        EOF
+        kubectl apply -f policy.yaml | wc -l; sleep 8; kubectl create deployment x --image=nginx 2>&1 | grep -oE "denied request.*"; kubectl create deployment y --image=nginx:1.30-alpine 2>&1 | grep -oE "denied request.*"; kubectl rollout restart deployment/web
+      explain: "الرفض برسالة مفهومة، في لحظتها، ولكل الناس. و web عدى لأنه ملتزم."
+      expect: "رفضين برسالتين، و `restarted`."
+    - do: باك أب للـ Cluster نفسه.
+      cmd: |
+        E='--endpoints=https://127.0.0.1:2379 --cacert=/etc/kubernetes/pki/etcd/ca.crt --cert=/etc/kubernetes/pki/etcd/server.crt --key=/etc/kubernetes/pki/etcd/server.key'
+        kubectl -n kube-system exec etcd-lab-control-plane -- etcdctl $E snapshot save /var/lib/etcd/backup.db 2>&1 | tail -1
+        kubectl -n kube-system exec etcd-lab-control-plane -- etcdutl snapshot status /var/lib/etcd/backup.db
+        docker cp -q lab-control-plane:/var/lib/etcd/backup.db . && ls -la backup.db | awk '{print $5, $9}'; docker exec lab-control-plane rm /var/lib/etcd/backup.db
+      explain: "فيه كل الموارد، **ومنهم الـ Secrets**، فلازم يتشفر ويتحفظ بره. على EKS و AKS ده شغل المزود، وأنت شغلك Git للموارد و Velero للأقراص."
+      expect: "`Snapshot saved`، وملف كام ميجا."
+  verify: "خد خدمة من شغلك أو مشروعك، وامشي بيها على القايمة، واكتب 3 حاجات ناقصة."
+  troubleshooting:
+    - p: "الـ drain واقف للأبد."
+      s: "‏PDB مستحيل يتحقق، أو Pod من غير Controller. ‏`kubectl get pdb -A` ودور على `ALLOWED 0`."
+    - p: "بعد الصيانة كل الـ Pods على جهاز واحد."
+      s: "الـ scheduler مبيرجعش يوزع. ‏`rollout restart`، أو أداة descheduler."
+  extra: "على Kind اعمل Cluster بإصدار أقدم بـ `--image kindest/node:...`، واكتب خطة ترقيته."
+  cleanup: |
+    ```Ubuntu
+    kubectl config set-context --current --namespace=default; kubectl delete namespace live
+    kubectl delete validatingadmissionpolicy,validatingadmissionpolicybinding lab-images; rm -f ~/k8s/live/backup.db
+    ```
+  cost: |
+    ‏EKS بيحاسب على الـ Control plane حوالي 0.10 دولار في الساعة (73 دولار في الشهر) قبل أي جهاز. و AKS ليه مستوى مجاني للتجربة. راجع صفحة الأسعار قبل ما تعمل Cluster، وامسحه في نفس اليوم. الـ Lab ده كله على جهازك ومجاني.
+mistakes:
+  - m: "تعمل Cluster لكل مشروع صغير."
+    fix: "Namespaces، أو خدمة أبسط من Kubernetes."
+  - m: "PDB على خدمة بنسخة واحدة."
+    fix: "نسختين الأول، وإلا الصيانة هتقف."
+  - m: "تأجل الترقية سنتين."
+    fix: "ميعاد ثابت كل 4 شهور، وكل مرة هتبقى أسهل."
+summary:
+  - قايمة فحص لكل خدمة.
+  - ‏PDB وتوزيع و preStop يعني صيانة من غير توقف.
+  - سياسات بترفض الغلط بدل التوصيات.
+  - ترقية منتظمة وباك أب مجرب.
+terms:
+  - { t: PodDisruptionBudget, ar: "أقل عدد يفضل شغال وقت الصيانة." }
+  - { t: drain, ar: "تفضية جهاز من الـ Pods." }
+  - { t: Topology Spread, ar: "توزيع النسخ على أجهزة و Zones." }
+  - { t: Admission Policy, ar: "قاعدة بتقبل أو ترفض المورد قبل ما يتحفظ." }
+  - { t: Velero, ar: "باك أب للموارد والأقراص." }
+quiz:
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: "drain واقف من ساعة: Cannot evict pod. الخدمة ليها نسخة واحدة و minAvailable 1."
+    options: [زود لنسختين, امسح الـ Node, restart للـ kubelet, شيل readiness]
+    explain: مستحيل يقع أي واحد.
+  - kind: tf
+    level: 2
+    ref: 1
+    q: PDB بيحمي من إن الجهاز يحترق فجأة.
+    answer: false
+    explain: للتعطيل الإرادي بس. المفاجئ علاجه التوزيع.
+  - kind: order
+    level: 2
+    ref: 3
+    q: رتب الترقية.
+    items: [قراية التغييرات, تجربة على staging, الـ Control plane, مجموعة Nodes جديدة, drain للقديمة]
+    explain: الـ kubelet ميبقاش أحدث من الـ API.
+  - kind: scenario
+    level: 3
+    ref: 2
+    q: عاوز تمنع صور latest في الـ Cluster من غير ما تكسر حد فجأة.
+    options: [سياسة Audit و Warn وبعدها Deny, Deny من أول يوم, إيميل للكل, تمسح الـ Deployments المخالفة]
+    explain: شوف مين هيتأثر الأول.
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: فريق من مطورين اتنين وخدمتين. إيه أنسب؟
+    options: [خدمة مدارة أبسط زي ECS أو Cloud Run, Kubernetes على 3 أجهزة بإيدهم, 3 Clusters, Mainframe]
+    explain: وقت الفريق أغلى.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: "`preStop` فيه sleep كام ثانية. ليه؟"
+    options: [الشبكة تلحق تبطل تبعت, الـ Logs تتكتب, الذاكرة تفضى, الصورة تتسحب]
+    explain: القفل وتحديث الـ Endpoints بيحصلوا مع بعض.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: 3 نسخ على نفس الجهاز. ناقص إيه؟
+    options: [topologySpreadConstraints, HPA, Ingress, ConfigMap]
+    explain: أو Pod anti-affinity.
+  - kind: scenario
+    level: 3
+    ref: 3
+    q: من 1.33 لـ 1.35 على EKS.
+    options: ["1.34 وبعدها 1.35", "مباشرة", "تمسح الـ Cluster لازم", "الـ Nodes الأول"]
+    explain: إصدار إصدار للـ Control plane.
+exercise:
+  q: "الـ Region كله وقع. عندك Git و Velero و RDS بنسخة في Region تانية. اكتب خطوات الرجوع، وأنهي رقمين لازم تكون متفق عليهم مع الإدارة."
+  answer: |
+    الرقمين: **RTO** (نرجع في قد إيه) و **RPO** (نخسر بيانات قد إيه).
+
+    1. ‏Terraform يعمل Cluster في الـ Region التانية (أو يبقى واقف جاهز وصغير).
+    2. ‏Argo CD يطبق كل الموارد من Git.
+    3. ‏Velero يرجع الأقراص اللي جوه الـ Cluster.
+    4. ترقية نسخة RDS لأساسية.
+    5. الأسرار من مدير الأسرار (لازم تكون متكررة هناك).
+    6. اختبار صحة، وبعدها تحويل الـ DNS.
+
+    والأهم: جربها مرة كل 6 شهور بميعاد. خطة ماتجربتش مجرد أمنية.
+sources:
+  - { t: "Disruptions", url: "https://kubernetes.io/docs/concepts/workloads/pods/disruptions/" }
+  - { t: "Validating Admission Policy", url: "https://kubernetes.io/docs/reference/access-authn-authz/validating-admission-policy/" }
+  - { t: "Version skew", url: "https://kubernetes.io/releases/version-skew-policy/" }

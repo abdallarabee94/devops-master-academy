@@ -1,0 +1,276 @@
+id: k8s-04
+title: "Deployments: تحديث من غير ما حد يحس"
+en: Deployments and ReplicaSets
+level: intermediate
+minutes: 30
+topics: [Deployments, ReplicaSets]
+prereqs: [k8s-03]
+objectives:
+  - تفهم العلاقة بين Deployment و ReplicaSet و Pod
+  - تعمل Rolling update وترجع
+  - تضبط maxSurge و maxUnavailable
+  - تعرف امتى تستخدم Job و DaemonSet
+simple: |
+  الـ ReplicaSet مشرف وردية: "لازم 3 في الوردية دي". الـ Deployment مدير بيبدل الورديات: بيجيب واحد من الجديدة، ولما يثبت، يمشي واحد من القديمة. ولو الوردية الجديدة فاشلة، بيرجع القديمة.
+why: |
+  ده اللي هتلمسه كل يوم في الشغل: كل نسخة جديدة بتنزل من هنا، وكل رجوع كمان.
+where: |
+  - أي تطبيق Stateless: ‏API ومواقع و Workers.
+  - آخر خطوة في أغلب الـ Pipelines.
+example: |
+  نسخة جديدة فيها غلطة بتمنعها تقوم. الـ Deployment وقف بعد أول Pod، والـ 6 القدام فضلوا شغالين. محدش من العملا حس. المهندس شاف الـ Pipeline أحمر، وكتب `rollout undo`، وكمل قهوته.
+sections:
+  - h: مين فوق مين؟
+    md: |
+      أنت بتلمس الـ Deployment بس:
+    diagram:
+      type: layers
+      items:
+        - { t: "Deployment web", s: "النسخة والعدد وطريقة التبديل" }
+        - { t: "ReplicaSet web-7f9c", s: "نسخة v2: عاوز 3" }
+        - { t: "ReplicaSet web-5d4b", s: "نسخة v1: عاوز 0، محفوظة للرجوع" }
+        - { t: "Pods", s: "بتتربط بالـ Labels" }
+  - h: Rolling update
+    md: |
+      ```yaml
+      strategy:
+        rollingUpdate:
+          maxSurge: 1          # كام زيادة مؤقتًا
+          maxUnavailable: 0    # كام ناقص مسموح
+      minReadySeconds: 5
+      progressDeadlineSeconds: 120
+      ```
+
+      ‏`0` و `1` أأمن اختيار: مفيش لحظة أقل من العدد. وكل ده معتمد على **readinessProbe**. من غيره Kubernetes هيفتكر إن النسخة جاهزة أول ما تقوم، ويقتل القديمة.
+  - h: الرجوع
+    md: |
+      `kubectl rollout undo` بيرجع الـ ReplicaSet القديم في ثواني. بس لو عندك GitOps أو Pipeline، ارجع في **Git**، وإلا النشر الجاي هيرجع الغلطة.
+
+      والقاعدة مبترجعش معاه: عشان كده الـ Migrations لازم تشتغل مع النسختين (فاكر Expand و Contract؟).
+  - h: إخواته
+    md: |
+      مش كل حاجة Deployment:
+    diagram:
+      type: table
+      title: تختار مين؟
+      head: [النوع, لما]
+      rows:
+        - ["Deployment", "نسخ متشابهة من غير بيانات"]
+        - ["StatefulSet", "كل نسخة ليها اسم وقرص (قواعد)"]
+        - ["DaemonSet", "واحدة على كل Node (Logs و Monitoring)"]
+        - ["Job", "شغل بيخلص (Migration، تقرير)"]
+        - ["CronJob", "Job بميعاد"]
+commands:
+  - c: kubectl set image
+    ex: kubectl set image deployment/web web=nginx:1.30-alpine
+    d: نسخة جديدة. الأحسن تعدل الملف.
+  - c: kubectl rollout status
+    ex: kubectl rollout status deployment/web --timeout=120s
+    d: بيستنى، ويرجع خطأ لو فشل. مهم للـ Pipeline.
+  - c: kubectl rollout undo
+    ex: kubectl rollout undo deployment/web --to-revision=2
+    d: رجوع.
+  - c: kubectl scale
+    ex: kubectl scale deployment/web --replicas=5
+    d: يغير العدد.
+  - c: kubectl diff -f
+    d: الفرق بين ملفك والموجود قبل ما تبعت.
+lab:
+  title: حدث تحت الضغط، وارجع من غلطة
+  goal: "هتنشر v1، وتحدثها لـ v2 وفيه طلبات شغالة وتعد الأخطاء، وتنزل نسخة مكسورة وتشوفها بتقف، وترجع، وتشغل Job."
+  tools: [WSL Ubuntu, Kind, kubectl]
+  needs: ["الـ Cluster من درس 1 في المرحلة دي"]
+  minutes: 35
+  steps:
+    - do: انشر v1.
+      cmd: |
+        mkdir -p ~/k8s/deploy && cd ~/k8s/deploy; kubectl create namespace deploy; kubectl config set-context --current --namespace=deploy >/dev/null
+        cat > web.yaml <<'EOF'
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata: { name: web }
+        spec:
+          replicas: 4
+          revisionHistoryLimit: 5
+          progressDeadlineSeconds: 20
+          selector: { matchLabels: { app: web } }
+          strategy: { rollingUpdate: { maxSurge: 1, maxUnavailable: 0 } }
+          template:
+            metadata: { labels: { app: web } }
+            spec:
+              terminationGracePeriodSeconds: 10
+              containers:
+                - name: web
+                  image: nginx:1.29-alpine
+                  ports: [{ containerPort: 80 }]
+                  readinessProbe: { httpGet: { path: /, port: 80 }, periodSeconds: 1 }
+                  lifecycle: { preStop: { exec: { command: [sh, -c, "sleep 3; nginx -s quit; sleep 2"] } } }
+                  resources: { requests: { cpu: 10m, memory: 16Mi }, limits: { memory: 64Mi } }
+        ---
+        apiVersion: v1
+        kind: Service
+        metadata: { name: web }
+        spec:
+          selector: { app: web }
+          ports: [{ port: 80 }]
+        EOF
+        kubectl apply -f web.yaml; kubectl rollout status deployment/web --timeout=60s | tail -1
+        kubectl get deployment,replicaset,pod --no-headers | awk '{print $1, $2}'
+      explain: "اسم الـ ReplicaSet اسم الـ Deployment وبعده بصمة القالب. غيرت حرف في القالب؟ ReplicaSet جديد."
+      expect: "deployment واحد، و replicaset واحد، و 4 pods."
+    - do: حدث والطلبات شغالة.
+      cmd: |
+        kubectl run load --image=curlimages/curl:latest --image-pull-policy=IfNotPresent --restart=Never -- sh -c 'end=$(($(date +%s)+28)); while [ $(date +%s) -lt $end ]; do curl -s -m 2 -o /dev/null -w "%{http_code}\n" http://web; done' >/dev/null; kubectl wait --for=condition=Ready pod/load --timeout=30s >/dev/null
+        sed -i 's/1.29-alpine/1.30-alpine/' web.yaml; kubectl diff -f web.yaml | grep -E "^[-+] .*image:"; kubectl apply -f web.yaml >/dev/null
+        kubectl rollout status deployment/web --timeout=90s | tail -1; kubectl get replicaset --no-headers | awk '{print $1, "want="$2, "ready="$4}'
+        kubectl wait --for=jsonpath='{.status.phase}'=Succeeded pod/load --timeout=60s >/dev/null; kubectl logs load | sort | uniq -c
+      explain: "ReplicaSet جديد كبر، والقديم صغر لحد 0 وفضل محفوظ. والـ preStop خلى اللي بيقفل يكمل لحد ما يتشال من الـ Service."
+      expect: "want=0 و want=4، وكل الطلبات 200."
+    - do: نسخة مكسورة.
+      cmd: |
+        sed 's/1.30-alpine/1.30-oops/' web.yaml | kubectl apply -f - >/dev/null; kubectl rollout status deployment/web --timeout=60s; echo "exit $?"
+        kubectl get pods --no-headers -l app=web | awk '{print $3}' | sort | uniq -c
+        kubectl run check --rm -i --restart=Never --image=curlimages/curl:latest --image-pull-policy=IfNotPresent -q -- -s -o /dev/null -w '%{http_code}\n' http://web
+      explain: "واحدة بس جربت وفشلت، والـ 4 القدام شغالين. والأمر رجع خطأ فالـ Pipeline هيبقى أحمر."
+      expect: "`exceeded its progress deadline` و `exit 1`، و 4 Running وواحدة مش قادرة تنزل الصورة، و 200."
+    - do: ارجع.
+      cmd: |
+        kubectl rollout history deployment/web | tail -n +2; kubectl rollout undo deployment/web; kubectl rollout status deployment/web --timeout=60s | tail -1
+        kubectl get deployment web -o jsonpath='{.spec.template.spec.containers[0].image}{"\n"}'
+      explain: "رجع لنفس الـ ReplicaSet القديم، فمفيش Pods اتغيرت. دلوقتي الملف في Git لازم يبقى مطابق."
+      expect: "3 مراجعات، و `1.30-alpine`."
+    - do: شغل بيخلص.
+      cmd: |
+        cat > job.yaml <<'EOF'
+        apiVersion: batch/v1
+        kind: Job
+        metadata: { name: migrate }
+        spec:
+          backoffLimit: 3
+          ttlSecondsAfterFinished: 300
+          template:
+            spec:
+              restartPolicy: Never
+              containers:
+                - name: migrate
+                  image: busybox:1.37
+                  command: [sh, -c, "echo applying migration 007; sleep 2; echo done"]
+        EOF
+        kubectl apply -f job.yaml; kubectl wait --for=condition=Complete job/migrate --timeout=40s; kubectl logs job/migrate
+        kubectl create cronjob report --image=busybox:1.37 --schedule="0 6 * * *" -- echo report >/dev/null; kubectl get cronjob report --no-headers | awk '{print $1, $2, $3, $4, $5, $6}'
+      explain: "لو الـ Job فشل بيعيد 3 مرات ويقف. و CronJob بتوقيت UTC إلا لو حددت `timeZone`."
+      expect: "`condition met` و `done`، والـ CronJob بميعاده."
+  verify: "غير الـ strategy لـ `Recreate` وعيد خطوة الضغط. كام طلب فشل؟"
+  troubleshooting:
+    - p: "`field is immutable` على selector."
+      s: "الـ selector مبيتغيرش. اعمل Deployment باسم جديد وانقل."
+    - p: "عملت apply ومفيش حاجة اتغيرت."
+      s: "غيرت ConfigMap بس؟ القالب زي ما هو. ‏`kubectl rollout restart deployment/web`."
+  extra: "اكتب DaemonSet بيطبع اسم الـ Node كل دقيقة، واتأكد إنه واحد على كل worker."
+  cleanup: |
+    ```Ubuntu
+    kubectl config set-context --current --namespace=default; kubectl delete namespace deploy
+    ```
+mistakes:
+  - m: "صورة بـ `:latest`."
+    fix: "نفس الاسم يعني القالب متغيرش، ومش هتعرف ترجع. SHA أو رقم."
+  - m: "تحديث من غير readinessProbe."
+    fix: "من غيره الـ Rolling بيبقى أعمى."
+  - m: "`kubectl edit` على الإنتاج."
+    fix: "عدل الملف في Git."
+summary:
+  - Deployment يدير ReplicaSets، وهي تدير Pods.
+  - maxUnavailable 0 و readiness.
+  - rollout status في الـ Pipeline، و undo للرجوع.
+  - Job للشغل اللي بيخلص.
+terms:
+  - { t: ReplicaSet, ar: "بيحافظ على عدد Pods من نسخة واحدة." }
+  - { t: Rolling Update, ar: "تبديل تدريجي." }
+  - { t: maxSurge, ar: "كام Pod زيادة وقت التحديث." }
+  - { t: DaemonSet, ar: "Pod على كل Node." }
+  - { t: Job, ar: "شغل بيخلص وميرجعش." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: غيرت الصورة في الـ Deployment. إيه اللي بيتعمل؟
+    options: [ReplicaSet جديد, Node جديد, Service جديد, Namespace جديد]
+    explain: والقديم بينزل لـ 0.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: التحديث بيعمل أخطاء 502 لثواني. أول حاجتين تبص عليهم؟
+    options: [readinessProbe وقفل التطبيق بأدب, عدد الـ Nodes, الـ Namespace, حجم الصورة]
+    explain: الجديد مش جاهز، أو القديم قفل بدري.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: عاوز العدد مايقلش أبدًا وقت التحديث.
+    options: ["maxUnavailable: 0", "maxSurge: 0", "replicas: 1", "Recreate"]
+    explain: ومعاه maxSurge أكبر من صفر.
+  - kind: command
+    level: 1
+    ref: 2
+    q: "رجع Deployment اسمه `web` للنسخة اللي فاتت."
+    accept: ["kubectl rollout undo deployment/web", "kubectl rollout undo deployment web", "kubectl rollout undo deploy/web", "kubectl rollout undo deploy web"]
+    explain: وصلح Git بعدها.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: عاوز برنامج يجمع Logs من كل Node.
+    options: [DaemonSet, Deployment بـ 3 نسخ, Job, StatefulSet]
+    explain: Node جديد؟ واحد جديد لوحده.
+  - kind: mcq
+    level: 1
+    ref: 3
+    q: Migration بتشتغل مرة وتخلص.
+    options: [Job, Deployment, DaemonSet, Service]
+    explain: الـ Deployment هيعيد تشغيلها للأبد.
+  - kind: tf
+    level: 2
+    ref: 2
+    q: "`rollout undo` بيرجع شكل قاعدة البيانات كمان."
+    answer: false
+    explain: الـ Pods بس.
+  - kind: bug
+    level: 2
+    ref: 0
+    q: "الـ API بيرفض الملف. ليه؟"
+    code: |
+      spec:
+        selector: { matchLabels: { app: web } }
+        template:
+          metadata: { labels: { app: website } }
+    options: ["الـ selector مش مطابق للـ labels", "ناقص replicas", "الاسم طويل", "ناقص Service"]
+    explain: مش هيعرف الـ Pods بتوعه.
+exercise:
+  q: "اكتب CronJob بيعمل نسخة احتياطية كل يوم 2 الفجر بتوقيت القاهرة، ومبيشتغلش لو اللي قبله لسه شغال، ويحتفظ بآخر 3."
+  answer: |
+    ```yaml
+    apiVersion: batch/v1
+    kind: CronJob
+    metadata: { name: backup }
+    spec:
+      schedule: "0 2 * * *"
+      timeZone: Africa/Cairo
+      concurrencyPolicy: Forbid
+      startingDeadlineSeconds: 600
+      successfulJobsHistoryLimit: 3
+      failedJobsHistoryLimit: 3
+      jobTemplate:
+        spec:
+          backoffLimit: 2
+          template:
+            spec:
+              restartPolicy: Never
+              containers:
+                - name: backup
+                  image: postgres:18-alpine
+                  command: [sh, -c, "pg_dump \"$DATABASE_URL\" | gzip > /backup/$(date +%F).sql.gz"]
+                  envFrom: [{ secretRef: { name: backup-db } }]
+                  volumeMounts: [{ name: out, mountPath: /backup }]
+              volumes: [{ name: out, persistentVolumeClaim: { claimName: backups } }]
+    ```
+sources:
+  - { t: "Deployments", url: "https://kubernetes.io/docs/concepts/workloads/controllers/deployment/" }
+  - { t: "Jobs", url: "https://kubernetes.io/docs/concepts/workloads/controllers/job/" }

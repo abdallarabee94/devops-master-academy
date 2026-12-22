@@ -1,0 +1,257 @@
+id: k8s-12
+title: "Autoscaling: يكبر ويصغر لوحده"
+en: Autoscaling
+level: advanced
+minutes: 30
+topics: [Autoscaling]
+prereqs: [k8s-11]
+objectives:
+  - تشغل HPA وتفهم حسبته
+  - تفرق بين HPA و VPA و Cluster Autoscaler
+  - تمنع التكبير والتصغير المتوتر
+  - تحط سقف يحمي الفاتورة
+simple: |
+  سوبر ماركت: لما الطوابير تطول، المدير يفتح كاشيرات زيادة (HPA). لو الكاشير محتاج ترابيزة أكبر، ده VPA. ولو المحل نفسه ضاق، تأجر المحل اللي جنبه (Cluster Autoscaler).
+why: |
+  لو حجزت لأعلى ضغط، بتدفع طول السنة عشان ساعتين. ولو حجزت للمتوسط، بتقع في الساعتين دول. الـ Autoscaling بيحل الاتنين، بشرط requests مظبوطة.
+where: |
+  - مواقع الضغط عليها بيتغير على مدار اليوم.
+  - ‏Workers بتقرا من Queue.
+  - بيئات تجربة تنزل لصفر بالليل.
+example: |
+  تطبيق توصيل: الضغط بين 7 و 10 بالليل 6 أضعاف. بـ HPA من 3 لـ 20 نسخة، ومعاه Karpenter بيجيب أجهزة Spot في دقيقة. الفاتورة قلت 55% عن التشغيل الثابت.
+sections:
+  - h: مين بيكبر إيه؟
+    md: |
+      4 أدوات:
+    diagram:
+      type: table
+      title: أنواع التوسع
+      head: [الأداة, بتغير, إمتى]
+      rows:
+        - ["HPA", "عدد الـ Pods", "أغلب التطبيقات"]
+        - ["VPA", "requests للـ Pod", "حاجة مبتتقسمش، أو ترشيح أرقام"]
+        - ["Cluster Autoscaler و Karpenter", "عدد الـ Nodes", "Pods واقفة Pending"]
+        - ["KEDA", "العدد حسب حدث، ومن صفر", "طول Queue أو ميعاد"]
+  - h: حسبة الـ HPA
+    md: |
+      `العدد = العدد الحالي × (الفعلي ÷ الهدف)` ومقرب لفوق.
+
+      3 نسخ على 90% والهدف 60%: ‏3 × 1.5 = 4.5، يعني **5**.
+
+      النسبة من الـ **requests** مش من الجهاز. من غير requests، ‏الـ HPA هيقول `<unknown>`.
+  - h: الهدوء
+    md: |
+      - التكبير فورًا، والتصغير بيستنى 5 دقايق (`stabilizationWindowSeconds`) عشان ميتهزش.
+      - لو الفرق أقل من 10% مبيتحركش.
+      - `behavior` بيحدد السرعة: مثلًا "ماتقللش أكتر من نسختين في الدقيقة".
+  - h: قبل ما تعتمد عليه
+    md: |
+      - التطبيق stateless وبيقوم بسرعة، ومعاه readinessProbe.
+      - ‏**maxReplicas** محسوب: على الفاتورة، وعلى اتصالات قاعدة البيانات. ‏50 نسخة × 20 اتصال يوقعوا أي PostgreSQL.
+      - شيل `replicas` من ملف الـ Deployment، وإلا كل نشر هيرجع العدد القديم.
+      - ‏CPU مش دايمًا المقياس الصح. ‏Worker مستني شبكة هيبقى 5% وهو غرقان: استخدم طول الـ Queue.
+commands:
+  - c: kubectl autoscale deployment
+    ex: kubectl autoscale deployment web --cpu=60% --min=2 --max=10
+    d: يعمل HPA بسرعة.
+  - c: kubectl get hpa -w
+    d: الفعلي من الهدف والعدد، مباشر.
+  - c: kubectl top pods
+    d: الاستهلاك الحالي. محتاج metrics-server.
+  - c: kubectl describe hpa
+    d: ليه كبر أو صغر أو واقف.
+lab:
+  title: اضغط عليه وراقب
+  goal: "هتركب metrics-server، وتضغط على تطبيق لحد ما يكبر لوحده، وتحسب العدد بإيدك، وتشوف التصغير، وتجرب الغلطة المشهورة."
+  tools: [WSL Ubuntu, Kind, kubectl]
+  needs: ["الـ Cluster من درس 1 في المرحلة دي"]
+  minutes: 40
+  steps:
+    - do: ركب metrics-server.
+      cmd: |
+        mkdir -p ~/k8s/hpa && cd ~/k8s/hpa
+        curl -sLo metrics.yaml https://github.com/kubernetes-sigs/metrics-server/releases/latest/download/components.yaml
+        grep -q kubelet-insecure-tls metrics.yaml || sed -i 's/^\( *\)- --cert-dir=\/tmp/&\n\1- --kubelet-insecure-tls/' metrics.yaml
+        kubectl apply -f metrics.yaml | wc -l; kubectl -n kube-system rollout status deployment/metrics-server --timeout=120s | tail -1
+        until kubectl top nodes 2>/dev/null; do sleep 3; done
+      explain: "بيلم الاستهلاك من كل kubelet. و `insecure-tls` عشان شهادات Kind موقعة ذاتيًا، ومتستخدمهاش في الإنتاج. على EKS و AKS بييجي جاهز أو Addon."
+      expect: "استهلاك الـ 3 أجهزة."
+    - do: تطبيق بيتعب، و HPA.
+      cmd: |
+        kubectl create namespace hpa; kubectl config set-context --current --namespace=hpa >/dev/null
+        cat > app.yaml <<'EOF'
+        apiVersion: v1
+        kind: ConfigMap
+        metadata: { name: code }
+        data:
+          app.py: |
+            import hashlib, http.server as h
+            class H(h.BaseHTTPRequestHandler):
+                def do_GET(self):
+                    if self.path == "/work": hashlib.pbkdf2_hmac("sha256", b"x", b"y", 60000)
+                    self.send_response(200); self.end_headers(); self.wfile.write(b"ok\n")
+                def log_message(self, *a): pass
+            h.ThreadingHTTPServer(("", 8000), H).serve_forever()
+        ---
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata: { name: web }
+        spec:
+          selector: { matchLabels: { app: web } }
+          template:
+            metadata: { labels: { app: web } }
+            spec:
+              containers:
+                - name: web
+                  image: python:3.14-slim
+                  command: [python, /code/app.py]
+                  resources: { requests: { cpu: 100m, memory: 32Mi }, limits: { cpu: 200m, memory: 128Mi } }
+                  readinessProbe: { httpGet: { path: /, port: 8000 }, periodSeconds: 2, timeoutSeconds: 3 }
+                  volumeMounts: [{ name: code, mountPath: /code }]
+              volumes: [{ name: code, configMap: { name: code } }]
+        ---
+        apiVersion: v1
+        kind: Service
+        metadata: { name: web }
+        spec: { selector: { app: web }, ports: [{ port: 80, targetPort: 8000 }] }
+        ---
+        apiVersion: autoscaling/v2
+        kind: HorizontalPodAutoscaler
+        metadata: { name: web }
+        spec:
+          scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: web }
+          minReplicas: 1
+          maxReplicas: 6
+          metrics: [{ type: Resource, resource: { name: cpu, target: { type: Utilization, averageUtilization: 60 } } }]
+          behavior:
+            scaleDown: { stabilizationWindowSeconds: 20, policies: [{ type: Percent, value: 100, periodSeconds: 15 }] }
+        EOF
+        kubectl apply -f app.yaml | wc -l; kubectl rollout status deployment/web --timeout=60s | tail -1; until kubectl get hpa web --no-headers | grep -q '%/60%' && ! kubectl get hpa web --no-headers | grep -q unknown; do sleep 3; done; kubectl get hpa web
+      explain: "مفيش `replicas` في الـ Deployment. و 20 ثانية للتصغير عشان الـ Lab بس، الافتراضي 5 دقايق."
+      expect: "نسبة قليلة من 60%، ونسخة واحدة."
+    - do: اضغط.
+      cmd: |
+        kubectl create deployment load --image=busybox:1.37 --replicas=3 -- sh -c 'while true; do wget -qO- http://web/work >/dev/null; done' >/dev/null
+        for i in $(seq 14); do kubectl get hpa web --no-headers | awk '{print $3, $4, "replicas=" $7}'; [ "$(kubectl get deployment web -o jsonpath='{.status.readyReplicas}')" -ge 3 ] && break; sleep 5; done
+        kubectl describe hpa web | grep -E "New size" | sed 's/.*New size/New size/'
+      explain: "كل Pod ماسكه limit 200m، يعني 200% من الـ requests. ‏1 × 200 ÷ 60 = 3.3، يعني 4. احسبها بنفسك من الأرقام اللي قدامك."
+      expect: "النسبة فوق 60% بكتير، والعدد طلع لـ 3 أو أكتر، و `New size`."
+    - do: شيل الضغط.
+      cmd: |
+        kubectl delete deployment load >/dev/null
+        for i in $(seq 20); do n=$(kubectl get deployment web -o jsonpath='{.spec.replicas}'); [ "$n" = 1 ] && break; sleep 5; done; kubectl get hpa web --no-headers | awk '{print $3, $4, "replicas=" $7}'; kubectl get deployment web -o jsonpath='spec.replicas={.spec.replicas}{"\n"}'
+      explain: "رجع لوحده. التأخير مقصود عشان موجة ضغط تانية."
+      expect: "1"
+    - do: الغلطة المشهورة.
+      cmd: |
+        kubectl create deployment bad --image=nginx:1.30-alpine >/dev/null; kubectl autoscale deployment bad --cpu=60% --min=1 --max=5 >/dev/null
+        for i in $(seq 15); do kubectl describe hpa bad | grep -q "missing request" && break; sleep 5; done
+        kubectl get hpa bad --no-headers | awk '{print $3, $4}'; kubectl describe hpa bad | grep -oE "missing request for cpu" | head -1
+      explain: "من غير requests مفيش نسبة تتحسب، ومش هيكبر أبدًا. وهتكتشف ده يوم الضغط لو ماجربتش."
+      expect: "`<unknown>` و `missing request for cpu`."
+  verify: "غير الهدف لـ 30% واضغط تاني. احسب العدد المتوقع قبل ما تبص."
+  troubleshooting:
+    - p: "`Metrics API not available`"
+      s: "metrics-server لسه بيقوم أو واقع. ‏`kubectl -n kube-system logs deployment/metrics-server`."
+    - p: "كبر، والـ Pods الجديدة Pending."
+      s: "الأجهزة مليانة. ده شغل Cluster Autoscaler أو Karpenter."
+  extra: "ركب KEDA، وخلي Worker يبدأ من صفر حسب طول قايمة في Redis."
+  cleanup: |
+    ```Ubuntu
+    kubectl config set-context --current --namespace=default; kubectl delete namespace hpa
+    ```
+
+    سيب metrics-server، هنستخدمه في الدروس الجاية.
+  cost: |
+    على الـ Cloud: ‏maxReplicas و max nodes هما سقف الفاتورة. حطهم الاتنين، ومعاهم Budget alert. هجوم أو Loop في الكود ممكن يكبر الـ Cluster وأنت نايم.
+mistakes:
+  - m: "HPA و VPA على نفس الـ CPU."
+    fix: "هيتخانقوا. ‏VPA للترشيح بس (`updateMode: Off`)."
+  - m: "minReplicas: 1 في الإنتاج."
+    fix: "2 أو 3، على أجهزة مختلفة."
+  - m: "تكبر التطبيق وتنسى القاعدة."
+    fix: "احسب maxReplicas من سعة القاعدة، أو Connection pooler."
+summary:
+  - ‏HPA للعدد، و VPA للحجم، و Karpenter للأجهزة، و KEDA للأحداث.
+  - "العدد = الحالي × الفعلي ÷ الهدف."
+  - من غير requests مفيش HPA.
+  - السقف بيحمي الفاتورة والقاعدة.
+terms:
+  - { t: HPA, ar: "بيغير عدد الـ Pods." }
+  - { t: VPA, ar: "بيغير requests." }
+  - { t: metrics-server, ar: "بيجمع استهلاك CPU والذاكرة." }
+  - { t: Karpenter, ar: "بيجيب Nodes على مقاس الـ Pods الواقفة." }
+  - { t: KEDA, ar: "توسع حسب الأحداث، ومن صفر." }
+quiz:
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: "4 نسخ على 90% والهدف 60%. العدد الجديد؟"
+    options: ["6", "5", "8", "4"]
+    explain: 4 × 1.5.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: "HPA بيقول `<unknown>/60%`. الأقرب؟"
+    options: [مفيش requests أو metrics-server, الهدف قليل, الـ Service ناقص, الـ Image قديمة]
+    explain: describe hpa هيقول أنهي.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: الـ HPA كبر لـ 10، و 4 منهم Pending. محتاج؟
+    options: [Karpenter أو Cluster Autoscaler, HPA تاني, VPA, Ingress]
+    explain: الأجهزة خلصت.
+  - kind: scenario
+    level: 3
+    ref: 3
+    q: Worker بيقرا من Queue، الـ CPU بتاعه 5% والرسايل متأخرة ساعة.
+    options: [KEDA على طول الـ Queue, HPA على CPU بهدف 3%, VPA, limits أقل]
+    explain: المقياس الصح هو الشغل المتراكم.
+  - kind: tf
+    level: 2
+    ref: 2
+    q: التصغير بيحصل فورًا أول ما الضغط يقل.
+    answer: false
+    explain: 5 دقايق افتراضيًا.
+  - kind: bug
+    level: 2
+    ref: 3
+    q: "بعد كل نشر العدد بينزل من 8 لـ 2 في عز الضغط. ليه؟"
+    code: |
+      kind: Deployment
+      spec:
+        replicas: 2
+    options: [replicas مكتوبة في الملف وفيه HPA, الـ HPA واقف, max قليل, readiness بطيئة]
+    explain: شيلها وسيبها للـ HPA.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: ينزل لصفر Pods لما مفيش شغل؟
+    options: [KEDA, HPA العادي, VPA, kube-proxy]
+    explain: الـ HPA أقله 1 في الوضع العادي.
+  - kind: scenario
+    level: 3
+    ref: 3
+    q: "max 50 نسخة، وكل نسخة 20 اتصال، و PostgreSQL أقصاه 300. النتيجة؟"
+    options: [القاعدة ترفض اتصالات قبل ما توصل للـ max, مفيش مشكلة, الـ HPA يقف عند 15, القاعدة تكبر لوحدها]
+    explain: max 15، أو PgBouncer.
+exercise:
+  q: "اكتب HPA لـ `api`: من 3 لـ 15، هدف CPU ‏65%، يكبر للضعف كل 30 ثانية بالكتير، ويصغر نسخة واحدة في الدقيقة بعد 5 دقايق هدوء."
+  answer: |
+    ```yaml
+    apiVersion: autoscaling/v2
+    kind: HorizontalPodAutoscaler
+    metadata: { name: api }
+    spec:
+      scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: api }
+      minReplicas: 3
+      maxReplicas: 15
+      metrics: [{ type: Resource, resource: { name: cpu, target: { type: Utilization, averageUtilization: 65 } } }]
+      behavior:
+        scaleUp: { policies: [{ type: Percent, value: 100, periodSeconds: 30 }] }
+        scaleDown: { stabilizationWindowSeconds: 300, policies: [{ type: Pods, value: 1, periodSeconds: 60 }] }
+    ```
+sources:
+  - { t: "Horizontal Pod Autoscaling", url: "https://kubernetes.io/docs/tasks/run-application/horizontal-pod-autoscale/" }
+  - { t: "KEDA", url: "https://keda.sh/docs/" }

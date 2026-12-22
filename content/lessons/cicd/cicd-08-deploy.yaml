@@ -183,7 +183,7 @@ lab:
       s: "محتاجة وقت أطول تقوم. زود المحاولات، أو شوف `docker logs`."
     - p: "بعد الرجوع لسه أخطاء."
       s: "القديم اتقفل بدري، أو Cache في الـ CDN، أو السبب مش النشر أصلًا."
-  extra: "ابعت سطر النشر لملف JSON، واعمل منه تقرير DORA زي cicd-02."
+  extra: "ابعت سطر النشر لملف JSON، واعمل منه تقرير DORA زي درس 2 في المرحلة دي."
   cleanup: |
     ```Ubuntu
     docker ps -a --format '{{.Names}}' | grep -E '^(shop-|shopdb|edge)' | xargs -r docker rm -f -v

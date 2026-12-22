@@ -1,0 +1,249 @@
+id: k8s-03
+title: "الـ Pod من قريب"
+en: Pods
+level: intermediate
+minutes: 30
+topics: [Pods]
+prereqs: [k8s-02]
+objectives:
+  - تعرف إيه اللي بيتشارك جوه الـ Pod
+  - تكتب Probes صح
+  - تستخدم Init و Sidecar containers
+  - تدخل وتفحص Pod من غير Shell
+simple: |
+  الـ Pod شقة، والـ Containers ساكنين فيها. ليهم عنوان واحد، وبيكلموا بعض من الأوضة للأوضة (‏localhost)، وممكن يتشاركوا دولاب (Volume). لو الشقة اتشالت، بيتنقلوا كلهم مع بعض.
+why: |
+  كل حاجة في Kubernetes في الآخر Pod. ولما حاجة تقف، هتقرا حالة Pod وأحداثه و Logs بتاعته قبل أي حاجة تانية.
+where: |
+  - تطبيق ومعاه Sidecar بيبعت Logs أو بيدير شهادات.
+  - Init container بيستنى القاعدة أو بيعمل Migration.
+example: |
+  تطبيق Java بياخد 50 ثانية يقوم. الـ livenessProbe كان بيبدأ بعد 10 ثواني ويقتله بعد 30. فضل يتولد ويموت 4 ساعات و `CrashLoopBackOff`، والمطورين بيدوروا على غلطة في الكود. الحل كان `startupProbe` بـ 5 سطور.
+sections:
+  - h: إيه المشترك؟
+    md: |
+      - **الشبكة:** ‏IP واحد، و `localhost` بين الـ Containers.
+      - **الـ Volumes** اللي أنت تحددها.
+      - **المصير:** نفس الـ Node، وبيتولدوا ويموتوا مع بعض.
+
+      واللي **مش** مشترك: نظام الملفات، والـ CPU والذاكرة بتوع كل واحد.
+
+      القاعدة: تطبيق واحد لكل Pod. القاعدة والتطبيق مش في Pod واحد، عشان كل واحد بيتكرر ويتحدث لوحده.
+  - h: دورة الحياة
+    md: |
+      اقرا عمود STATUS كده:
+    diagram:
+      type: table
+      title: الحالات
+      head: [الحالة, معناها]
+      rows:
+        - ["Pending", "مستني مكان أو صورة"]
+        - ["ContainerCreating", "بينزل الصورة أو بيركب Volume"]
+        - ["Running", "شغال. بص على READY برضه"]
+        - ["CrashLoopBackOff", "بيقع ويتعاد، والانتظار بيزيد لحد 5 دقايق"]
+        - ["ImagePullBackOff", "الصورة غلط أو محتاجة صلاحية"]
+        - ["Completed", "خلص شغله وخرج بـ 0"]
+        - ["Terminating", "بيقفل. قدامه 30 ثانية"]
+  - h: الـ Probes الثلاثة
+    md: |
+      - **startup:** قام ولا لسه؟ لحد ما ينجح، الباقيين مستنيين.
+      - **readiness:** ينفع أبعتله طلبات؟ لو لأ، بيتشال من الـ Service، ومبيتقتلش.
+      - **liveness:** متعلق ومحتاج إعادة؟ لو فشل **بيتقتل**.
+
+      > أخطر غلطة: liveness بيسأل على القاعدة. القاعدة تقع دقيقة، فكل النسخ تتقتل مع بعض، والمشكلة تكبر.
+  - h: Init و Sidecar
+    md: |
+      ‏**initContainers** بيشتغلوا بالترتيب قبل التطبيق، وكل واحد لازم يخلص. ولو حطيت عليه `restartPolicy: Always` بيبقى **Sidecar**: بيقوم قبل التطبيق، ويفضل جنبه، ويقفل بعده.
+  - h: القفل بأدب
+    md: |
+      وقت المسح: بيبعت `SIGTERM`، ويستنى `terminationGracePeriodSeconds` (‏30)، وبعدها `SIGKILL`. التطبيق لازم يخلص الطلبات اللي في إيده. ولأن الشيل من الـ Service بياخد لحظة، ناس كتير بتحط `preStop` بـ sleep ثواني.
+commands:
+  - c: kubectl logs
+    ex: kubectl logs web -c app --previous
+    d: ‏`--previous` لوجات المرة اللي وقعت. أهم سطر في CrashLoop.
+  - c: kubectl exec
+    ex: kubectl exec -it web -- sh
+    d: تدخل جوه.
+  - c: kubectl debug
+    ex: kubectl debug -it web --image=nicolaka/netshoot --target=app
+    d: يركب Container فيه أدوات جنب تطبيق مفيهوش Shell.
+  - c: kubectl port-forward
+    ex: kubectl port-forward pod/web 8081:80
+    d: توصل للـ Pod من جهازك مؤقتًا.
+  - c: kubectl describe pod
+    d: الأحداث في الآخر. ابدأ من هناك.
+lab:
+  title: Pod بـ 3 سكان، وتلات فحوصات
+  goal: "هتكتب Pod فيه Init و Sidecar وتطبيق، وتشوف الفرق بين readiness و liveness بعينك، وتقرا سبب وقوع، وتفحص صورة مفيهاش Shell."
+  tools: [WSL Ubuntu, Kind, kubectl]
+  needs: ["الـ Cluster من درس 1 في المرحلة دي"]
+  minutes: 40
+  steps:
+    - do: 3 Containers في Pod واحد.
+      cmd: |
+        mkdir -p ~/k8s/pods && cd ~/k8s/pods; kubectl create namespace pods; kubectl config set-context --current --namespace=pods >/dev/null
+        cat > trio.yaml <<'EOF'
+        apiVersion: v1
+        kind: Pod
+        metadata: { name: trio, labels: { app: trio } }
+        spec:
+          volumes:
+            - { name: site, emptyDir: {} }
+          initContainers:
+            - name: prepare
+              image: busybox:1.37
+              command: [sh, -c, "echo 'built by init' > /site/index.html"]
+              volumeMounts: [{ name: site, mountPath: /site }]
+            - name: clock
+              image: busybox:1.37
+              restartPolicy: Always      # this makes it a sidecar
+              command: [sh, -c, "while true; do date +%T > /site/time.txt; sleep 1; done"]
+              volumeMounts: [{ name: site, mountPath: /site }]
+          containers:
+            - name: web
+              image: nginx:1.30-alpine
+              volumeMounts: [{ name: site, mountPath: /usr/share/nginx/html, readOnly: true }]
+              resources:
+                requests: { cpu: 20m, memory: 32Mi }
+                limits: { memory: 64Mi }
+        EOF
+        kubectl apply -f trio.yaml; kubectl wait --for=condition=Ready pod/trio --timeout=60s >/dev/null; kubectl get pod trio --no-headers | awk '{print $1, $2, $3}'
+        kubectl exec trio -c web -- sh -c 'wget -qO- localhost; wget -qO- localhost/time.txt; sleep 2; wget -qO- localhost/time.txt'
+      explain: "الـ Init كتب الصفحة وخرج، والـ Sidecar بيحدث الساعة، و Nginx بيعرض. كلهم على نفس الفولدر."
+      expect: "`2/2 Running`، و `built by init`، ووقتين مختلفين."
+    - do: الفحوصات الثلاثة.
+      cmd: |
+        cat > probes.yaml <<'EOF'
+        apiVersion: v1
+        kind: Pod
+        metadata: { name: probes, labels: { app: probes } }
+        spec:
+          containers:
+            - name: web
+              image: nginx:1.30-alpine
+              command: [sh, -c, "cd /usr/share/nginx/html; echo ok > ready; echo ok > live; sleep 4; exec nginx -g 'daemon off;'"]
+              startupProbe: { httpGet: { path: /live, port: 80 }, periodSeconds: 1, failureThreshold: 30 }
+              readinessProbe: { httpGet: { path: /ready, port: 80 }, periodSeconds: 1, failureThreshold: 2 }
+              livenessProbe: { httpGet: { path: /live, port: 80 }, periodSeconds: 2, failureThreshold: 3 }
+        EOF
+        kubectl apply -f probes.yaml; kubectl expose pod probes --port=80 >/dev/null; kubectl wait --for=condition=Ready pod/probes --timeout=40s
+        show() { echo "$1: $(kubectl get pod probes --no-headers | awk '{print "ready="$2, "restarts="$4}') endpoints=$(kubectl get endpointslice -l kubernetes.io/service-name=probes -o jsonpath='{.items[0].endpoints[0].conditions.ready}')"; }
+        show start; kubectl exec probes -- rm /usr/share/nginx/html/ready; sleep 4; show "not ready"
+        kubectl exec probes -- sh -c 'echo ok > /usr/share/nginx/html/ready'; sleep 3; show back; kubectl exec probes -- rm /usr/share/nginx/html/live; sleep 13; show "liveness failed"
+      explain: "readiness شاله من الـ Service من غير ما يلمسه. و liveness قتله وعمله من جديد، والملف رجع لأن الـ Container اتولد من الصورة."
+      expect: "`ready=0/1 restarts=0 endpoints=false`، وبعدها رجع، وفي الآخر `restarts=1`."
+    - do: وقوع متكرر، واقرا السبب.
+      cmd: |
+        kubectl run crash --image=busybox:1.37 -- sh -c 'echo "FATAL: DB_URL is empty"; exit 3' >/dev/null; sleep 12
+        kubectl get pod crash --no-headers | awk '{print $3, $4}'; until kubectl logs crash --previous 2>/dev/null | grep -v "unable to"; do sleep 3; done
+        kubectl get pod crash -o jsonpath='{.status.containerStatuses[0].lastState.terminated.exitCode}{"\n"}'
+        kubectl run typo --image=nginx:9.99-nope >/dev/null; sleep 6; kubectl get pod typo --no-headers | awk '{print $3}'
+      explain: "الكود 3 من تطبيقك. لو 137 يبقى اتقتل (غالبًا ذاكرة)، ولو 1 يبقى خطأ عام."
+      expect: "حالة وقوع و `FATAL: DB_URL is empty` و `3`، وللتاني `ErrImagePull` أو `ImagePullBackOff`."
+    - do: عدي سقف الذاكرة.
+      cmd: |
+        kubectl run hog --image=python:3.14-slim --restart=Never --overrides='{"spec":{"containers":[{"name":"hog","image":"python:3.14-slim","command":["python","-c","x=bytearray(200*1024*1024)"],"resources":{"limits":{"memory":"50Mi"}}}]}}' >/dev/null
+        kubectl wait --for=jsonpath='{.status.phase}'=Failed pod/hog --timeout=40s >/dev/null; kubectl get pod hog -o jsonpath='{.status.containerStatuses[0].state.terminated.reason} {.status.containerStatuses[0].state.terminated.exitCode}{"\n"}'
+      explain: "‏137 = 128 + 9، يعني SIGKILL من الـ Kernel."
+      expect: "`OOMKilled 137`"
+    - do: افحص من غير Shell، وامسح.
+      cmd: |
+        kubectl debug trio --image=nicolaka/netshoot:latest --image-pull-policy=IfNotPresent --target=web --profile=general -c look -- sh -c 'ps aux | grep -m1 "nginx: master"; ss -tln | grep :80 | head -1' >/dev/null 2>&1
+        sleep 5; kubectl logs trio -c look; time kubectl delete pod trio probes crash typo hog --wait=true >/dev/null
+      explain: "‏`--target` بيشوف عمليات التطبيق. مفيد مع صور distroless اللي مفيهاش حتى `ls`."
+      expect: "عملية nginx، والبورت 80. والمسح بياخد لحد 30 ثانية لأن busybox مبيسمعش SIGTERM."
+  verify: "ضيف `preStop` بـ `sleep 5` لـ web، وقيس وقت المسح قبل وبعد."
+  troubleshooting:
+    - p: "`READY 1/2` ومفيش أخطاء."
+      s: "واحد من الـ Containers مش ready. ‏`describe` وشوف أنهي Probe بيفشل."
+    - p: "`kubectl exec` بيقول `container not found`."
+      s: "حدد `-c`. وعشان الأسماء: ‏`kubectl get pod X -o jsonpath='{.spec.containers[*].name}'`."
+  extra: "اكتب Pod بيشتغل بمستخدم مش root و `readOnlyRootFilesystem: true`، وشوف إيه اللي بيتكسر في Nginx وإزاي تحله."
+  cleanup: |
+    ```Ubuntu
+    kubectl config set-context --current --namespace=default; kubectl delete namespace pods
+    ```
+mistakes:
+  - m: "Pod لوحده في الإنتاج."
+    fix: "لو الـ Node وقع مش هيرجع. استخدم Deployment."
+  - m: "liveness نفس readiness وبيسأل على القاعدة."
+    fix: "liveness بسيط: العملية بترد. readiness يسأل على اللي محتاجه."
+  - m: "تقرا logs من غير `--previous`."
+    fix: "الـ Container الحالي لسه قايم، والسبب في اللي قبله."
+summary:
+  - نفس الـ IP ونفس المصير.
+  - "startup: قام؟ readiness: جاهز؟ liveness: متعلق؟"
+  - Init قبل، و Sidecar جنب.
+  - describe ثم logs --previous.
+terms:
+  - { t: Sidecar, ar: "Container مساعد جنب التطبيق." }
+  - { t: Init Container, ar: "بيجهز ويخلص قبل التطبيق." }
+  - { t: Readiness Probe, ar: "جاهز يستقبل طلبات؟" }
+  - { t: Liveness Probe, ar: "محتاج إعادة تشغيل؟" }
+  - { t: CrashLoopBackOff, ar: "بيقع ويتعاد مع انتظار بيزيد." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: Containers في نفس الـ Pod بيكلموا بعض إزاي؟
+    options: [localhost, اسم الـ Pod, Service, "IP مختلف لكل واحد"]
+    explain: شبكة واحدة.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: التطبيق بياخد دقيقة يقوم وبيتقتل قبلها. الحل؟
+    options: [startupProbe, تشيل كل الـ Probes, limit أكبر للـ CPU بس, replicas أكتر]
+    explain: بيأجل liveness لحد ما يقوم.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: readiness فشل. إيه اللي يحصل؟
+    options: [يتشال من الـ Service, يتقتل, يتنقل, يتمسح]
+    explain: liveness هو اللي بيقتل.
+  - kind: command
+    level: 2
+    ref: 1
+    q: "Pod اسمه `api` في CrashLoopBackOff. شوف لوجات المرة اللي فاتت."
+    accept: ["kubectl logs api --previous", "kubectl logs api -p", "kubectl logs --previous api", "kubectl logs -p api"]
+    explain: السبب هناك.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: "Exit code 137 و Reason: OOMKilled. تعمل إيه الأول؟"
+    options: [تقيس استخدام الذاكرة الحقيقي، وتظبط limit أو تصلح التسريب, تعيد تشغيل الـ Node, تشيل الـ limit للأبد, تغير الصورة]
+    explain: زيادة الرقم من غير قياس بتأجل بس.
+  - kind: bug
+    level: 3
+    ref: 2
+    q: "القاعدة وقعت دقيقة وكل النسخ اتقتلت. ليه؟"
+    code: |
+      livenessProbe:
+        httpGet: { path: /health-with-db, port: 8080 }
+    options: [liveness بيعتمد على القاعدة, البورت غلط, ناقص image, ناقص Service]
+    explain: ده مكانه readiness.
+  - kind: tf
+    level: 1
+    ref: 0
+    q: الأفضل تحط التطبيق والقاعدة في نفس الـ Pod.
+    answer: false
+    explain: هيتكرروا ويقفلوا مع بعض.
+  - kind: order
+    level: 2
+    ref: 4
+    q: رتب قفل Pod بأدب.
+    items: [يتشال من الـ Service, preStop, SIGTERM, التطبيق يخلص اللي في إيده, SIGKILL لو اتأخر]
+    explain: الشيل بيبدأ في نفس لحظة القفل تقريبًا.
+exercise:
+  q: "اكتب initContainer يستنى خدمة `db` على بورت 5432 قبل ما التطبيق يقوم. وإمتى ده فكرة وحشة؟"
+  answer: |
+    ```yaml
+    initContainers:
+      - name: wait-db
+        image: busybox:1.37
+        command: [sh, -c, "until nc -z -w2 db 5432; do echo waiting; sleep 2; done"]
+    ```
+
+    وحشة لو اعتمدت عليها لوحدها: القاعدة ممكن تقع بعد ما التطبيق قام. الأصل إن التطبيق نفسه يعيد المحاولة ويقول readiness = لأ.
+sources:
+  - { t: "Pods", url: "https://kubernetes.io/docs/concepts/workloads/pods/" }
+  - { t: "Configure probes", url: "https://kubernetes.io/docs/tasks/configure-pod-container/configure-liveness-readiness-startup-probes/" }

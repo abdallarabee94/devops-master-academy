@@ -74,7 +74,7 @@ lab:
   title: بيئة لكل Branch، وفولدر للإنتاج
   goal: "هتعمل بيئات مؤقتة بـ Workspaces، وحارس يمنع المسح على prod، وبعدها تعمل نفس الحاجة بفولدرات."
   tools: [WSL Ubuntu, Docker, Terraform]
-  needs: ["Terraform من iac-01"]
+  needs: ["Terraform من درس 1 في المرحلة دي"]
   minutes: 30
   steps:
     - do: كود بيتغير حسب الـ Workspace.

@@ -75,7 +75,7 @@ lab:
   title: Bucket محترم
   goal: "هتعمل bucket مقفول ومشفر وبنسخ، وترجع ملف اتمسح، وتشارك بلينك مؤقت، وتحط Lifecycle."
   tools: [WSL Ubuntu, moto, AWS CLI, jq]
-  needs: ["المعمل من درس cloud-01"]
+  needs: ["المعمل من درس 1 في المرحلة دي"]
   minutes: 30
   steps:
     - do: اعمله واقفله.

@@ -84,7 +84,7 @@ lab:
   title: من سطر Log لتنبيه
   goal: "هتبعت Metrics من تطبيق، وتحس بفرق المتوسط والـ p99، وتبعت Logs بـ JSON، وتعمل Alarm وتشغله."
   tools: [WSL Ubuntu, moto, AWS CLI, Python 3]
-  needs: ["المعمل من درس cloud-01"]
+  needs: ["المعمل من درس 1 في المرحلة دي"]
   minutes: 30
   steps:
     - do: ابعت أوقات رد، وقارن الأرقام.

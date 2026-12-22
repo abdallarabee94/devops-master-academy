@@ -1,0 +1,398 @@
+id: k8s-17
+title: "مشروع Kubernetes كامل من الكود للإنتاج"
+en: Practical Kubernetes project
+level: advanced
+minutes: 40
+topics: [Practical Kubernetes Projects]
+prereqs: [k8s-16]
+objectives:
+  - تبني تطبيق بـ API وقاعدة بيانات بكل اللي اتعلمته
+  - تفصل البيئات بـ Kustomize
+  - تثبت إنه بيستحمل بالدليل مش بالكلام
+  - تعرضه في الـ Portfolio صح
+simple: |
+  لحد دلوقتي اتعلمت الدركسيون لوحده والفرامل لوحدها. النهارده هتسوق لحد البيت.
+why: |
+  اللي بيعمل فرق في الانترفيو مش الشهادة، ده إنك تفتح مشروع وتقول "هنا كان فيه مشكلة وحليتها كده".
+where: |
+  - ‏GitHub بتاعك: ده أول مشروع Kubernetes فيه.
+  - قالب تبدأ منه أي خدمة جديدة في شغلك.
+example: |
+  متقدم عرض مشروعه وفي الـ README فيديو 30 ثانية: بيمسح الـ Pods وهو بيبعت طلبات، والعداد مكتوب فيه 0 أخطاء. المقابلة كلها بقت عن المشروع، واتقبل.
+sections:
+  - h: الشكل النهائي
+    md: |
+      كل سهم مسموح بسياسة شبكة، وكل اللي غيره مقفول:
+    diagram:
+      type: flow
+      items:
+        - { t: "المستخدم", s: "localhost:8080" }
+        - { t: "Service", s: "NodePort، وفي الشغل Gateway" }
+        - { t: "API", s: "2 لـ 5 نسخ، HPA و PDB" }
+        - { t: "PostgreSQL", s: "StatefulSet وقرص" }
+  - h: تقسيم الملفات
+    md: |
+      ```
+      todo/
+        app/            app.py و Dockerfile
+        k8s/base/       الأساس المشترك
+        k8s/dev/        نسخة واحدة
+        k8s/prod/       نسخ أكتر و HPA و PDB
+        smoke.sh        اختبار بعد النشر
+      ```
+  - h: قرارات لازم تعرف تدافع عنها
+    md: |
+      - ‏readiness بتسأل القاعدة، و liveness **لأ**. لو القاعدة وقعت، مش عاوزين كل الـ API يعيد نفسه.
+      - الجداول بتتعمل في Job لوحدها، مش مع كل نسخة.
+      - القاعدة جوه الـ Cluster للتعلم. في الشغل RDS.
+      - السر بيتولد على جهازك وما بيدخلش Git.
+  - h: مشاريع بعده
+    md: |
+      1. **نفس المشروع على EKS** بـ Terraform، يوم واحد وتمسحه، وتكتب التكلفة الفعلية.
+      2. **GitOps:** ‏Argo CD بيقرا `k8s/prod`، والـ CI بيغير رقم الصورة بس.
+      3. **مراقبة:** ‏kube-prometheus-stack ولوحة و 3 تنبيهات مجربة.
+      4. **Canary:** ‏Gateway API بوزن 10%، ورجوع تلقائي من مقياس الأخطاء.
+      5. **كارثة:** امسح الـ Cluster ورجعه من Git والباك أب، وسجل الوقت.
+commands:
+  - c: kind load docker-image
+    ex: kind load docker-image todo:1 --name lab
+    d: ينقل صورة من جهازك للـ Cluster من غير Registry.
+  - c: kubectl apply -k
+    ex: kubectl apply -k k8s/prod
+    d: يطبق بيئة كاملة.
+  - c: kubectl diff -k
+    ex: kubectl diff -k k8s/prod
+    d: يوريك هيتغير إيه قبل ما تطبق.
+  - c: kubectl wait
+    ex: kubectl wait --for=condition=complete job/migrate --timeout=60s
+    d: يستنى شرط. أساسي في السكريبتات.
+lab:
+  title: Todo API كامل
+  goal: "هتبني الصورة، وتنشر قاعدة و API بكل الحماية، وتختبره بسكريبت، وتكسره وهو شغال، وتنشر إصدار جديد من غير أخطاء."
+  tools: [WSL Ubuntu, Docker, Kind, kubectl]
+  needs: ["الـ Cluster من درس 1 في المرحلة دي", "metrics-server من درس 12 في المرحلة دي (للـ HPA)"]
+  minutes: 90
+  steps:
+    - do: التطبيق والصورة.
+      cmd: |
+        mkdir -p ~/k8s/todo/{app,k8s/base,k8s/dev,k8s/prod} && cd ~/k8s/todo
+        cat > app/app.py <<'EOF'
+        import json, os, signal, sys, threading
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        import psycopg
+        from psycopg_pool import ConnectionPool
+
+        VERSION = os.environ.get("VERSION", "dev")
+        pool = ConnectionPool(os.environ["DATABASE_URL"], min_size=1, max_size=5, open=False, timeout=2)
+
+        class H(BaseHTTPRequestHandler):
+            def out(self, code, body):
+                data = (json.dumps(body) + "\n").encode()
+                self.send_response(code); self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data))); self.end_headers(); self.wfile.write(data)
+            def do_GET(self):
+                if self.path == "/healthz": return self.out(200, {"ok": True})
+                try:
+                    with pool.connection() as c:
+                        if self.path == "/readyz": c.execute("select 1"); return self.out(200, {"ready": True})
+                        if self.path == "/version": return self.out(200, {"version": VERSION, "pod": os.uname().nodename})
+                        if self.path == "/todos": return self.out(200, [r[0] for r in c.execute("select title from todos order by id")])
+                except Exception as e:
+                    print("db error:", type(e).__name__, flush=True); return self.out(503, {"error": "database unavailable"})
+                self.out(404, {"error": "not found"})
+            def do_POST(self):
+                try: title = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))))["title"]
+                except Exception: return self.out(400, {"error": "send {\"title\": ...}"})
+                try:
+                    with pool.connection() as c: c.execute("insert into todos(title) values (%s)", (title,))
+                except Exception: return self.out(503, {"error": "database unavailable"})
+                self.out(201, {"added": title})
+            def log_message(self, *a): pass
+
+        if sys.argv[1:] == ["migrate"]:
+            with psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=5) as c:
+                c.execute("create table if not exists todos(id serial primary key, title text not null)")
+            print("migrated"); sys.exit()
+        pool.open()
+        s = ThreadingHTTPServer(("", 8000), H)
+        signal.signal(signal.SIGTERM, lambda *a: threading.Thread(target=s.shutdown).start())
+        s.serve_forever(); print("bye", flush=True)
+        EOF
+        cat > app/Dockerfile <<'EOF'
+        FROM python:3.14-slim
+        RUN pip install --no-cache-dir "psycopg[binary,pool]==3.*"
+        WORKDIR /app
+        COPY app.py .
+        USER 10001
+        ENTRYPOINT ["python", "app.py"]
+        EOF
+        docker build -q -t todo:1 app; kind load docker-image todo:1 --name lab 2>&1 | tail -1 | cut -c1-90
+      explain: "استعلام بـ `%s` منفصل عن القيمة: مفيش SQL injection. والتطبيق بيقفل بأدب لما ييجي SIGTERM."
+      expect: "`sha256:` وتحميل الصورة."
+    - do: الأساس المشترك.
+      cmd: |
+        cat > k8s/base/db.yaml <<'EOF'
+        apiVersion: v1
+        kind: Service
+        metadata: { name: db }
+        spec: { clusterIP: None, selector: { app: db }, ports: [{ port: 5432 }] }
+        ---
+        apiVersion: apps/v1
+        kind: StatefulSet
+        metadata: { name: db }
+        spec:
+          serviceName: db
+          selector: { matchLabels: { app: db } }
+          template:
+            metadata: { labels: { app: db } }
+            spec:
+              automountServiceAccountToken: false
+              containers:
+                - name: postgres
+                  image: postgres:18-alpine
+                  env:
+                    - { name: POSTGRES_USER, value: todo }
+                    - { name: POSTGRES_PASSWORD, valueFrom: { secretKeyRef: { name: db, key: password } } }
+                  readinessProbe: { exec: { command: [pg_isready, -h, 127.0.0.1, -U, todo] }, periodSeconds: 2 }
+                  resources: { requests: { cpu: 50m, memory: 128Mi }, limits: { memory: 512Mi } }
+                  volumeMounts: [{ name: data, mountPath: /var/lib/postgresql }]
+          volumeClaimTemplates:
+            - metadata: { name: data }
+              spec: { accessModes: [ReadWriteOnce], resources: { requests: { storage: 1Gi } } }
+        EOF
+        cat > k8s/base/api.yaml <<'EOF'
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata: { name: api }
+        spec:
+          strategy: { rollingUpdate: { maxUnavailable: 0, maxSurge: 1 } }
+          selector: { matchLabels: { app: api } }
+          template:
+            metadata: { labels: { app: api } }
+            spec:
+              automountServiceAccountToken: false
+              securityContext: { runAsNonRoot: true, seccompProfile: { type: RuntimeDefault } }
+              containers:
+                - name: api
+                  image: todo:1
+                  env: [{ name: VERSION, value: "1" }, { name: DATABASE_URL, valueFrom: { secretKeyRef: { name: db, key: url } } }]
+                  ports: [{ containerPort: 8000 }]
+                  readinessProbe: { httpGet: { path: /readyz, port: 8000 }, periodSeconds: 2, timeoutSeconds: 3 }
+                  livenessProbe: { httpGet: { path: /healthz, port: 8000 }, periodSeconds: 10, timeoutSeconds: 3 }
+                  lifecycle: { preStop: { sleep: { seconds: 4 } } }
+                  resources: { requests: { cpu: 50m, memory: 64Mi }, limits: { memory: 192Mi } }
+                  securityContext: { allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: { drop: [ALL] } }
+        ---
+        apiVersion: v1
+        kind: Service
+        metadata: { name: api }
+        spec: { selector: { app: api }, ports: [{ port: 80, targetPort: 8000 }] }
+        ---
+        apiVersion: batch/v1
+        kind: Job
+        metadata: { name: migrate }
+        spec:
+          backoffLimit: 10
+          template:
+            metadata: { labels: { app: migrate } }
+            spec:
+              restartPolicy: OnFailure
+              containers:
+                - name: migrate
+                  image: todo:1
+                  args: [migrate]
+                  env: [{ name: DATABASE_URL, valueFrom: { secretKeyRef: { name: db, key: url } } }]
+        ---
+        apiVersion: networking.k8s.io/v1
+        kind: NetworkPolicy
+        metadata: { name: db }
+        spec:
+          podSelector: { matchLabels: { app: db } }
+          policyTypes: [Ingress]
+          ingress: [{ from: [{ podSelector: { matchExpressions: [{ key: app, operator: In, values: [api, migrate] }] } }], ports: [{ port: 5432 }] }]
+        EOF
+        echo 'resources: [db.yaml, api.yaml]' > k8s/base/kustomization.yaml
+        printf 'namespace: todo-dev\nresources: [../base]\nreplicas: [{ name: api, count: 1 }]\n' > k8s/dev/kustomization.yaml
+        cat > k8s/prod/extra.yaml <<'EOF'
+        apiVersion: autoscaling/v2
+        kind: HorizontalPodAutoscaler
+        metadata: { name: api }
+        spec:
+          scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: api }
+          minReplicas: 2
+          maxReplicas: 5
+          metrics: [{ type: Resource, resource: { name: cpu, target: { type: Utilization, averageUtilization: 70 } } }]
+        ---
+        apiVersion: policy/v1
+        kind: PodDisruptionBudget
+        metadata: { name: api }
+        spec: { minAvailable: 1, selector: { matchLabels: { app: api } } }
+        EOF
+        cat > k8s/prod/kustomization.yaml <<'EOF'
+        namespace: todo
+        resources: [../base, extra.yaml]
+        patches:
+          - target: { kind: Service, name: api }
+            patch: '[{"op":"add","path":"/spec/type","value":"NodePort"},{"op":"add","path":"/spec/ports/0/nodePort","value":30080}]'
+        EOF
+        for e in dev prod; do echo "$e: $(kubectl kustomize k8s/$e | grep -c '^kind')"; done
+      explain: "الأساس مشترك، و prod بتزود HPA و PDB والباب اللي بره."
+      expect: "`dev: 6` و `prod: 8`"
+    - do: انشر واختبر.
+      cmd: |
+        kubectl create namespace todo; kubectl config set-context --current --namespace=todo >/dev/null
+        p=$(openssl rand -hex 16); kubectl create secret generic db --from-literal=password=$p --from-literal=url=postgresql://todo:$p@db:5432/todo; unset p
+        kubectl apply -k k8s/prod | wc -l; kubectl rollout status statefulset/db --timeout=90s | tail -1; kubectl wait --for=condition=complete job/migrate --timeout=90s; kubectl rollout status deployment/api --timeout=90s | tail -1
+        cat > smoke.sh <<'EOF'
+        #!/usr/bin/env bash
+        set -euo pipefail
+        u=${1:-http://localhost:8080}; t="smoke-$RANDOM"
+        curl -fsS --retry 10 --retry-delay 1 --retry-all-errors $u/readyz >/dev/null
+        curl -fsS -X POST -d "{\"title\":\"$t\"}" $u/todos >/dev/null
+        curl -fsS $u/todos | grep -q "$t"
+        [ "$(curl -s -o /dev/null -w '%{http_code}' -X POST -d bad $u/todos)" = 400 ]
+        echo "smoke ok: $(curl -fsS $u/version)"
+        EOF
+        bash smoke.sh; kubectl get pods,hpa,pdb --no-headers | awk '{print $1, $2, $3}'
+      explain: "الـ smoke بيكتب ويقرا ويجرب مدخل غلط. ده اللي الـ CI هيشغله بعد كل نشر."
+      expect: "`smoke ok`، و 2 api، و migrate ‏Completed."
+    - do: اكسره والطلبات شغالة.
+      cmd: |
+        cat > load.sh <<'EOF'
+        n=0; bad=0; end=$((SECONDS+$1)); while [ $SECONDS -lt $end ]; do n=$((n+1)); curl -fs -m 3 -o /dev/null http://localhost:8080/todos || bad=$((bad+1)); sleep 0.05; done; echo "requests=$n failed=$bad"
+        EOF
+        bash load.sh 14 & sleep 1; kubectl delete $(kubectl get pod -l app=api -o name | head -1) --wait=false >/dev/null; wait $!
+        kubectl delete pod db-0 >/dev/null; curl -s -m 5 -w '%{http_code}\n' localhost:8080/todos | tail -1; kubectl wait --for=condition=ready pod/db-0 --timeout=60s >/dev/null; bash smoke.sh
+        echo "api restarts: $(kubectl get pods -l app=api -o jsonpath='{.items[*].status.containerStatuses[0].restartCount}')"
+      explain: "موت API واحد محدش حس بيه. وموت القاعدة عمل توقف كام ثانية: دي نقطة الضعف الوحيدة، وقولها بنفسك في الانترفيو قبل ما يسألوك. ولاحظ إن الـ API مأعادش نفسه."
+      expect: "`failed=0`، ورد خطأ لحظي، وبعدها `smoke ok`، و 0 إعادات."
+    - do: إصدار 2 من غير توقف.
+      cmd: |
+        docker tag todo:1 todo:2; kind load docker-image todo:2 --name lab >/dev/null 2>&1
+        cat >> k8s/prod/kustomization.yaml <<'EOF'
+          - target: { kind: Deployment, name: api }
+            patch: '[{"op":"replace","path":"/spec/template/spec/containers/0/image","value":"todo:2"},{"op":"replace","path":"/spec/template/spec/containers/0/env/0/value","value":"2"}]'
+        EOF
+        kubectl diff -k k8s/prod | grep -E "^[+-] " | grep -vE "generation|replicas"
+        bash load.sh 22 & sleep 1; kubectl apply -k k8s/prod >/dev/null; kubectl rollout status deployment/api --timeout=60s | tail -1; wait $!; bash smoke.sh
+      explain: "الفرق اتقري قبل ما يتطبق، والعداد أثبت إن المستخدم محسش."
+      expect: "سطور الصورة والإصدار بس، و `failed=0`، و `\"version\": \"2\"`."
+  verify: "ارفعه على GitHub بـ README فيه: الرسمة، وأمر واحد للتشغيل، ونتيجة load.sh، وقسم اسمه \"نقط الضعف وهعمل فيها إيه\"."
+  troubleshooting:
+    - p: "`ErrImageNeverPull` أو ImagePullBackOff على todo."
+      s: "الصورة مش جوه الـ Cluster. كرر `kind load`، واتأكد إن الـ tag مش latest."
+    - p: "migrate بيعيد كذا مرة."
+      s: "طبيعي في الأول: القاعدة لسه بتقوم. لو كمل، ‏`kubectl logs job/migrate`."
+  extra: "شغل `kubectl apply -k k8s/dev` في Namespace ‏todo-dev جنبه، بـ Secret مختلف."
+  cleanup: |
+    ```Ubuntu
+    kubectl config set-context --current --namespace=default; kubectl delete namespace todo
+    ```
+
+    خلصت المرحلة كلها؟ ‏`kind delete cluster --name lab` بيرجع الذاكرة لجهازك.
+mistakes:
+  - m: "مشروع Portfolio من غير README."
+    fix: "أول 10 ثواني: بيعمل إيه، وصورة، وأمر تشغيل."
+  - m: "تخبي نقط الضعف."
+    fix: "اكتبها. ده اللي بيبين إنك فاهم."
+  - m: "سر حقيقي في الـ repo."
+    fix: "يتولد وقت التشغيل، و `gitleaks` في الـ CI."
+summary:
+  - تطبيق وقاعدة وكل الحماية في ملفات قليلة.
+  - أساس وبيئات بـ Kustomize.
+  - الدليل عداد أخطاء، مش وعد.
+  - اعرف نقطة الضعف وقولها.
+terms:
+  - { t: Smoke test, ar: "اختبار سريع بعد النشر: هو شغال أصلًا؟" }
+  - { t: Migration, ar: "تعديل شكل الجداول بخطوة لوحدها." }
+  - { t: Single point of failure, ar: "حاجة لو وقعت كله بيقع." }
+quiz:
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: ليه liveness مش بتسأل القاعدة؟
+    options: [عطل القاعدة هيعيد كل الـ API من غير فايدة, القاعدة بطيئة, Kubernetes بيمنع, readiness كفاية للاتنين]
+    explain: الإعادة مش هتصلح القاعدة.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: ليه الـ Migration في Job لوحدها؟
+    options: [كل نسخة هتحاول تعدل الجداول مع بعض, الـ Job أسرع, عشان HPA, الـ Service محتاجها]
+    explain: مرة واحدة قبل النشر.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: نقطة الضعف الواحدة في المشروع ده؟
+    options: [PostgreSQL نسخة واحدة, الـ API, الـ Service, Kustomize]
+    explain: RDS Multi-AZ أو Operator.
+  - kind: tf
+    level: 1
+    ref: 2
+    q: ينفع نحط باسورد القاعدة في k8s/base عشان المشروع يشتغل بأمر واحد.
+    answer: false
+    explain: سكريبت يولده وقت التشغيل.
+  - kind: command
+    level: 2
+    ref: 1
+    q: "شوف هيتغير إيه في `k8s/prod` من غير ما تطبق."
+    accept: ["kubectl diff -k k8s/prod", "kubectl diff -k k8s/prod/", "kubectl diff -k ./k8s/prod"]
+    explain: قبل كل apply.
+  - kind: order
+    level: 2
+    ref: 2
+    q: رتب نشر إصدار فيه عمود جديد.
+    items: [اختبار في الـ CI, Migration تضيف العمود اختياري, نشر الـ API الجديد, smoke test, بعد أيام خلي العمود إجباري]
+    explain: القديم والجديد لازم يشتغلوا مع بعض.
+  - kind: scenario
+    level: 3
+    ref: 3
+    q: في الانترفيو سألوك "وليه مش RDS؟". أحسن رد؟
+    options: [ده للتعلم وفي الإنتاج هختار RDS عشان التبديل والباك أب, RDS وحش, معرفوش, Kubernetes أحسن دايمًا]
+    explain: اعرف الاختيار التاني وسببه.
+  - kind: bug
+    level: 2
+    ref: 2
+    q: "كل نشر بيرجع كام خطأ 502. إيه الناقص؟"
+    code: |
+      strategy: { rollingUpdate: { maxUnavailable: 1 } }
+      containers:
+        - name: api
+          image: todo:2
+    options: ["readinessProbe و preStop و maxUnavailable: 0", "limits أكبر", "Ingress تاني", "ConfigMap"]
+    explain: التلاتة مع بعض.
+exercise:
+  q: "اكتب GitHub Actions لـ main: يفحص الـ YAML، ويبني الصورة، ويجربها على Kind جوه الـ Runner بـ smoke.sh، وبعدها بس ينشرها على GHCR."
+  answer: |
+    ```yaml
+    on: { push: { branches: [main] } }
+    permissions: { contents: read, packages: write }
+    jobs:
+      test-and-publish:
+        runs-on: ubuntu-latest
+        env: { IMAGE: "ghcr.io/${{ github.repository }}:${{ github.sha }}" }
+        steps:
+          - uses: actions/checkout@v6
+          - run: docker build -t todo:1 -t "$IMAGE" app
+          - uses: helm/kind-action@v1
+            with: { cluster_name: lab, config: kind.yaml }
+          - run: |
+              kind load docker-image todo:1 --name lab
+              kubectl create namespace todo
+              p=$(openssl rand -hex 16)
+              kubectl -n todo create secret generic db --from-literal=password=$p \
+                --from-literal=url=postgresql://todo:$p@db:5432/todo
+              kubectl apply -k k8s/prod --dry-run=server
+              kubectl apply -k k8s/prod
+              kubectl -n todo rollout status deployment/api --timeout=180s
+              bash smoke.sh
+          - if: failure()
+            run: kubectl -n todo get events --sort-by=.lastTimestamp; kubectl -n todo logs deployment/api
+          - run: |
+              echo "${{ github.token }}" | docker login ghcr.io -u ${{ github.actor }} --password-stdin
+              docker push "$IMAGE"
+    ```
+
+    ‏`kind.yaml` هو ملف الـ Cluster من أول درس (عشان بورت 8080).
+sources:
+  - { t: "Kustomize", url: "https://kubernetes.io/docs/tasks/manage-kubernetes-objects/kustomization/" }
+  - { t: "Production best practices", url: "https://kubernetes.io/docs/setup/production-environment/" }

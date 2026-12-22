@@ -87,7 +87,7 @@ lab:
   title: ابني شبكة بـ 4 Subnets
   goal: "هتبني VPC كاملة بالـ CLI على 2 AZ، بـ 3 مجموعات حماية بتشاور على بعض، وتكتب فاحص بيقولك كل Subnet عامة ولا خاصة."
   tools: [WSL Ubuntu, moto, AWS CLI]
-  needs: ["المعمل من درس cloud-01"]
+  needs: ["المعمل من درس 1 في المرحلة دي"]
   minutes: 35
   steps:
     - do: VPC و Subnets.

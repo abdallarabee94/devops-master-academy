@@ -84,7 +84,7 @@ lab:
   title: بيئتين من ملف واحد
   goal: "هتكتب Template لشبكة وتخزين وسيرفر، وتعمل منه dev و prod مختلفين، وتقرا Change set فيه خطر، وتمسح من غير ما تضيع البيانات."
   tools: [WSL Ubuntu, moto, AWS CLI, cfn-lint]
-  needs: ["المعمل من درس cloud-01"]
+  needs: ["المعمل من درس 1 في المرحلة دي"]
   minutes: 35
   steps:
     - do: اكتب الـ Template.

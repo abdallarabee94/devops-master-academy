@@ -82,7 +82,7 @@ lab:
   title: State مشترك بقفل ورجوع
   goal: "هتبص جوه الـ State، وتنقله لـ S3 (محاكي)، وتشوف القفل بيمنع اتنين، وترجعه بعد ما يبوظ، وتخلي Terraform ينسى مورد."
   tools: [WSL Ubuntu, Terraform, Docker, moto, jq]
-  needs: ["Terraform من iac-01", "محاكي AWS من cloud-01"]
+  needs: ["Terraform من درس 1 في المرحلة دي", "محاكي AWS من درس 1 في المرحلة دي"]
   minutes: 40
   steps:
     - do: اعمل موارد وبص جوه.

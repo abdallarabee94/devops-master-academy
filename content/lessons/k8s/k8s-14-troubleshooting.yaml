@@ -1,0 +1,229 @@
+id: k8s-14
+title: "تشخيص أعطال Kubernetes"
+en: Kubernetes troubleshooting
+level: advanced
+minutes: 30
+topics: [Kubernetes Troubleshooting]
+prereqs: [k8s-13]
+objectives:
+  - تقرا حالة الـ Pod وتعرف العيلة بتاعة العطل
+  - تمشي بخطوات ثابتة بدل التخمين
+  - تصلح 7 أعطال مشهورة بإيدك
+  - تعرف إمتى المشكلة في الـ Node مش التطبيق
+simple: |
+  دكتور طوارئ مبيبدأش بأشعة. بيسأل: بيتنفس؟ النبض؟ الحرارة؟ وكل إجابة بتقفل نص الاحتمالات. الـ `STATUS` هو النبض، و Events هي "إيه اللي حصل"، و Logs هي كلام المريض.
+why: |
+  ده أكتر سؤال في الانترفيو، وأكتر حاجة هتعملها في الشغل. الفرق بين المبتدئ والمحترف مش إنه عارف الحل، ده إنه عارف يبص فين الأول.
+where: |
+  - كل يوم، وكل نشر.
+  - نوبات الـ On-call.
+  - امتحان CKA: ‏30% منه تشخيص.
+example: |
+  نشر وقف، والفريق قعد 40 دقيقة يقرا الـ Logs. الـ Logs كانت بتاعة الـ Pods القديمة السليمة. اللي حل المشكلة سطر واحد في `describe` للـ Pod الجديد: `secret "db-v2" not found`.
+sections:
+  - h: الترتيب
+    md: |
+      من غير تفكير، نفس الـ 4 أوامر كل مرة:
+    diagram:
+      type: flow
+      items:
+        - { t: "get pods", s: "الحالة وعدد الإعادات" }
+        - { t: "describe pod", s: "الأحداث تحت خالص" }
+        - { t: "logs --previous", s: "آخر كلام قبل ما يموت" }
+        - { t: "get endpointslices", s: "الشبكة وصلاله؟" }
+  - h: الحالة بتقول إيه
+    md: |
+      كل حالة ليها مكان تبص فيه:
+    diagram:
+      type: table
+      title: قاموس الأعطال
+      head: [الحالة, المعنى, بص على]
+      rows:
+        - ["Pending", "مش لاقي Node", "describe: موارد أو قرص أو taint"]
+        - ["ImagePullBackOff", "الصورة مش بتتسحب", "الاسم والـ tag وصلاحية السحب"]
+        - ["CreateContainerConfigError", "Secret أو ConfigMap ناقص", "describe"]
+        - ["CrashLoopBackOff", "بيشتغل ويموت", "logs --previous"]
+        - ["OOMKilled (137)", "عدى حد الذاكرة", "limits والاستهلاك"]
+        - ["Running و 0/1", "مش جاهز", "readinessProbe"]
+        - ["Running ومش بيوصله حاجة", "الـ Service", "selector والبورت"]
+  - h: أكواد الخروج
+    md: |
+      `0` خلص بنجاح (وده غلط لو المفروض يفضل شغال)، و `1` خطأ من التطبيق، و `126` و `127` الأمر مش موجود أو مش تنفيذي، و `137` اتقتل (ذاكرة غالبًا)، و `143` اتقفل بـ SIGTERM عادي.
+  - h: لما العطل في الـ Node
+    md: |
+      كل الـ Pods على جهاز واحد تعبانة؟ ‏`kubectl get nodes` وبعدها `describe node`: ‏`MemoryPressure` أو `DiskPressure` أو `NotReady`. ‏NotReady يعني الـ kubelet مبيبعتش: ادخل الجهاز، و `journalctl -u kubelet`.
+
+      `kubectl debug node/NAME -it --image=busybox` بيدخلك على الجهاز من غير SSH.
+  - h: لما الـ kubectl نفسه واقف
+    md: |
+      `connection refused` يعني الـ kubeconfig بيشاور على مكان غلط أو الـ API واقع. ‏`Unauthorized` هوية منتهية. ‏`Forbidden` هوية صح وصلاحية ناقصة.
+commands:
+  - c: kubectl get events --sort-by
+    ex: kubectl get events --sort-by=.lastTimestamp
+    d: كل اللي حصل بالترتيب. بيفضلوا ساعة بس.
+  - c: kubectl logs --previous
+    d: ‏Logs الـ Container اللي مات.
+  - c: kubectl debug
+    ex: "kubectl debug -it web-abc --image=busybox:1.37 --target=web"
+    d: يركب أدوات على Pod شغال.
+  - c: kubectl get pod -o yaml
+    d: كل التفاصيل، وفي الآخر status.
+  - c: kubectl rollout undo
+    d: وقف النزيف الأول، وبعدها افهم.
+lab:
+  title: 7 أعطال، وأنت الدكتور
+  goal: "هتنزل Namespace كله بايظ عن قصد، وتشخص كل واحد بالأوامر الأربعة، وتصلحه، لحد ما كله يبقى أخضر."
+  tools: [WSL Ubuntu, Kind, kubectl]
+  needs: ["الـ Cluster من درس 1 في المرحلة دي"]
+  minutes: 45
+  steps:
+    - do: نزل المصايب.
+      cmd: |
+        mkdir -p ~/k8s/broken && cd ~/k8s/broken; kubectl create namespace broken; kubectl config set-context --current --namespace=broken >/dev/null
+        dep() { cat <<EOF
+        ---
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata: { name: $1 }
+        spec:
+          selector: { matchLabels: { app: $1 } }
+          template:
+            metadata: { labels: { app: $1 } }
+            spec:
+              terminationGracePeriodSeconds: 1
+              containers:
+                - { name: c, image: $2, $3 }
+        EOF
+        }
+        { dep a "nginx:1.30-alpin" "imagePullPolicy: IfNotPresent"
+          dep b "busybox:1.37" "command: [sh, -c, 'test -n \"\$DB_URL\" || { echo \"FATAL: DB_URL is not set\"; exit 1; }; sleep 9999']"
+          dep c "python:3.14-slim" "command: [python, -c, 'x=bytearray(200*1024*1024); import time; time.sleep(9999)'], resources: { limits: { memory: 64Mi } }"
+          dep d "nginx:1.30-alpine" "resources: { requests: { cpu: '64' } }"
+          dep e "nginx:1.30-alpine" "envFrom: [{ secretRef: { name: db-v2 } }]"
+          dep f "nginx:1.30-alpine" "readinessProbe: { httpGet: { path: /, port: 8080 }, periodSeconds: 1 }"
+          dep g "nginx:1.30-alpine" "ports: [{ containerPort: 80 }]"
+        } > all.yaml
+        kubectl apply -f all.yaml | wc -l; kubectl create service clusterip web --tcp=80:80 >/dev/null; sleep 25; kubectl get pods --no-headers | awk '{print substr($1,1,1), $2, $3, "restarts=" $4}'
+      explain: "قبل ما تكمل: ورقة وقلم، واكتب توقعك لكل واحد من الحالة بس."
+      expect: "7 حروف، و `g` بس هو 1/1."
+    - do: الأحداث والأسباب.
+      cmd: |
+        ev() { kubectl get events --field-selector type=Warning -o jsonpath="{range .items[*]}{.involvedObject.name}{'|'}{.message}{'\n'}{end}" | grep "^$1-" | grep -vE "Error: (Image|ErrImage)" | tail -1 | cut -d'|' -f2 | cut -c1-150; }
+        for x in a d e f; do echo "[$x] $(ev $x)"; done
+      explain: "ده نفس اللي بتشوفه في آخر `describe pod`. الأربعة دول مفيش فايدة من الـ Logs بتاعتهم: التطبيق إما ماقامش أصلًا أو سليم."
+      expect: "صورة، و Insufficient cpu، و secret not found، و readiness probe."
+    - do: اللي بيموت، اسأله هو.
+      cmd: |
+        kubectl logs deployment/b --tail=1
+        for x in b c; do echo "[$x]" $(kubectl describe pods -l app=$x | grep -A3 "Last State" | grep -E "Reason|Exit Code"); done
+      explain: "‏b قال السبب بنفسه. و c ماقالش حاجة لأن الـ Kernel قتله فجأة: الدليل هو OOMKilled و 137."
+      expect: "`FATAL: DB_URL is not set`، و Exit Code ‏1، و OOMKilled مع 137."
+    - do: Service شغال ومحدش وراه.
+      cmd: |
+        kubectl get service web -o jsonpath='selector={.spec.selector}{"\n"}'; kubectl get endpointslices -l kubernetes.io/service-name=web -o jsonpath='pods={.items[*].endpoints[*].targetRef.name}{"\n"}'; kubectl get pods -l app=g --show-labels --no-headers | awk '{print $NF}'
+      explain: "الـ Pod سليم، بس الـ Service بيدور على `app=web` والـ Pod عليه `app=g`. دي أكتر غلطة هتقابلك في الشبكة."
+      expect: "`{\"app\":\"web\"}` و pods فاضية."
+    - do: صلح السبعة.
+      cmd: |
+        kubectl set image deployment/a c=nginx:1.30-alpine; kubectl set env deployment/b DB_URL=postgres://db/shop
+        kubectl set resources deployment/c --limits=memory=300Mi; kubectl set resources deployment/d --requests=cpu=20m
+        kubectl create secret generic db-v2 --from-literal=X=1; kubectl patch deployment f --type=json -p '[{"op":"replace","path":"/spec/template/spec/containers/0/readinessProbe/httpGet/port","value":80}]'
+        kubectl set selector service web app=g
+        for x in a b c d e f g; do kubectl rollout status deployment/$x --timeout=70s >/dev/null || echo "$x still broken"; done; kubectl get deployments --no-headers | awk '{print $1, $2}'
+        kubectl run t --rm -i --restart=Never --image=nginx:1.30-alpine -q -- curl -s -o /dev/null -w '%{http_code}\n' http://web 2>/dev/null
+      explain: "في الشغل الإصلاح ده بيتكتب في Git مش باليد. ولو ده كان نشر جديد في الإنتاج: ‏`rollout undo` الأول، وبعدها شخص براحتك."
+      expect: "7 مرات `1/1`، و 200."
+    - do: Pod مفيهوش أدوات.
+      cmd: |
+        pod=$(kubectl get pod -l app=g -o jsonpath='{.items[0].metadata.name}')
+        kubectl debug $pod --image=busybox:1.37 --target=c --container=dbg -q -- sh -c 'ps | grep "nginx: master" | grep -v grep; wget -qO- localhost | grep title; ls /proc/1/root/etc/nginx | head -3' >/dev/null; sleep 5; kubectl logs $pod -c dbg
+      explain: "‏Container مؤقت جوه نفس الـ Pod: نفس الشبكة ونفس العمليات، وملفات الأصلي تحت `/proc/1/root`. مثالي للصور الصغيرة اللي مفيهاش shell."
+      expect: "عملية nginx، والعنوان، وملفات الإعدادات."
+  verify: "اطلب من حد يكسرلك حاجة ويقولك العرض بس، وصلحها في أقل من 5 دقايق."
+  troubleshooting:
+    - p: "Pending ومفيش أحداث."
+      s: "الأحداث بتتمسح بعد ساعة. امسح الـ Pod عشان يتعمل تاني وتشوف الحدث."
+    - p: "`logs` بيقول مفيش container previous."
+      s: "لسه مامتش مرة كاملة، أو الـ Pod اتعمل من جديد. جرب من غير `--previous`، ولو عندك Loki دور هناك."
+  extra: "ادخل killercoda.com، وحل سيناريوهات التشخيص بتاعة CKA."
+  cleanup: |
+    ```Ubuntu
+    kubectl config set-context --current --namespace=default; kubectl delete namespace broken
+    ```
+mistakes:
+  - m: "تمسح الـ Pod على أمل يتصلح."
+    fix: "احفظ `describe` و `logs --previous` الأول، ده الدليل."
+  - m: "تزود الذاكرة كل ما يحصل OOM."
+    fix: "ممكن تسريب. بص على الرسم: بيطلع باستمرار ولا ثابت؟"
+  - m: "تشخص والموقع واقع."
+    fix: "رجع الإصدار اللي قبله، وبعدها افهم."
+summary:
+  - get وبعدها describe وبعدها logs وبعدها endpoints.
+  - الحالة بتقولك تبص فين.
+  - 137 ذاكرة، و 1 تطبيق، و 127 أمر مش موجود.
+  - وقف النزيف قبل التشخيص.
+terms:
+  - { t: CrashLoopBackOff, ar: "بيموت، والانتظار بين المحاولات بيزيد لحد 5 دقايق." }
+  - { t: OOMKilled, ar: "اتقتل عشان عدى حد الذاكرة." }
+  - { t: Events, ar: "سجل قصير لقرارات الـ Cluster." }
+  - { t: Ephemeral Container, ar: "Container مؤقت للتشخيص جوه Pod شغال." }
+quiz:
+  - kind: scenario
+    level: 1
+    ref: 1
+    q: "`CreateContainerConfigError`. أول شك؟"
+    options: [Secret أو ConfigMap ناقص, الذاكرة, الشبكة, الـ Node واقع]
+    explain: describe هيقول اسمه.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: Pod في CrashLoopBackOff. أنهي أمر يوري السبب غالبًا؟
+    options: ["logs --previous", "get svc", "top nodes", "get ingress"]
+    explain: كلام اللي مات.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: "exit code ‏127؟"
+    options: [الأمر مش موجود, ذاكرة, خرج بنجاح, SIGTERM]
+    explain: غالبًا command غلط أو binary ناقص في الصورة.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: "Pending ومكتوب `didn't match PersistentVolume's node affinity`."
+    options: [القرص في Zone أو Node تاني, الـ Image غلط, الـ probe غلط, ناقص RBAC]
+    explain: القرص مبيتنقلش.
+  - kind: scenario
+    level: 3
+    ref: 3
+    q: "10 Pods من تطبيقات مختلفة تعبوا فجأة، وكلهم على نفس الجهاز."
+    options: ["describe node", "logs لكل واحد", "rollout undo للكل", "امسح الـ Namespace"]
+    explain: المشترك هو الجهاز.
+  - kind: tf
+    level: 2
+    ref: 0
+    q: الـ Events بتفضل محفوظة للأبد.
+    answer: false
+    explain: ساعة افتراضيًا.
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: "`Error from server (Forbidden)`. المعنى؟"
+    options: [هويتك معروفة وناقصك صلاحية, الـ API واقع, الشهادة منتهية, الـ kubectl قديم]
+    explain: الشهادة المنتهية بتقول Unauthorized.
+  - kind: order
+    level: 2
+    ref: 0
+    q: نشر جديد وقع الموقع. رتب.
+    items: [rollout undo, اتأكد إن الموقع رجع, اجمع describe و logs, افهم السبب, صلح في Git وانشر تاني]
+    explain: المستخدم الأول.
+exercise:
+  q: "كل كام ساعة Pod بيعيد نفسه، والـ Logs مفيهاش خطأ، و exit code ‏137. اكتب خطواتك لحد السبب."
+  answer: |
+    1. `kubectl describe pod`: ‏`Reason` إيه؟ لو `OOMKilled` كمل في 2. لو `Error` ومعاه حدث `Liveness probe failed`، الـ kubelet هو اللي قتله: كبر الـ timeout أو شوف التطبيق بيهنج ليه.
+    2. رسم الذاكرة من Prometheus على آخر يومين: خط طالع باستمرار = تسريب. قفزات = طلبات تقيلة.
+    3. لو تسريب: ارجع لأول إصدار بدأ عنده الشكل ده، وخد Heap dump.
+    4. لو قفزات: احسب أعلى استهلاك طبيعي، وحط الـ limit فوقه بـ 20 أو 30%.
+    5. لحد ما يتصلح: على الأقل نسختين، عشان الإعادة متبانش للمستخدم.
+sources:
+  - { t: "Debug Pods", url: "https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/" }
+  - { t: "Debug Running Pods", url: "https://kubernetes.io/docs/tasks/debug/debug-application/debug-running-pod/" }
