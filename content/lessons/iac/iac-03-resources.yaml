@@ -1,0 +1,318 @@
+id: iac-03
+course: terraform
+title: "Providers و Resources"
+en: Providers and resources
+level: intermediate
+minutes: 30
+topics: [Providers, Resources]
+prereqs: [iac-02, cloud-06]
+objectives:
+  - تجهز Provider وتستخدم اتنين منه
+  - تعمل موارد كتير بـ for_each من غير وجع
+  - تتحكم في الحياة بـ lifecycle
+  - تجيب حاجة موجودة بـ data و import
+simple: |
+  الـ Provider مترجم: أنت بتكتب بلغة واحدة، وهو بيكلم AWS أو Docker أو GitHub. والـ Resource طلب واحد من المترجم ده: "اعمل شبكة".
+why: |
+  90% من كود Terraform موارد. وأشهر كارثتين فيه: موارد اتبدلت لأنك شلت عنصر من نص قايمة، وقاعدة اتمسحت لأن مفيش حماية.
+where: |
+  - أي كود Terraform.
+  - ضم بنية قديمة اتعملت بالماوس.
+example: |
+  فريق عمل 5 مستخدمين بـ `count` من قايمة. شالوا التاني. Terraform شاف إن رقم 1 بقى اسمه تاني، ورقم 2 كمان، فمسح 3 حسابات وعملهم من جديد بمفاتيح جديدة. لو كانت `for_each` كان اتمسح واحد.
+sections:
+  - h: الـ Provider
+    md: |
+      ```hcl
+      provider "aws" {
+        region = "eu-central-1"
+        default_tags { tags = { managed-by = "terraform" } }
+      }
+
+      provider "aws" {
+        alias  = "us"
+        region = "us-east-1"
+      }
+
+      resource "aws_acm_certificate" "cdn" { provider = aws.us }
+      ```
+
+      المفاتيح **متتكتبش هنا أبدًا**. من البيئة أو SSO أو Role. والإصدار مثبت بـ `~>`.
+  - h: count ولا for_each؟
+    md: |
+      - `count = 3`: بيسميهم بالرقم `[0] [1] [2]`. شيلت من النص؟ كله اتزحلق.
+      - `for_each = toset([...])`: بيسميهم بالاسم `["sara"]`. شيلت واحد يتمسح هو بس.
+
+      استخدم `count` لحاجة واحدة: تشغيل أو إيقاف `count = var.enabled ? 1 : 0`.
+  - h: lifecycle
+    md: |
+      أربع كلمات بينقذوك:
+    diagram:
+      type: table
+      title: جوه lifecycle
+      head: [الكلمة, الفايدة]
+      rows:
+        - ["prevent_destroy", "أي خطة فيها مسحه تفشل. للقواعد"]
+        - ["create_before_destroy", "الجديد الأول، من غير توقف"]
+        - ["ignore_changes", "حاجة بتتغير من بره، زي عدد الـ ASG"]
+        - ["precondition", "شرط لازم يتحقق قبل ما يبدأ"]
+  - h: data و import
+    md: |
+      - **data:** يقرا حاجة موجودة من غير ما يديرها: آخر AMI، أو شبكة فريق تاني.
+      - **import block:** يضم حاجة معمولة بالماوس لإدارته:
+
+      ```hcl
+      import {
+        to = aws_s3_bucket.logs
+        id = "company-logs-2019"
+      }
+      ```
+
+      و `terraform plan -generate-config-out=gen.tf` يكتبلك الكود.
+  - h: moved
+    md: |
+      غيرت اسم مورد في الكود؟ Terraform هيفهمها "امسح القديم واعمل جديد". قوله الحقيقة:
+
+      ```hcl
+      moved {
+        from = aws_instance.web
+        to   = aws_instance.frontend
+      }
+      ```
+commands:
+  - c: terraform providers
+    d: مين محتاج أنهي Provider.
+  - c: terraform init -upgrade
+    d: يحدث النسخ جوه الحدود، ويعدل الـ lock.
+  - c: terraform plan -generate-config-out
+    ex: terraform plan -generate-config-out=gen.tf
+    d: يكتب كود الموارد اللي في import.
+  - c: terraform state mv
+    ex: "terraform state mv aws_instance.a aws_instance.b"
+    d: زي moved بس يدوي. الـ block أحسن لأنه بيتراجع.
+lab:
+  title: شبكة ومستخدمين وكارثة count
+  goal: "على محاكي AWS: هتعمل VPC بـ Subnets من قاموس، وتشوف كارثة count وتحلها بـ moved، وتحمي جدول، وتضم Log group قديم."
+  tools: [WSL Ubuntu, Terraform, moto]
+  needs: ["Terraform من iac-01", "محاكي AWS من cloud-01"]
+  minutes: 40
+  steps:
+    - do: وصل Terraform بالمحاكي.
+      cmd: |
+        source ~/aws-lab/on.sh; export PATH="$HOME/.local/bin:$PATH"; mkdir -p ~/tf/res && cd ~/tf/res
+        cat > providers.tf <<'EOF'
+        terraform {
+          required_providers { aws = { source = "hashicorp/aws", version = "~> 6.0" } }
+        }
+
+        provider "aws" {
+          default_tags { tags = { project = "tf-lab", managed-by = "terraform" } }
+        }
+        EOF
+        cat > network.tf <<'EOF'
+        locals {
+          subnets = {
+            public-a  = { cidr = "10.70.0.0/24", az = "eu-central-1a", public = true }
+            public-b  = { cidr = "10.70.1.0/24", az = "eu-central-1b", public = true }
+            private-a = { cidr = "10.70.10.0/24", az = "eu-central-1a", public = false }
+          }
+        }
+
+        resource "aws_vpc" "main" { cidr_block = "10.70.0.0/16" }
+
+        resource "aws_subnet" "this" {
+          for_each                = local.subnets
+          vpc_id                  = aws_vpc.main.id
+          cidr_block              = each.value.cidr
+          availability_zone       = each.value.az
+          map_public_ip_on_launch = each.value.public
+          tags                    = { Name = each.key }
+        }
+        EOF
+        terraform init 2>&1 | grep -E "Installed|success"; terraform apply -auto-approve | tail -1; terraform state list
+      explain: "العنوان والمفاتيح جايين من متغيرات `on.sh`، فالكود نفسه ينفع على AWS الحقيقي من غير تعديل."
+      expect: "`4 added`، والأسماء بين أقواس."
+    - do: كارثة count.
+      cmd: |
+        cat > users.tf <<'EOF'
+        variable "people" {
+          type    = list(string)
+          default = ["sara", "omar", "mona", "ali"]
+        }
+        resource "aws_iam_user" "team" {
+          count = length(var.people)
+          name  = var.people[count.index]
+        }
+        EOF
+        terraform apply -auto-approve | tail -1
+        terraform plan -no-color -var 'people=["sara","mona","ali"]' | grep -E "^  # aws_iam|name  .*->|Plan:"
+      explain: "شلت omar بس. والخطة بتغير اسم mona و ali، وبتمسح آخر واحد. كل واحد هياخد هوية غيره!"
+      expect: "`2 to change, 1 to destroy`."
+    - do: انقل لـ for_each من غير ما تمسح حد.
+      cmd: |
+        cat > users.tf <<'EOF'
+        variable "people" {
+          type    = list(string)
+          default = ["sara", "omar", "mona", "ali"]
+        }
+        resource "aws_iam_user" "team" {
+          for_each = toset(var.people)
+          name     = each.key
+        }
+        EOF
+        terraform plan -no-color | grep "Plan:"
+        i=0; for p in sara omar mona ali; do printf 'moved {\n  from = aws_iam_user.team[%d]\n  to   = aws_iam_user.team["%s"]\n}\n' $i $p; i=$((i + 1)); done > moved.tf
+        terraform plan -no-color | grep -E "has moved|Plan:|No changes" ; terraform apply -auto-approve | tail -1
+        terraform plan -no-color -var 'people=["sara","mona","ali"]' | grep -E "^  # aws_iam|Plan:"
+      explain: "من غير moved كان هيمسح 4 ويعمل 4. بعدها ولا حاجة اتلمست. ودلوقتي شيل omar بيشيل omar بس."
+      expect: "`4 to add, 4 to destroy`، وبعدها 4 has moved و `0 to add`، وآخر حاجة `1 to destroy`."
+    - do: احمي جدول بيانات، وضم Log group قديم.
+      cmd: |
+        aws logs create-log-group --log-group-name /legacy/reports; aws logs put-retention-policy --log-group-name /legacy/reports --retention-in-days 365
+        cat > data.tf <<'EOF'
+        resource "aws_dynamodb_table" "orders" {
+          name         = "orders"
+          billing_mode = "PAY_PER_REQUEST"
+          hash_key     = "id"
+          attribute {
+            name = "id"
+            type = "S"
+          }
+          lifecycle { prevent_destroy = true }
+        }
+
+        import {
+          to = aws_cloudwatch_log_group.legacy
+          id = "/legacy/reports"
+        }
+        EOF
+        terraform plan -no-color -generate-config-out=draft.tf 2>&1 | grep -cE "^Error"; grep -vE '^#|^$|null' draft.tf; rm draft.tf
+        cat > legacy.tf <<'EOF'
+        resource "aws_cloudwatch_log_group" "legacy" {
+          name              = "/legacy/reports"
+          retention_in_days = 365
+        }
+        EOF
+        terraform apply -no-color -auto-approve | grep "Resources:"; terraform plan -no-color | grep -E "No changes|Plan:"
+      explain: "اللي بيتولد **مسودة**: فيه قيم بتتحسب لوحدها (arn و id) وقيم فاضية، والخطة بترفضه. سيب اللي أنت بتقرره بس. ولما الخطة تقول No changes يبقى وصفك صح."
+      expect: "مسودة فيها أخطاء، وبعد التنضيف `1 imported` و `No changes`."
+    - do: جرب تمسح.
+      cmd: |
+        terraform destroy -no-color -auto-approve 2>&1 | grep -E "^Error|prevent_destroy" | head -3
+        sed -i 's/prevent_destroy = true/prevent_destroy = false/' data.tf; terraform destroy -auto-approve | tail -1; aws logs describe-log-groups --query 'length(logGroups)'
+      explain: "الحماية وقفت **كل** المسح، مش الجدول بس. ولاحظ إن الـ Log group القديم اتمسح في الآخر: من ساعة الـ import بقى مسؤوليته."
+      expect: "`Instance cannot be destroyed`، وبعد الرفع `destroyed` و `0`."
+  verify: "ضيف Subnet رابعة للقاموس. كام مورد في الخطة؟ لو طلع أكتر من واحد، فيه حاجة غلط."
+  troubleshooting:
+    - p: "`The \"for_each\" value depends on resource attributes that cannot be determined until apply`"
+      s: "المفاتيح لازم تبقى معروفة قبل التنفيذ. استخدم أسماء من عندك، مش IDs طالعة من مورد تاني."
+    - p: "`InvalidClientTokenId` من AWS."
+      s: "المتغيرات راحت. `source ~/aws-lab/on.sh` في نفس الـ Terminal."
+  extra: "استخدم `data \"aws_availability_zones\"` بدل كتابة أسماء الـ AZ."
+  cleanup: |
+    ```Ubuntu
+    pkill -f moto_server; rm -rf ~/tf/res
+    ```
+  cost: |
+    على AWS الحقيقي: الـ VPC والـ Subnets والمستخدمين والجدول الفاضي مجانيين. وامسح بـ `terraform destroy`، وتأكد بعدها إن `terraform state list` فاضي.
+mistakes:
+  - m: "count على قايمة أسماء."
+    fix: "`for_each`."
+  - m: "مفاتيح AWS جوه provider."
+    fix: "من البيئة أو Role. الملف رايح Git."
+  - m: "تغيير اسم مورد من غير moved."
+    fix: "مسح وإنشاء. اكتب moved واقرا الخطة."
+summary:
+  - Provider مترجم بإصدار مثبت.
+  - for_each بالاسم.
+  - prevent_destroy للبيانات.
+  - import للقديم، و moved للتسمية.
+terms:
+  - { t: Provider, ar: "إضافة بتكلم خدمة معينة." }
+  - { t: Resource, ar: "حاجة Terraform بيعملها ويديرها." }
+  - { t: Data Source, ar: "قراية حاجة موجودة من غير إدارتها." }
+  - { t: Import, ar: "ضم مورد موجود لإدارة Terraform." }
+quiz:
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: "5 موارد بـ count وشيلت الأول من القايمة. هيحصل إيه؟"
+    options: [كلهم هيتغيروا أو يتبدلوا, الأول بس يتمسح, مفيش, خطأ]
+    explain: الأرقام اتزحلقت.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: تمنع مسح قاعدة الإنتاج بالغلط من الكود؟
+    options: [prevent_destroy, ignore_changes, depends_on, count]
+    explain: الخطة نفسها بتفشل.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: bucket من 2019 معمول بالماوس وعاوز Terraform يديره من غير ما يتمسح.
+    options: [import, data, resource جديد بنفس الاسم, count]
+    explain: وبعدها الخطة لازم تبقى No changes.
+  - kind: bug
+    level: 3
+    ref: 4
+    q: "غيرت الاسم في الكود بس، والخطة 1 add و 1 destroy. ليه؟"
+    code: |
+      - resource "aws_db_instance" "db" {
+      + resource "aws_db_instance" "main" {
+    options: ["العنوان في الـ State اتغير، محتاج moved", "الاسم محجوز", "ناقص init", "باج"]
+    explain: بالنسبة له ده مورد تاني.
+  - kind: mcq
+    level: 1
+    ref: 3
+    q: عاوز آخر AMI رسمية من غير ما تعملها. تستخدم؟
+    options: [data, resource, output, module]
+    explain: قراية بس.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: شهادة لازم تتعمل في us-east-1 وباقي الكود في فرانكفورت؟
+    options: [Provider تاني بـ alias, مشروع تاني لازم, تغير الـ Region للكل, data]
+    explain: "`provider = aws.us`."
+  - kind: tf
+    level: 2
+    ref: 2
+    q: "`ignore_changes = [desired_capacity]` مفيد مع Auto Scaling."
+    answer: true
+    explain: عشان Terraform ميرجعش العدد كل مرة.
+  - kind: fill
+    level: 1
+    ref: 1
+    q: "جوه `for_each` بتاخد اسم العنصر من `each.____`."
+    accept: ["key", "each.key"]
+    explain: والقيمة من `each.value`.
+exercise:
+  q: "اكتب Security group بقواعد من قاموس: ‏80 و 443 للكل، و 22 من `10.0.0.0/8` بس."
+  answer: |
+    ```hcl
+    locals {
+      rules = {
+        http  = { port = 80, from = "0.0.0.0/0" }
+        https = { port = 443, from = "0.0.0.0/0" }
+        ssh   = { port = 22, from = "10.0.0.0/8" }
+      }
+    }
+
+    resource "aws_security_group" "web" {
+      name   = "web"
+      vpc_id = aws_vpc.main.id
+    }
+
+    resource "aws_vpc_security_group_ingress_rule" "web" {
+      for_each          = local.rules
+      security_group_id = aws_security_group.web.id
+      description       = each.key
+      ip_protocol       = "tcp"
+      from_port         = each.value.port
+      to_port           = each.value.port
+      cidr_ipv4         = each.value.from
+    }
+    ```
+
+    قاعدة لكل مورد: تضيف وتشيل واحدة من غير ما تلمس الباقي.
+sources:
+  - { t: "Resources", url: "https://developer.hashicorp.com/terraform/language/resources" }
+  - { t: "Import", url: "https://developer.hashicorp.com/terraform/language/import" }

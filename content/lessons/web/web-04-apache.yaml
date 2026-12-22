@@ -1,0 +1,261 @@
+id: web-04
+course: main
+title: Apache، وامتى هتقابله
+en: Apache HTTP Server
+level: beginner
+minutes: 20
+topics: [Apache]
+prereqs: [web-03]
+objectives:
+  - تشغل موقع على Apache وتدير الـ Modules
+  - تفهم .htaccess وتكلفته
+  - تقارن Apache و Nginx بعقل
+  - تشغلهم مع بعض
+simple: |
+  Nginx محل مودرن: قايمة واحدة على الحيطة والكل بيمشي عليها. Apache عمارة قديمة محترمة: كل شقة معلقة ورقة على بابها بقواعدها (`.htaccess`)، والبواب لازم يقرا كل الورق في كل مرة.
+why: |
+  استضافات مشتركة كتير و WordPress قديم وأنظمة شركات شغالة على Apache. هتستلم سيرفر عليه Apache قبل ما تختاره بنفسك.
+where: |
+  - WordPress و PHP على استضافات cPanel.
+  - أنظمة داخلية قديمة.
+  - نقل موقع من Apache لـ Nginx.
+example: |
+  فريق نقل موقع من Apache لـ Nginx، والموقع فتح تمام. بعد أسبوع اكتشفوا إن فولدر `/backup` بقى مفتوح للكل، لأن المنع كان في `.htaccess`، و Nginx مش بيقراه أصلًا.
+sections:
+  - h: الفرق في التفاصيل
+    md: |
+      الاتنين بيعملوا نفس الشغل. اللي هيفرق معاك:
+    diagram:
+      type: table
+      title: Apache و Nginx
+      head: [النقطة, Apache, Nginx]
+      rows:
+        - ["الإعدادات", "ملفات مركزية، ومعاها .htaccess", "ملفات مركزية بس"]
+        - ["PHP", "Module جواه أو PHP-FPM", "PHP-FPM بس"]
+        - ["الاتصالات الكتير", "كويس مع MPM event", "ممتاز"]
+        - ["التعديل من غير صلاحيات", "آه بـ .htaccess", "لأ"]
+        - ["الأشهر النهاردة في", "الاستضافات و PHP", "Proxy و Containers"]
+  - h: الأدوات على Ubuntu
+    md: |
+      اسمه `apache2`، و `httpd` على Red Hat. وعنده أوامر بتعمل اللينكات بدالك:
+
+      - `a2ensite` و `a2dissite` للمواقع.
+      - `a2enmod` و `a2dismod` للـ Modules، زي `rewrite` و `ssl` و `proxy_http`.
+  - h: Virtual Host
+    md: |
+      ```apache
+      <VirtualHost *:80>
+          ServerName wiki.local
+          DocumentRoot /var/www/wiki
+          <Directory /var/www/wiki>
+              Options -Indexes
+              AllowOverride None
+              Require all granted
+          </Directory>
+          ErrorLog ${APACHE_LOG_DIR}/wiki-error.log
+          CustomLog ${APACHE_LOG_DIR}/wiki.log combined
+      </VirtualHost>
+      ```
+
+      `-Indexes` بتمنع عرض محتوى الفولدر لو مفيش index.
+  - h: .htaccess
+    md: |
+      ملف جوه فولدر الموقع بيغير الإعدادات من غير reload. مفيد لو معندكش صلاحية على السيرفر. وتمنه: Apache بيدور عليه في كل فولدر في المسار **مع كل طلب**.
+
+      لو السيرفر بتاعك: `AllowOverride None`، وحط القواعد في الـ VirtualHost.
+  - h: MPM
+    md: |
+      طريقة استقبال الاتصالات. `event` الافتراضي والأحسن. و `prefork` القديم بيفتح Process لكل اتصال، وبيحتاجه `mod_php`. لو سيرفر Apache بياكل ذاكرة، بص هنا الأول: `apachectl -V | grep MPM`.
+commands:
+  - c: sudo apachectl configtest
+    d: "بيراجع الإعدادات، زي `nginx -t`."
+  - c: apachectl -S
+    ex: sudo apachectl -S
+    d: كل الـ VirtualHosts، ومين الـ default.
+  - c: a2ensite / a2enmod
+    ex: "sudo a2enmod rewrite"
+    d: "تفعيل موقع أو Module. وبعدها reload أو restart."
+  - c: apachectl -M
+    ex: "sudo apachectl -M | grep rewrite"
+    d: الـ Modules الشغالة.
+  - c: htpasswd
+    ex: sudo htpasswd -c /etc/apache2/.htpasswd ali
+    d: ملف مستخدمين لـ Basic Auth.
+lab:
+  title: Apache جنب Nginx
+  goal: "هتشغل Apache على Port 8080، وتجرب .htaccess، وتقفل عرض الفولدرات، وتحط Nginx قدامه."
+  tools: [WSL Ubuntu]
+  minutes: 25
+  steps:
+    - do: سطبه على Port تاني.
+      cmd: |
+        sudo apt install -y nginx apache2 >/dev/null 2>&1
+        sudo sed -i 's/^Listen 80$/Listen 8080/' /etc/apache2/ports.conf
+        sudo a2dissite -q 000-default
+        sudo systemctl restart apache2; systemctl is-active apache2
+        sudo apachectl -V 2>/dev/null | grep MPM
+      explain: "Port واحد لبرنامج واحد. وغيرنا `Listen` فـ Nginx ياخد 80."
+      expect: "`active` و `Server MPM: event`"
+    - do: اعمل موقع.
+      cmd: |
+        sudo mkdir -p /var/www/wiki/files && echo '<h1>wiki</h1>' | sudo tee /var/www/wiki/index.html >/dev/null
+        echo "salary list" | sudo tee /var/www/wiki/files/hr.txt >/dev/null
+        sudo tee /etc/apache2/sites-available/wiki.conf >/dev/null <<'EOF'
+        <VirtualHost *:8080>
+            ServerName wiki.local
+            DocumentRoot /var/www/wiki
+            <Directory /var/www/wiki>
+                AllowOverride All
+                Require all granted
+            </Directory>
+        </VirtualHost>
+        EOF
+        sudo a2ensite -q wiki && sudo apachectl configtest 2>&1 | tail -1 && sudo systemctl reload apache2; sleep 0.5
+        curl -s -H 'Host: wiki.local' localhost:8080
+        curl -s -H 'Host: wiki.local' localhost:8080/files/ | grep -o 'hr.txt' | head -1
+      explain: "الفولدر من غير index، فـ Apache عرض محتواه لأي حد. ده تسريب حقيقي بيحصل كتير."
+      expect: "`Syntax OK` و `<h1>wiki</h1>`، وبعدها `hr.txt` ظاهر."
+    - do: اقفله بـ .htaccess، وضيف تحويل.
+      cmd: |
+        sudo a2enmod -q rewrite && sudo systemctl restart apache2
+        sudo tee /var/www/wiki/.htaccess >/dev/null <<'EOF'
+        Options -Indexes
+        RewriteEngine On
+        RewriteRule ^home$ / [R=301,L]
+        EOF
+        curl -s -o /dev/null -w 'folder %{http_code}\n' -H 'Host: wiki.local' localhost:8080/files/
+        curl -s -o /dev/null -w 'file   %{http_code}\n' -H 'Host: wiki.local' localhost:8080/files/hr.txt
+        curl -s -o /dev/null -w 'home   %{http_code} %{redirect_url}\n' -H 'Host: wiki.local' localhost:8080/home
+      explain: "اتطبق من غير reload. بس الملف نفسه لسه متاح لأي حد عارف اسمه. إخفاء القايمة مش حماية."
+      expect: "`folder 403` و `file 200` و `home 301`."
+    - do: احمي الفولدر بباسورد.
+      cmd: |
+        sudo htpasswd -bc /etc/apache2/.htpasswd sara lab-only-pass 2>/dev/null
+        sudo tee /var/www/wiki/files/.htaccess >/dev/null <<'EOF'
+        AuthType Basic
+        AuthName "Staff"
+        AuthUserFile /etc/apache2/.htpasswd
+        Require valid-user
+        EOF
+        curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: wiki.local' localhost:8080/files/hr.txt
+        curl -s -u sara:lab-only-pass -H 'Host: wiki.local' localhost:8080/files/hr.txt
+      explain: "Basic Auth بيبعت الباسورد مع كل طلب، فلازم معاه HTTPS. وملف المستخدمين بره فولدر الموقع."
+      expect: "`401` وبعدها `salary list`."
+    - do: حط Nginx قدامه.
+      cmd: |
+        sudo tee /etc/nginx/sites-available/wiki >/dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name wiki.local;
+            location / {
+                proxy_pass http://127.0.0.1:8080;
+                proxy_set_header Host $host;
+                proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            }
+        }
+        EOF
+        sudo ln -sf /etc/nginx/sites-available/wiki /etc/nginx/sites-enabled/
+        sudo nginx -t 2>&1 | tail -1; sudo systemctl reload nginx || sudo systemctl start nginx; sleep 0.5
+        curl -s -H 'Host: wiki.local' localhost
+        curl -sI -H 'Host: wiki.local' localhost/files/hr.txt | head -1
+      explain: "من غير `Host $host` كان Apache هيشوف الاسم `127.0.0.1:8080` ويختار الموقع الغلط."
+      expect: "`<h1>wiki</h1>`، و `401` لسه شغال من خلال Nginx."
+  verify: "انقل قواعد الـ .htaccess للـ VirtualHost، وخلي `AllowOverride None`، وامسح الملفين، واتأكد إن كل الأكواد زي ما هي."
+  troubleshooting:
+    - p: "`Invalid command 'RewriteEngine'`"
+      s: "`sudo a2enmod rewrite && sudo systemctl restart apache2`"
+    - p: ".htaccess ملوش أي تأثير."
+      s: "`AllowOverride None` في الـ Directory. ده الافتراضي."
+    - p: "`AH00558: Could not reliably determine the server's fully qualified domain name`"
+      s: "تحذير بس. ضيف `ServerName localhost` في `/etc/apache2/apache2.conf`."
+  extra: "ترجم الـ VirtualHost كله لـ server block في Nginx، ومنه الـ Basic Auth (`auth_basic`)."
+  cleanup: |
+    ```Ubuntu
+    sudo apt purge -y apache2 apache2-utils && sudo apt autoremove -y
+    sudo rm -r /var/www/wiki /etc/nginx/sites-enabled/wiki && sudo systemctl reload nginx
+    ```
+mistakes:
+  - m: "تنقل لـ Nginx وتنسى الـ .htaccess."
+    fix: "`find /var/www -name .htaccess` قبل النقل، وترجم كل قاعدة."
+  - m: "تسيب `Options Indexes`."
+    fix: "`-Indexes` دايمًا، وحماية حقيقية للملفات الحساسة."
+summary:
+  - Apache لسه في كل حتة، خصوصًا PHP.
+  - "a2ensite و a2enmod و configtest."
+  - .htaccess مرن وبطيء، ومش موجود في Nginx.
+  - ينفع يشتغل ورا Nginx.
+terms:
+  - { t: Virtual Host, ar: "موقع واحد في Apache، زي server block." }
+  - { t: Module, ar: "إضافة بتزود وظيفة، زي rewrite." }
+  - { t: .htaccess, ar: "إعدادات جوه فولدر الموقع، بتتقري مع كل طلب." }
+  - { t: Basic Auth, ar: "اسم وباسورد مع كل طلب في Header." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 3
+    q: ليه الأفضل قواعدك تبقى في الـ VirtualHost بدل .htaccess؟
+    options: [بتتقري مرة واحدة مش مع كل طلب, أسهل في الكتابة, بتشتغل من غير Apache, مفيش فرق]
+    explain: وكمان في مكان واحد تراجعه.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: نقلت موقع من Apache لـ Nginx وصفحات الإدارة بقت مفتوحة. السبب الأقرب؟
+    options: [الحماية كانت في .htaccess, Nginx فيه ثغرة, الـ DNS, الـ Cache]
+    explain: Nginx بيتجاهل الملف ده تمامًا.
+  - kind: command
+    level: 1
+    ref: 1
+    q: فعل موقع اسمه wiki في Apache على Ubuntu.
+    accept: ["sudo a2ensite wiki", "a2ensite wiki", "sudo a2ensite wiki.conf"]
+    explain: وبعدها reload.
+  - kind: tf
+    level: 2
+    ref: 2
+    q: "`Options -Indexes` بتحمي الملفات من أي حد عارف اسمها."
+    answer: false
+    explain: بتخفي القايمة بس.
+  - kind: mcq
+    level: 2
+    ref: 4
+    q: سيرفر Apache كل اتصال فيه بياخد Process كاملة. الأقرب؟
+    options: [MPM prefork, MPM event, rewrite, ناقص .htaccess]
+    explain: غالبًا عشان mod_php. الحل event مع PHP-FPM.
+  - kind: fill
+    level: 1
+    ref: 1
+    q: "اسم خدمة Apache على Red Hat؟"
+    accept: ["httpd"]
+    explain: و apache2 على Ubuntu.
+  - kind: bug
+    level: 2
+    ref: 2
+    q: "Nginx قدام Apache، وكل المواقع بتفتح نفس الموقع. إيه الناقص؟"
+    code: |
+      location / {
+          proxy_pass http://127.0.0.1:8080;
+      }
+    options: ["`proxy_set_header Host $host;`", "`gzip on;`", "`listen 443;`", "`root`"]
+    explain: Apache بيختار بالـ Host، ومش واصله الاسم الأصلي.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: مشروع جديد في Containers بـ Python API. تختار إيه قدامه؟
+    options: [Nginx, Apache بـ prefork, .htaccess, الاتنين مع بعض]
+    explain: أخف، وده المتوقع في الـ Containers. و Apache برضه هيشتغل لو الفريق خبير فيه.
+exercise:
+  q: "ترجم لـ Nginx: `RewriteRule ^blog/(.*)$ /posts/$1 [R=301,L]` و `Require ip 10.0.0.0/8` على `/admin`."
+  answer: |
+    ```nginx
+    location /blog/ {
+        rewrite ^/blog/(.*)$ /posts/$1 permanent;
+    }
+    location /admin/ {
+        allow 10.0.0.0/8;
+        deny all;
+    }
+    ```
+
+    خد بالك: في .htaccess المسار من غير `/` في الأول، وفي Nginx بيها.
+sources:
+  - { t: "Apache HTTP Server 2.4 docs", url: "https://httpd.apache.org/docs/2.4/" }
+  - { t: "Apache: .htaccess files", url: "https://httpd.apache.org/docs/2.4/howto/htaccess.html" }

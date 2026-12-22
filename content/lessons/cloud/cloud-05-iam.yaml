@@ -1,0 +1,265 @@
+id: cloud-05
+course: aws
+title: "IAM: مين يقدر يعمل إيه"
+en: AWS IAM
+level: intermediate
+minutes: 30
+topics: [AWS IAM]
+prereqs: [cloud-04]
+objectives:
+  - تكتب Policy بأقل صلاحية
+  - تفرق بين User و Group و Role
+  - تشخص AccessDenied
+  - تستغنى عن المفاتيح الثابتة
+simple: |
+  كارت الموظف في شركة. الـ **User** شخص معاه كارت باسمه. الـ **Role** جاكيت مكتوب عليه "صيانة": أي حد مسموحله يلبسه بياخد صلاحياته، ولما يقلعه بترجع. والـ **Policy** الورقة اللي مكتوب فيها الأبواب.
+why: |
+  في الـ Cloud مفيش باب حديد. الصلاحيات هي السور كله. مفتاح واحد بصلاحية `*` متسرب يعني حد ماسك شركتك.
+where: |
+  - كل خدمة في AWS بتعدي على IAM.
+  - سيرفر محتاج يقرا من S3.
+  - Pipeline بينشر على الحساب.
+example: |
+  مفتاح مستخدم CI كان بصلاحية Admin "مؤقتًا" من سنتين. اتسرب في Log. المهاجم عمل مستخدمين جداد وشغل أجهزة في 14 Region. لو كانت الصلاحية "ارفع على bucket واحد" كان أقصى ضرر ملفات في bucket واحد.
+sections:
+  - h: 4 كلمات
+    md: |
+      - **User** لإنسان (والأحسن دلوقتي Identity Center).
+      - **Group** مجموعة Users بنفس الصلاحيات.
+      - **Role** هوية مؤقتة لسيرفر أو Lambda أو Pipeline أو حساب تاني.
+      - **Policy** الصلاحيات نفسها بـ JSON.
+  - h: Policy
+    md: |
+      ```json
+      {
+        "Version": "2012-10-17",
+        "Statement": [{
+          "Effect": "Allow",
+          "Action": ["s3:GetObject", "s3:ListBucket"],
+          "Resource": ["arn:aws:s3:::reports", "arn:aws:s3:::reports/*"],
+          "Condition": { "Bool": { "aws:SecureTransport": "true" } }
+        }]
+      }
+      ```
+
+      مين، يعمل إيه، على إيه، وامتى. ولاحظ الـ Resource مرتين: `ListBucket` على الـ bucket نفسه، و `GetObject` على اللي جواه. دي أشهر غلطة.
+  - h: القرار بيتاخد إزاي؟
+    md: |
+      الترتيب ده ثابت، واحفظه:
+    diagram:
+      type: flow
+      title: مسموح ولا ممنوع؟
+      items:
+        - { t: "فيه Deny صريح؟", s: "ممنوع، ومفيش كلام بعده" }
+        - { t: "فيه Allow صريح؟", s: "مسموح" }
+        - { t: "مفيش ولا واحد؟", s: "ممنوع. ده الافتراضي" }
+  - h: Role، البديل للمفاتيح
+    md: |
+      الـ Role ليها ورقتين:
+
+      1. **Trust policy:** مين يقدر يلبسها.
+      2. **Permissions policy:** تعمل إيه لما تتلبس.
+
+      السيرفر على EC2 بياخد Role (اسمها Instance profile)، والمفاتيح بتتجدد لوحدها كل كام ساعة. مفيش مفتاح في ملف خالص.
+
+      و GitHub Actions بيستخدم **OIDC**: بياخد Role مؤقتة من غير أي Secret مخزن.
+  - h: عادات
+    md: |
+      - ابدأ بصفر وزود اللي بيترفض. مش العكس.
+      - `*` في Action أو Resource لازم يبقى ليها سبب مكتوب.
+      - MFA شرط للعمليات الخطيرة.
+      - امسح المفاتيح اللي متستخدمتش 90 يوم. **Access Analyzer** بيساعدك.
+      - **CloudTrail** بيسجل مين عمل إيه وامتى.
+commands:
+  - c: aws iam create-policy
+    ex: "aws iam create-policy --policy-name read-reports --policy-document file://p.json"
+    d: بيعمل Policy من ملف.
+  - c: aws iam attach-user-policy
+    d: "بيربط Policy بمستخدم. و `attach-role-policy` للـ Role."
+  - c: aws sts assume-role
+    ex: "aws sts assume-role --role-arn ARN --role-session-name sara"
+    d: "بيلبس Role ويرجع مفاتيح مؤقتة."
+  - c: aws iam get-account-authorization-details
+    d: كل المستخدمين والصلاحيات في ملف واحد للمراجعة.
+  - c: aws iam generate-credential-report
+    d: تقرير بكل المفاتيح وآخر استخدام ليها.
+lab:
+  title: اقفل وافتح باب باب
+  goal: "هتعمل مستخدم بأقل صلاحية وتشوف AccessDenied حقيقي، وتصلحه، وتجرب Deny و Role مؤقتة."
+  tools: [WSL Ubuntu, moto, AWS CLI, jq]
+  needs: ["المعمل من درس cloud-01"]
+  minutes: 35
+  steps:
+    - do: جهز bucket ومستخدم.
+      cmd: |
+        source ~/aws-lab/on.sh; mkdir -p ~/cloud/iam && cd ~/cloud/iam
+        # turns IAM checking on or off in the fake AWS (the real one is always on)
+        iam() { curl -s -X POST -H 'Content-Type: text/plain' --data-binary "$([ "$1" = on ] && echo 0 || echo inf)" 127.0.0.1:5555/moto-api/reset-auth >/dev/null; echo "iam checks $1"; }
+        as() { local f=$1; shift; AWS_ACCESS_KEY_ID=$(jq -r .id $f) AWS_SECRET_ACCESS_KEY=$(jq -r .secret $f) AWS_SESSION_TOKEN=$(jq -r '.token // empty' $f) "$@"; }
+        aws s3 mb s3://reports-lab; echo "q4 numbers" | aws s3 cp - s3://reports-lab/q4.txt
+        aws iam create-user --user-name sara --query User.Arn
+        aws iam create-access-key --user-name sara --query 'AccessKey.{id:AccessKeyId,secret:SecretAccessKey}' > sara.json && chmod 600 sara.json
+        iam on; as sara.json aws sts get-caller-identity --query Arn
+        as sara.json aws s3 cp s3://reports-lab/q4.txt -
+      explain: "`as sara.json أمر` بيشغل الأمر بهوية سارة. ومستخدم جديد معندوش أي صلاحية."
+      expect: "هوية sara، وبعدها `403` أو `AccessDenied`."
+    - do: اديها قراية بس، وبالغلطة المشهورة.
+      cmd: |
+        iam off
+        cat > read.json <<'EOF'
+        {"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Action": ["s3:GetObject", "s3:ListBucket"], "Resource": "arn:aws:s3:::reports-lab/*"}]}
+        EOF
+        arn=$(aws iam create-policy --policy-name read-reports --policy-document file://read.json --query Policy.Arn --output text)
+        aws iam attach-user-policy --user-name sara --policy-arn "$arn"
+        iam on
+        as sara.json aws s3 cp s3://reports-lab/q4.txt -
+        as sara.json aws s3 ls s3://reports-lab
+      explain: "القراية اشتغلت والعرض لأ، لأن `ListBucket` بتاعة الـ bucket نفسه مش اللي جواه."
+      expect: "`q4 numbers` وبعدها `AccessDenied` على ListObjectsV2."
+    - do: صلحها بنسخة جديدة من الـ Policy.
+      cmd: |
+        iam off
+        jq '.Statement[0].Resource = ["arn:aws:s3:::reports-lab", "arn:aws:s3:::reports-lab/*"]' read.json > read2.json
+        aws iam create-policy-version --policy-arn "$arn" --policy-document file://read2.json --set-as-default --query PolicyVersion.VersionId
+        iam on
+        as sara.json aws s3 ls s3://reports-lab
+        as sara.json aws s3 rm s3://reports-lab/q4.txt
+        as sara.json aws ec2 describe-instances
+      explain: "قراية وعرض بس. المسح و EC2 ممنوعين. والرسالة بتقولك الـ Action الناقص بالحرف، خدها منها."
+      expect: "`q4.txt` ظاهر، و `AccessDenied` مرتين، والتانية فيها `ec2:DescribeInstances`."
+    - do: Deny بيغلب أي Allow.
+      cmd: |
+        iam off
+        aws iam attach-user-policy --user-name sara --policy-arn arn:aws:iam::aws:policy/AdministratorAccess
+        aws iam put-user-policy --user-name sara --policy-name no-delete --policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Deny","Action":"s3:DeleteObject","Resource":"*"}]}'
+        iam on
+        as sara.json aws ec2 describe-instances --query 'length(Reservations)'
+        as sara.json aws s3 rm s3://reports-lab/q4.txt
+        iam off
+        aws iam detach-user-policy --user-name sara --policy-arn arn:aws:iam::aws:policy/AdministratorAccess
+      explain: "حتى Admin مش هيعدي Deny. دي الطريقة اللي الشركات بتحط بيها خطوط حمرا على كل الحسابات."
+      expect: "`0` من EC2، وبعدها `AccessDenied` على المسح."
+    - do: Role مؤقتة.
+      cmd: |
+        acc=$(aws sts get-caller-identity --query Account --output text)
+        cat > trust.json <<EOF
+        {"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Principal": {"AWS": "arn:aws:iam::$acc:user/sara"}, "Action": "sts:AssumeRole"}]}
+        EOF
+        aws iam create-role --role-name uploader --assume-role-policy-document file://trust.json --max-session-duration 3600 --query Role.Arn
+        aws iam put-role-policy --role-name uploader --policy-name up --policy-document '{"Version":"2012-10-17","Statement":[{"Effect":"Allow","Action":"s3:PutObject","Resource":"arn:aws:s3:::reports-lab/in/*"}]}'
+        aws iam put-user-policy --user-name sara --policy-name may-assume --policy-document "{\"Version\":\"2012-10-17\",\"Statement\":[{\"Effect\":\"Allow\",\"Action\":\"sts:AssumeRole\",\"Resource\":\"arn:aws:iam::$acc:role/uploader\"}]}"
+        iam on
+        as sara.json aws sts assume-role --role-arn "arn:aws:iam::$acc:role/uploader" --role-session-name sara-upload --query 'Credentials.{id:AccessKeyId,secret:SecretAccessKey,token:SessionToken,until:Expiration}' > role.json
+        jq -r .until role.json
+        echo new > new.txt
+        as role.json aws s3 cp new.txt s3://reports-lab/in/new.txt
+        as role.json aws s3 cp new.txt s3://reports-lab/other.txt 2>&1 | grep -o "AccessDenied"
+        iam off
+      explain: "المفاتيح دي فيها Token وليها ميعاد نهاية. لو اتسربت، بعد ساعة ملهاش قيمة. ونفس الفكرة بتاعة EC2 و GitHub Actions."
+      expect: "وقت الانتهاء، وبعدها رفع ناجح جوه `in/` و `AccessDenied` بره."
+  verify: "اكتب Policy: قراية وكتابة على `s3://team/dev/*` بس، وممنوع المسح. راجعها بالخطوات دي."
+  troubleshooting:
+    - p: "`AccessDenied` ومش فاهم ليه."
+      s: "`get-caller-identity`: أنت مين؟ وبعدها: الـ Action اللي في الرسالة موجود؟ الـ Resource مطابق بالحرف؟ فيه Deny؟"
+    - p: "كل الأوامر بترجع InvalidAccessKeyId بعد `iam on`."
+      s: "طبيعي، مفتاح `lab` مش مستخدم حقيقي. اعمل `iam off`."
+  extra: "ضيف Condition يسمح بالرفع بس من `aws:SourceIp` معين."
+  cleanup: |
+    ```Ubuntu
+    pkill -f moto_server; rm -r ~/cloud/iam
+    ```
+  cost: |
+    IAM مجاني بالكامل على الحساب الحقيقي. اعمل الـ Lab ده هناك أول واحد: مستخدم، و Policy، و Role. وامسح المفاتيح بعد ما تخلص: `aws iam delete-access-key`.
+mistakes:
+  - m: "`\"Action\": \"*\", \"Resource\": \"*\"` عشان يشتغل."
+    fix: "خد الـ Action من رسالة الرفض، وضيفه هو بس."
+  - m: مفاتيح مستخدم على سيرفر EC2.
+    fix: "Role للسيرفر. مفيش ملف يتسرق."
+  - m: "مستخدم واحد للفريق كله."
+    fix: "محدش هيعرف مين عمل إيه. واحد لكل شخص."
+summary:
+  - الافتراضي ممنوع، و Deny بيغلب.
+  - "bucket غير bucket/*"
+  - Role ومفاتيح مؤقتة بدل الثابتة.
+  - رسالة الرفض بتقولك الناقص.
+terms:
+  - { t: Policy, ar: "ورقة صلاحيات بـ JSON." }
+  - { t: Role, ar: "هوية مؤقتة بيلبسها المسموحله." }
+  - { t: Principal, ar: "مين بيطلب: مستخدم أو Role أو خدمة." }
+  - { t: Least Privilege, ar: "أقل صلاحية تكفي الشغل." }
+  - { t: OIDC, ar: "دخول من خدمة تانية زي GitHub من غير مفتاح مخزن." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: مستخدم عليه Allow على S3 كله، و Deny على مسح الملفات. يقدر يمسح؟
+    options: [لأ, آه, لو هو Admin, أول مرة بس]
+    explain: Deny الصريح بيغلب دايمًا.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: تطبيق على EC2 محتاج يقرا من S3. الأصح؟
+    options: [Role على السيرفر, مفاتيح في ملف env, مفاتيح في الكود, bucket عام]
+    explain: مفاتيح مؤقتة بتتجدد لوحدها.
+  - kind: bug
+    level: 2
+    ref: 1
+    q: "`aws s3 ls s3://data` بيترفض. ليه؟"
+    code: |
+      "Action": ["s3:ListBucket", "s3:GetObject"],
+      "Resource": "arn:aws:s3:::data/*"
+    options: ["ناقص `arn:aws:s3:::data`", ListBucket مش موجودة, محتاج Deny, الـ Version غلط]
+    explain: العرض على الـ bucket نفسه.
+  - kind: tf
+    level: 1
+    ref: 2
+    q: مستخدم جديد من غير أي Policy يقدر يقرا كل حاجة.
+    answer: false
+    explain: الافتراضي ممنوع.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: الـ Trust policy بتحدد إيه؟
+    options: [مين يقدر ياخد الـ Role, الـ Role تعمل إيه, السعر, الـ Region]
+    explain: والـ Permissions policy بتحدد تعمل إيه.
+  - kind: scenario
+    level: 3
+    ref: 3
+    q: GitHub Actions بينشر على AWS بمفاتيح ثابتة في Secrets. الأحسن؟
+    options: ["OIDC مع Role محدودة", مفاتيح أطول, تغير المفاتيح كل سنة, تحطها في الكود]
+    explain: مفيش سر مخزن يتسرب.
+  - kind: command
+    level: 1
+    ref: 0
+    q: "اعمل مستخدم IAM اسمه `omar`."
+    accept: ["aws iam create-user --user-name omar"]
+    explain: ومن غير أي صلاحية لحد ما تربط Policy.
+  - kind: order
+    level: 2
+    ref: 4
+    q: رتب تشخيص AccessDenied.
+    items: [أنا مين؟, الـ Action في الرسالة, الـ Resource مطابق؟, فيه Deny؟, ضيف أقل حاجة]
+    explain: نص المشاكل بتخلص في أول سؤال.
+exercise:
+  q: "اكتب Policy لمطور: يشغل ويوقف instances عليها Tag ‏`env=dev` بس، ويشوف كل القايمة."
+  hint: "`aws:ResourceTag/env`"
+  answer: |
+    ```json
+    {
+      "Version": "2012-10-17",
+      "Statement": [
+        { "Effect": "Allow", "Action": "ec2:DescribeInstances", "Resource": "*" },
+        {
+          "Effect": "Allow",
+          "Action": ["ec2:StartInstances", "ec2:StopInstances"],
+          "Resource": "arn:aws:ec2:*:*:instance/*",
+          "Condition": { "StringEquals": { "aws:ResourceTag/env": "dev" } }
+        }
+      ]
+    }
+    ```
+
+    أوامر Describe في EC2 مش بتدعم Resource محدد، فلازم `*`. ومتنساش: لازم تمنعه يغير الـ Tags، وإلا هيحط `env=dev` على الإنتاج.
+sources:
+  - { t: "IAM: Policy evaluation logic", url: "https://docs.aws.amazon.com/IAM/latest/UserGuide/reference_policies_evaluation-logic.html" }
+  - { t: "IAM: Security best practices", url: "https://docs.aws.amazon.com/IAM/latest/UserGuide/best-practices.html" }

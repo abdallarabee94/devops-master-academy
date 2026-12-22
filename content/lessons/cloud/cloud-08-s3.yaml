@@ -1,0 +1,246 @@
+id: cloud-08
+course: aws
+title: "S3: تخزين من غير حدود"
+en: AWS S3
+level: intermediate
+minutes: 30
+topics: [AWS S3]
+prereqs: [cloud-07]
+objectives:
+  - ترفع وتنزل وتزامن ملفات
+  - تقفل الـ bucket صح وتشارك ملف بلينك مؤقت
+  - تفعل Versioning و Lifecycle
+  - تختار Storage class
+simple: |
+  مخزن عملاق كل حاجة فيه ليها رقم. مفيش فولدرات بجد، الاسم نفسه فيه `/` وخلاص. تحط، وتاخد، وتمسح. متفتحش الملف وتعدل سطر جواه، لازم تبدله كله.
+why: |
+  النسخ الاحتياطي، وملفات المستخدمين، والـ Logs، و State بتاع Terraform، ومواقع static. كلهم بيخلصوا في S3، وهو أشهر سبب لتسريب بيانات في نفس الوقت.
+where: |
+  - ملفات أي تطبيق Stateless.
+  - نسخ قواعد البيانات.
+  - مصدر لـ CloudFront.
+example: |
+  Bucket فيه صور جوازات سفر اتعمله public "دقيقتين نجرب". محركات بحث متخصصة لقيته في نفس اليوم. من 2023 كل bucket جديد مقفول افتراضيًا، بس لسه حد بيفتحه بإيده.
+sections:
+  - h: Bucket و Object و Key
+    md: |
+      - اسم الـ bucket فريد في العالم كله، حروف صغيرة وأرقام و `-`.
+      - الـ **Key** هو الاسم كامل: `backups/2026/12/db.dump`.
+      - أقصى حجم للملف الواحد بالتيرا (الرقم في صفحة الحدود)، والكبير بيترفع أجزاء (Multipart)، و `aws s3 cp` بتعملها لوحدها.
+      - متين جدًا: مصمم لـ 11 تسعة (99.999999999%). بس ده ضد عطل الأجهزة، مش ضد `rm`.
+  - h: مين يقدر يقرا؟
+    md: |
+      الترتيب اللي يريحك:
+
+      1. **Block Public Access** شغال. سيبه.
+      2. الصلاحية بـ IAM Role للتطبيق.
+      3. **Bucket policy** لقواعد على الكل، زي "HTTPS بس".
+      4. مشاركة ملف واحد: **Presigned URL** بيخلص بعد وقت.
+      5. موقع عام: ‏CloudFront قدامه، والـ bucket نفسه مقفول.
+  - h: Versioning
+    md: |
+      كل رفع لنفس الاسم بيعمل نسخة، والمسح بيحط علامة بس (Delete marker). ده اللي بينقذك من `rm` ومن Ransomware. لازم معاه Lifecycle يمسح القديم، وإلا هتدفع على كل نسخة للأبد.
+  - h: Storage classes و Lifecycle
+    md: |
+      الأسعار والحدود في صفحة S3 الرسمية:
+    diagram:
+      type: table
+      title: كل ما القراية تقل، ينزل درجة
+      head: [Class, لإيه, خد بالك]
+      rows:
+        - ["Standard", "بيتقري كتير", "الأغلى تخزينًا"]
+        - ["Intelligent-Tiering", "مش عارف", "رسوم مراقبة بسيطة"]
+        - ["Standard-IA", "مرة في الشهر", "رسوم قراية، وحد أدنى 30 يوم"]
+        - ["Glacier Flexible / Deep Archive", "أرشيف", "الرجوع بياخد دقايق لساعات"]
+  - h: أحداث
+    md: |
+      S3 يقدر يبلغ Lambda أو طابور أول ما ملف يترفع. "صورة اترفعت، صغرها" من غير سيرفر واقف مستني.
+commands:
+  - c: aws s3 sync
+    ex: "aws s3 sync ./site s3://my-site --delete --dryrun"
+    d: "يزامن فولدر. جرب `--dryrun` الأول، خصوصًا مع `--delete`."
+  - c: aws s3 cp
+    ex: aws s3 cp db.dump s3://backups/db/ --storage-class STANDARD_IA
+    d: رفع أو تنزيل ملف.
+  - c: aws s3 presign
+    ex: aws s3 presign s3://docs/report.pdf --expires-in 3600
+    d: لينك مؤقت لملف خاص.
+  - c: aws s3api list-object-versions
+    ex: aws s3api list-object-versions --bucket docs --prefix report
+    d: كل النسخ وعلامات المسح.
+  - c: aws s3 ls --summarize
+    ex: aws s3 ls s3://docs --recursive --human-readable --summarize | tail -2
+    d: العدد والحجم الكلي.
+lab:
+  title: Bucket محترم
+  goal: "هتعمل bucket مقفول ومشفر وبنسخ، وترجع ملف اتمسح، وتشارك بلينك مؤقت، وتحط Lifecycle."
+  tools: [WSL Ubuntu, moto, AWS CLI, jq]
+  needs: ["المعمل من درس cloud-01"]
+  minutes: 30
+  steps:
+    - do: اعمله واقفله.
+      cmd: |
+        source ~/aws-lab/on.sh; mkdir -p ~/cloud/s3/site && cd ~/cloud/s3
+        b=shop-files-$RANDOM; aws s3 mb s3://$b
+        aws s3api put-public-access-block --bucket $b --public-access-block-configuration BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true
+        aws s3api put-bucket-versioning --bucket $b --versioning-configuration Status=Enabled
+        aws s3api put-bucket-encryption --bucket $b --server-side-encryption-configuration '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"}}]}'
+        aws s3api get-public-access-block --bucket $b --query PublicAccessBlockConfiguration --output text
+        aws s3api get-bucket-versioning --bucket $b --query Status
+      explain: "على الحقيقي القفل والتشفير افتراضيين على أي bucket جديد. كتابتهم صراحة بتوضح النية."
+      expect: "4 مرات True، و `Enabled`."
+    - do: زامن موقع.
+      cmd: |
+        echo '<h1>v1</h1>' > site/index.html; echo 'old' > site/old.txt
+        aws s3 sync site s3://$b/site
+        rm site/old.txt; echo '<h1>v2</h1> new' > site/index.html
+        aws s3 sync site s3://$b/site --delete --dryrun
+        aws s3 sync site s3://$b/site --delete; aws s3 ls s3://$b --recursive
+      explain: "`sync` بيرفع المتغير بس. و `--delete` بيمسح من S3 اللي اتمسح عندك، وعشان كده dryrun الأول."
+      expect: "سطور `(dryrun)`، وبعدها ملف واحد فاضل."
+    - do: رجع اللي اتمسح.
+      cmd: |
+        aws s3api list-object-versions --bucket $b --prefix site/ --query '[Versions[].[Key,IsLatest],DeleteMarkers[].[Key,`deleted`]]' --output text
+        mark=$(aws s3api list-object-versions --bucket $b --prefix site/old.txt --query 'DeleteMarkers[0].VersionId' --output text)
+        aws s3api delete-object --bucket $b --key site/old.txt --version-id "$mark" >/dev/null
+        aws s3 cp s3://$b/site/old.txt -
+        v1=$(aws s3api list-object-versions --bucket $b --prefix site/index.html --query 'Versions[?IsLatest==`false`]|[0].VersionId' --output text)
+        aws s3api get-object --bucket $b --key site/index.html --version-id "$v1" /dev/stdout | head -1
+      explain: "مسح علامة المسح رجع الملف. والنسخة القديمة من index موجودة برقمها."
+      expect: "`old` رجع، و `<h1>v1</h1>`."
+    - do: لينك مؤقت.
+      cmd: |
+        echo "salary report" | aws s3 cp - s3://$b/private/report.txt
+        url=$(aws s3 presign s3://$b/private/report.txt --expires-in 60)
+        echo "$url" | cut -c1-90; echo "$url" | grep -oE "Expires=[0-9]+"
+        curl -s "$url"
+      explain: "أي حد معاه اللينك هيقرا لحد ما يخلص. فمتطولش المدة، ومتسجلوش في Log."
+      expect: "`Expires=` و محتوى الملف."
+    - do: Lifecycle، واحسب الحجم.
+      cmd: |
+        cat > life.json <<'EOF'
+        {"Rules": [
+          {"ID": "logs", "Status": "Enabled", "Filter": {"Prefix": "logs/"},
+           "Transitions": [{"Days": 30, "StorageClass": "STANDARD_IA"}, {"Days": 90, "StorageClass": "GLACIER"}], "Expiration": {"Days": 365}},
+          {"ID": "old-versions", "Status": "Enabled", "Filter": {"Prefix": ""},
+           "NoncurrentVersionExpiration": {"NoncurrentDays": 30}, "AbortIncompleteMultipartUpload": {"DaysAfterInitiation": 7}}
+        ]}
+        EOF
+        aws s3api put-bucket-lifecycle-configuration --bucket $b --lifecycle-configuration file://life.json
+        aws s3api get-bucket-lifecycle-configuration --bucket $b --query 'Rules[].[ID,Status]' --output text
+        aws s3 ls s3://$b --recursive --summarize | tail -2
+      explain: "القاعدة التانية بتمسح النسخ القديمة بعد 30 يوم، والرفع اللي وقف في النص. بنود بتتنسي وبتتدفع."
+      expect: "`logs Enabled` و `old-versions Enabled`، والعدد والحجم."
+    - do: امسح bucket فيه Versions.
+      cmd: |
+        aws s3 rb s3://$b --force 2>&1 | tail -1
+        aws s3api list-object-versions --bucket $b --query '{Objects: [Versions,DeleteMarkers][][].{Key:Key,VersionId:VersionId}}' > all.json
+        aws s3api delete-objects --bucket $b --delete file://all.json --query 'length(Deleted)'
+        aws s3 rb s3://$b
+      explain: "`--force` مش بيمسح النسخ القديمة، فالمسح بيفشل. لازم تمسح كل Version. ده أشهر سبب لـ \"مش عارف أمسح الـ bucket\"."
+      expect: "`BucketNotEmpty`، وبعدها عدد اللي اتمسح و `remove_bucket`."
+  verify: "اكتب 3 أسباب إن Versioning لوحده مش بديل للنسخ الاحتياطي في حساب تاني."
+  troubleshooting:
+    - p: "`BucketAlreadyExists`"
+      s: "الاسم محجوز في العالم. ضيف اسم الشركة أو رقم."
+    - p: "`403` على ملف موجود، أو على ملف مش موجود."
+      s: "لو معندكش `ListBucket`، ‏S3 بيرد 403 بدل 404 عشان ميقولكش الملف موجود ولا لأ."
+  extra: "اكتب Bucket policy بترفض أي طلب من غير HTTPS (`aws:SecureTransport`)."
+  cleanup: |
+    ```Ubuntu
+    pkill -f moto_server; rm -r ~/cloud/s3
+    ```
+  cost: |
+    على الحساب الحقيقي الـ Lab ده قروش: التخزين بالجيجا في الشهر، والطلبات بالألف، والخروج للإنترنت بالجيجا. المسح: كل الـ Versions زي آخر خطوة، وبعدها `aws s3 rb`.
+mistakes:
+  - m: "تفتح الـ bucket عشان تشارك ملف."
+    fix: "`aws s3 presign`."
+  - m: "`sync --delete` والاتجاه معكوس."
+    fix: "المصدر الأول وبعده الوجهة. و `--dryrun` دايمًا."
+  - m: "Versioning من غير Lifecycle."
+    fix: "قاعدة NoncurrentVersionExpiration من أول يوم."
+summary:
+  - المفتاح هو الاسم الكامل، ومفيش فولدرات.
+  - مقفول، و presign للمشاركة.
+  - Versioning ومعاه Lifecycle.
+  - المتانة ضد الأعطال مش ضد rm.
+terms:
+  - { t: Bucket, ar: "وعاء ملفات باسم فريد في العالم." }
+  - { t: Object Key, ar: "اسم الملف الكامل جوه الـ bucket." }
+  - { t: Presigned URL, ar: "لينك مؤقت لملف خاص." }
+  - { t: Lifecycle, ar: "قواعد نقل ومسح حسب العمر." }
+  - { t: Delete Marker, ar: "علامة مسح فوق النسخ القديمة." }
+quiz:
+  - kind: scenario
+    level: 1
+    ref: 1
+    q: عميل محتاج ينزل فاتورة PDF مرة واحدة. أنسب طريقة؟
+    options: [Presigned URL بيخلص بعد ساعة, bucket عام, تديله مفتاح AWS, ACL public للملف]
+    explain: من غير ما تفتح حاجة.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: Versioning شغال وحد عمل rm لملف. اللي حصل؟
+    options: [اتحط Delete marker والنسخ موجودة, اتمسح للأبد, اترفض, اتنقل لـ Glacier]
+    explain: امسح العلامة يرجع.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: Logs لازم تفضل سنة وبتتقري نادر بعد شهر. تعمل إيه؟
+    options: [Lifecycle بينقل ويمسح, تسيبها Standard, تمسحها, تنزلها على جهازك]
+    explain: أوتوماتيك.
+  - kind: tf
+    level: 1
+    ref: 0
+    q: متانة 11 تسعة معناها إنك مش محتاج حماية من المسح بالغلط.
+    answer: false
+    explain: S3 هينفذ أمر المسح بأمانة.
+  - kind: command
+    level: 1
+    ref: 0
+    q: "زامن فولدر `site` مع `s3://my-site`."
+    accept: ["aws s3 sync site s3://my-site", "aws s3 sync ./site s3://my-site", "aws s3 sync site/ s3://my-site"]
+    explain: بيرفع المتغير بس.
+  - kind: bug
+    level: 3
+    ref: 2
+    q: "الـ bucket صغير بس الفاتورة 10 أضعاف المتوقع. السبب الأقرب؟"
+    code: |
+      Versioning: Enabled
+      Lifecycle: none
+      nightly job: overwrites 40 GB
+    options: [كل ليلة نسخة 40 جيجا بتفضل, التشفير, الاسم طويل, الـ Region]
+    explain: "NoncurrentVersionExpiration."
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: موقع static عام على S3 بأمان. الأحسن؟
+    options: [CloudFront قدام bucket مقفول, bucket عام, EC2, Presigned لكل صفحة]
+    explain: ومعاه HTTPS و Cache.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: "التطبيق بياخد 403 على ملف أنت متأكد إنه مش موجود. طبيعي؟"
+    options: [آه لو معندوش ListBucket, لأ المفروض 404 دايمًا, لأ الملف موجود, آه S3 معطل]
+    explain: S3 بيخبي وجود الملف.
+exercise:
+  q: "اكتب سكريبت نسخ احتياطي: يعمل `pg_dump`، ويرفعه بتاريخ، ويتأكد من الحجم على S3، ويفشل بصوت عالي."
+  answer: |
+    ```bash
+    #!/usr/bin/env bash
+    set -euo pipefail
+    db="$1" bucket="$2"
+    file="/tmp/$db-$(date +%F-%H%M).dump"
+    trap 'rm -f "$file"' EXIT
+    pg_dump -Fc -d "$db" -f "$file"
+    key="postgres/$db/$(basename "$file")"
+    aws s3 cp "$file" "s3://$bucket/$key" --only-show-errors
+    remote=$(aws s3api head-object --bucket "$bucket" --key "$key" --query ContentLength --output text)
+    [[ "$remote" == "$(stat -c %s "$file")" ]] || { echo "SIZE MISMATCH" >&2; exit 1; }
+    echo "ok s3://$bucket/$key $remote bytes"
+    ```
+
+    صلاحية الـ Role: ‏`PutObject` و `GetObject` بس. من غير Delete، فلو السيرفر اتخرق النسخ في أمان.
+sources:
+  - { t: "Amazon S3 User Guide", url: "https://docs.aws.amazon.com/AmazonS3/latest/userguide/" }
+  - { t: "S3 storage classes", url: "https://aws.amazon.com/s3/storage-classes/" }

@@ -1,0 +1,228 @@
+id: cicd-01
+title: "CI: كل تغيير بيتجرب لوحده"
+en: Introduction to CI/CD and continuous integration
+level: beginner
+minutes: 25
+topics: [Introduction to CI/CD, Continuous Integration]
+prereqs: [git-11]
+objectives:
+  - تعرف المشكلة اللي CI بيحلها
+  - تفرق بين CI و Delivery و Deployment
+  - تكتب مراحل Pipeline بالترتيب الصح
+  - تبني سيرفر CI صغير بإيدك بـ Git hook
+simple: |
+  كل واحد في البيت بيطبخ جزء من الأكلة لوحده، وساعة الغدا نخلطهم. النتيجة معروفة. الـ CI بيقول: كل ما حد يضيف حاجة للحلة، دوق على طول. الغلطة بتتعرف وهي معلقة، مش بعد ما الحلة كلها خربت.
+why: |
+  زمان الفرق كانت بتجمع شغل شهر في يوم واحد، واليوم ده كان اسمه Integration hell. كل ما التجميع يتأخر، التصليح يغلى. CI بيخلي التجميع كل يوم ومفيش فيه دراما.
+where: |
+  - أي مشروع فيه أكتر من شخص، أو شخص واحد وبينسى.
+  - البنية التحتية كمان: ‏Terraform و YAML بيتراجعوا زي الكود.
+example: |
+  فريق عنده CI من سنة، والكل فاكره شغال. اكتشفوا إن خطوة الاختبار كانت `npm test || true`. سنة كاملة أخضر على الفاضي. أول سؤال على أي CI: "وريني آخر مرة فشل".
+sections:
+  - h: الثلاثة
+    md: |
+      بيتقالوا مع بعض وهم مش واحد:
+    diagram:
+      type: table
+      title: CI و CD و CD
+      head: [الاسم, يعني, بيقف فين]
+      rows:
+        - ["Continuous Integration", "كل دمج بيتبني ويتختبر لوحده", "نسخة سليمة جاهزة"]
+        - ["Continuous Delivery", "كل نسخة سليمة تقدر تنزل بضغطة", "مستنية قرار إنسان"]
+        - ["Continuous Deployment", "كل نسخة سليمة بتنزل لوحدها", "عند العميل"]
+  - h: الشغل العادي في فريق
+    md: |
+      1. Branch قصير، يوم أو اتنين بالكتير.
+      2. Push، والـ CI يشتغل على الـ Pull request.
+      3. أحمر؟ محدش يدمج. أخضر ومراجعة؟ ادمج.
+      4. الـ CI يشتغل تاني على main بعد الدمج.
+
+      > main لازم يفضل أخضر. لو اتكسر، تصليحه قبل أي شغل جديد، أو `git revert` وفكر براحتك.
+  - h: ترتيب المراحل
+    md: |
+      السريع والرخيص الأول. لو الكود مش متنسق، ليه تستنى 10 دقايق بناء؟
+    diagram:
+      type: flow
+      title: من الأسرع للأبطأ
+      items:
+        - { t: "Lint", s: "ثواني" }
+        - { t: "Unit tests", s: "أقل من دقيقة" }
+        - { t: "Build", s: "دقايق" }
+        - { t: "Integration", s: "مع قاعدة بيانات حقيقية" }
+        - { t: "Publish", s: "Image بـ Tag" }
+  - h: علامات CI كويس
+    md: |
+      - النتيجة في أقل من 10 دقايق. أكتر من كده الناس بتنسى وبتعمل حاجة تانية.
+      - نفس الأوامر بتشتغل على جهازك: `make test` مش سر جوه الـ CI.
+      - بيئة نضيفة كل مرة.
+      - الفشل بيقولك **أول** سبب بوضوح.
+  - h: إيه اللي مبيحلهوش؟
+    md: |
+      CI بيشغل الاختبارات اللي أنت كتبتها. مفيش اختبارات؟ هتعرف بس إن الكود بيتبني. و الأخضر مش معناه مفيش أخطاء، معناه مفيش أخطاء **من اللي بندور عليها**.
+commands:
+  - c: git push
+    d: الحدث اللي بيشغل كل ده.
+  - c: set -euo pipefail
+    d: أول سطر في أي سكريبت CI. من غيره الخطأ في النص بيعدي.
+  - c: git revert
+    ex: git revert --no-edit HEAD
+    d: أسرع طريق لـ main أخضر.
+lab:
+  title: سيرفر CI في 40 سطر
+  goal: "هتعمل Repo مركزي على جهازك، ومعاه Hook بيبني ويختبر كل Push في فولدر نضيف، ويرفض اللي يكسر main."
+  tools: [WSL Ubuntu, Git, Python 3]
+  minutes: 30
+  steps:
+    - do: اعمل المشروع والسيرفر.
+      cmd: |
+        mkdir -p ~/cicd/ci && cd ~/cicd/ci && git init -q --bare -b main server.git && git clone -q server.git dev 2>/dev/null; cd dev
+        git switch -qc main 2>/dev/null; git config user.name dev; git config user.email dev@example.com
+        printf 'def total(items):\n    return sum(q * p for q, p in items)\n' > cart.py
+        printf 'import unittest\n\nfrom cart import total\n\n\nclass T(unittest.TestCase):\n    def test_total(self):\n        self.assertEqual(total([(2, 50), (1, 30)]), 130)\n\n    def test_empty(self):\n        self.assertEqual(total([]), 0)\n' > test_cart.py
+        cat > ci.sh <<'EOF'
+        #!/usr/bin/env bash
+        set -euo pipefail
+        stage() { printf '\n[%s]\n' "$1"; }
+        stage lint;  python3 -m py_compile ./*.py
+        stage test;  python3 -m unittest -q
+        stage build; mkdir -p dist; tar czf "dist/cart-${GIT_SHA:-local}.tar.gz" cart.py; ls dist
+        EOF
+        chmod +x ci.sh; printf 'dist\n__pycache__\n' > .gitignore; ./ci.sh
+      explain: "الـ CI كله في `ci.sh`، ويشتغل على جهازك قبل السيرفر. أي أداة هتتعلمها بعدين هتنادي ملف زي ده."
+      expect: 3 مراحل، وملف في dist.
+    - do: اكتب الـ Hook.
+      cmd: |
+        cat > ../server.git/hooks/update <<'EOF'
+        #!/usr/bin/env bash
+        # git runs this for every pushed branch: name, old commit, new commit
+        set -uo pipefail
+        ref=$1 new=$3
+        [[ $new =~ ^0+$ ]] && exit 0                       # a branch was deleted
+        work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+        git archive "$new" | tar x -C "$work"              # a clean copy, nothing left from last time
+        start=$SECONDS
+        (cd "$work" && env -u GIT_DIR GIT_SHA="${new:0:7}" bash ci.sh) > "$work.log" 2>&1; code=$?
+        [[ $code == 0 ]] && result=PASS || result=FAIL
+        echo "$(date +%T) $result ${new:0:7} ${ref#refs/heads/} $((SECONDS - start))s" >> ~/cicd/ci/builds.log
+        echo "CI: $result for ${new:0:7}"
+        if [[ $code != 0 ]]; then grep -vE '^$' "$work.log" | tail -6; [[ $ref == refs/heads/main ]] && exit 1; fi
+        rm -f "$work.log"; exit 0
+        EOF
+        chmod +x ../server.git/hooks/update
+        git add -A && git commit -qm "cart with tests" && git push -q origin main 2>&1 | sed 's/^remote: //'
+      explain: "الـ Runner الحقيقي بيعمل نفس الأربع خطوات: نسخة نضيفة، وشغل، وسجل، واحكم."
+      expect: "`CI: PASS for ...`"
+    - do: اكسر main.
+      cmd: |
+        sed -i 's/q \* p/q + p/' cart.py; git commit -qam "faster total"
+        git push origin main 2>&1 | sed 's/^remote: //' | grep -v '^$'
+      explain: "الـ Push نفسه اترفض. ده اللي **Protected branch** و Required checks بيعملوه في GitHub."
+      expect: "`CI: FAIL`، و `AssertionError`، و `rejected`."
+    - do: نفس الغلطة على Branch.
+      cmd: |
+        git switch -qc fix/total; git push -q origin fix/total 2>&1 | sed 's/^remote: //' | head -1
+        sed -i 's/q + p/q * p/' cart.py; git commit -qam "multiply again"; git push -q origin fix/total 2>&1 | sed 's/^remote: //'
+        git switch -q main; git reset -q --hard origin/main; git merge -q --squash fix/total >/dev/null; git commit -qm "Rework total" --allow-empty; git push -q origin main 2>&1 | sed 's/^remote: //'
+        cat ../builds.log
+      explain: "على الـ Branch مسموح تغلط. الـ main بس اللي محمي. والسجل بيوريك وقت كل بناء، وده أول رقم تراقبه."
+      expect: FAIL وبعدها PASS للـ Branch، و PASS للـ main.
+    - do: اتفرج على CI بيكدب.
+      cmd: |
+        cp ci.sh /tmp/ci-ok.sh; sed -i 's/python3 -m unittest -q/python3 -m unittest -q || true/' ci.sh; sed -i 's/q \* p/q + p/' cart.py
+        ./ci.sh 2>&1 | tail -4; echo "exit ${PIPESTATUS[0]}"
+        git checkout -q . ; grep -nE '\|\| *true|continue-on-error|allow_failure' -r . --include='*.sh' --include='*.yml' || echo "nothing hides a failure"
+      explain: "الاختبار فشل والنتيجة 0. السطر الأخير دور بيه في أي مشروع تستلمه."
+      expect: "`exit 0` رغم الفشل، وبعد الرجوع `nothing hides a failure`."
+  verify: "ضيف مرحلة بترفض الـ Commit لو فيه ملف أكبر من 1 ميجا، وجربها."
+  troubleshooting:
+    - p: "الـ Hook مش بيشتغل."
+      s: "`chmod +x`، والاسم `update` من غير امتداد، وجوه `server.git/hooks`."
+    - p: "`not a git repository` جوه الـ Hook."
+      s: "Git بيحط متغير `GIT_DIR`. شيله قبل أي أمر Git تاني، زي ما عملنا."
+  extra: "خلي الـ Hook يبعت التنبيه لو الفشل اتكرر مرتين ورا بعض على نفس الـ Branch."
+  cleanup: |
+    ```Ubuntu
+    rm -rf ~/cicd/ci
+    ```
+mistakes:
+  - m: "الاختبارات بتشتغل على main بس."
+    fix: "على كل Pull request، وعلى main بعد الدمج."
+  - m: "أحمر من أسبوع والكل اتعود."
+    fix: "أصلحه أو ارجعه فورًا. الأحمر المعتاد يعني مفيش CI."
+  - m: منطق كتير جوه ملف الأداة.
+    fix: "سكريبت في الـ Repo، والأداة تناديه."
+summary:
+  - CI يجمع ويختبر كل تغيير بدري.
+  - السريع الأول.
+  - main أخضر دايمًا.
+  - دور على اللي بيخبي الفشل.
+terms:
+  - { t: CI, ar: "دمج واختبار أوتوماتيك لكل تغيير." }
+  - { t: Pipeline, ar: "مراحل ورا بعض من الكود للنشر." }
+  - { t: Runner, ar: "الجهاز اللي بينفذ." }
+  - { t: Protected Branch, ar: "Branch محدش يدمج فيه غير بشروط." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: كل نسخة سليمة جاهزة، بس النشر بضغطة إنسان. اسمه؟
+    options: [Continuous Delivery, Continuous Deployment, Continuous Integration, Waterfall]
+    explain: Deployment من غير ضغطة.
+  - kind: order
+    level: 1
+    ref: 2
+    q: رتب من الأسرع.
+    items: [Lint, Unit tests, Build image, Integration tests, Publish]
+    explain: الفشل الرخيص الأول.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: main اتكسر والسبب مش واضح، و 5 مطورين مستنيين. أول خطوة؟
+    options: [git revert لآخر دمج, تفضل تدور ساعتين, توقف الـ CI, تدمج فوقه]
+    explain: رجعه أخضر وفكر براحتك.
+  - kind: bug
+    level: 2
+    ref: 4
+    q: "الـ Pipeline ده أخضر دايمًا. ليه؟"
+    code: |
+      steps:
+        - run: pytest | tee report.txt
+    options: ["النتيجة بتاعة tee مش pytest", "pytest مش متسطب", "ناقص name", "الملف كبير"]
+    explain: "محتاج `set -o pipefail`."
+  - kind: tf
+    level: 1
+    ref: 4
+    q: CI أخضر معناه إن الكود من غير أخطاء.
+    answer: false
+    explain: معناه إن الاختبارات الموجودة نجحت.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: الـ CI بياخد 45 دقيقة والناس بتدمج من غير ما تستنى. أهم إصلاح؟
+    options: [تسرعه بالتوازي والـ Cache, تزود اختبارات, تشيل المراجعة, تشغله بالليل بس]
+    explain: هدفك أقل من 10 دقايق.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: ليه الـ CI يشتغل تاني على main بعد ما نجح على الـ PR؟
+    options: [ممكن حد دمج قبلك والاتنين مع بعض يكسروا, عادة قديمة, عشان الـ Cache, مفيش سبب]
+    explain: الدمج نفسه تغيير جديد.
+  - kind: tf
+    level: 2
+    ref: 3
+    q: الأحسن إن أوامر الـ CI تبقى سكريبت يشتغل على جهازك كمان.
+    answer: true
+    explain: عشان تصلح من غير 20 Commit تجربة.
+exercise:
+  q: "زود في الـ Hook حد أقصى دقيقتين للبناء، واعتبر التخطي فشل."
+  answer: |
+    ```bash
+    (cd "$work" && env -u GIT_DIR GIT_SHA="${new:0:7}" timeout 120 bash ci.sh) > "$work.log" 2>&1; code=$?
+    [[ $code == 124 ]] && echo "CI: timed out after 2 minutes" 
+    ```
+
+    `timeout` بيرجع 124 لما الوقت يخلص. من غير حد، بناء معلق بيوقف الدور على كل الناس.
+sources:
+  - { t: "Continuous Integration, Martin Fowler", url: "https://martinfowler.com/articles/continuousIntegration.html" }
+  - { t: "Git hooks", url: "https://git-scm.com/book/en/v2/Customizing-Git-Git-Hooks" }

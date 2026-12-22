@@ -1,0 +1,304 @@
+id: cicd-11
+title: "مشروع: CI/CD كامل على جهازك"
+en: Practical CI/CD project
+level: advanced
+minutes: 60
+topics: [Practical CI/CD Projects]
+prereqs: [cicd-08, cicd-09, dk-14]
+objectives:
+  - تشغل Git server و Runner و Registry بتوعك
+  - تكتب Pipeline من الـ Push للنشر والرجوع
+  - تحمي main بفحص إجباري
+  - تقدم المشروع في Portfolio بشكل يتسأل عليه
+simple: |
+  لحد دلوقتي اتعلمت كل محطة لوحدها. النهاردة هتشغل خط المترو كله: تركب بـ `git push`، وتنزل في الإنتاج. ولو محطة فيها عطل، القطر يقف قبلها.
+why: |
+  كل شركة عندها الخط ده بشكل أو بآخر. اللي بناه مرة من الصفر بيفهم أي واحد جاهز، وبيعرف يصلحه لما يقع.
+where: |
+  - Portfolio.
+  - شبكات مقفولة محتاجة كل حاجة جوه.
+example: |
+  سؤال مقابلة: "الـ Runner بتاعك بيبني Docker إزاي؟". اللي عمل المشروع قال: "مديله الـ Docker socket، ودي معناها إنه عمليًا root على الجهاز، عشان كده مش بشغل عليه كود من بره". أخد الوظيفة على الجملة التانية.
+sections:
+  - h: القطع
+    md: |
+      كلها مفتوحة ومجانية، وعلى جهازك:
+    diagram:
+      type: flow
+      title: من push للإنتاج
+      items:
+        - { t: Gitea, s: "Git server صغير، ولغة Actions زي GitHub" }
+        - { t: Runner, s: "بينفذ الـ Jobs في Containers" }
+        - { t: Registry, s: "جوه Gitea نفسه" }
+        - { t: "deploy.sh", s: "بالـ Digest ومعاه رجوع" }
+        - { t: Production, s: "Container على البورت 8300" }
+  - h: ليه Gitea؟
+    md: |
+      بيقرا نفس شكل `.github/workflows` تقريبًا، وبيقوم في Container واحد خفيف. اللي هتكتبه هنا ينقل على GitHub بتغييرات بسيطة.
+  - h: قرارات هتتسأل عليها
+    md: |
+      - **الـ Tag** رقم الـ commit، والنشر بالـ Digest.
+      - **الـ Runner** ماسك Docker socket. سهل، ومش آمن لكود غريب.
+      - **الأسرار** في إعدادات المستودع.
+      - **main محمي:** مفيش دمج من غير فحص أخضر.
+      - **الرجوع** أوتوماتيك لو الفحص فشل.
+  - h: تقدمه إزاي؟
+    md: |
+      README فيه بالترتيب: صورة الـ Pipeline أخضر، وصورته وهو أحمر **ومانع النشر**، والرسمة، وأمر واحد للتشغيل، والقرارات، و "لو عندي وقت كنت هعمل كذا". وفيديو دقيقة: push، وبعدها الموقع اتغير.
+commands:
+  - c: docker compose up -d
+    d: يشغل المنصة كلها.
+  - c: act_runner generate-config
+    d: ملف إعدادات الـ Runner.
+  - c: git push
+    d: زرار النشر الوحيد.
+lab:
+  title: المنصة كلها
+  goal: "هتشغل Gitea و Runner، وتكتب مشروع بـ Pipeline بيختبر ويبني ويرفع وينشر، وتشوفه بيمنع نسخة مكسورة وبيرجع عن نسخة مريضة."
+  tools: [WSL Ubuntu, Docker, Git, curl, jq]
+  minutes: 75
+  steps:
+    - do: شغل المنصة.
+      cmd: |
+        mkdir -p ~/cicd/platform && cd ~/cicd/platform; docker network create platform >/dev/null
+        docker run -d --name gitea --network platform -p 127.0.0.1:3300:3000 \
+          -e GITEA__security__INSTALL_LOCK=true -e GITEA__server__ROOT_URL=http://localhost:3300/ -e GITEA__server__LOCAL_ROOT_URL=http://gitea:3000/ \
+          -e GITEA__service__DISABLE_REGISTRATION=true -e GITEA__actions__ENABLED=true gitea/gitea:latest >/dev/null
+        until curl -sf localhost:3300/api/healthz >/dev/null; do sleep 1; done
+        gt() { docker exec -u git gitea gitea "$@"; }
+        gt admin user create --admin --username dev --password lab-only-pass --email dev@example.com --must-change-password=false | tail -1
+        token=$(gt admin user generate-access-token --username dev --token-name lab --scopes all --raw)
+        gt actions generate-runner-token > runner.token
+        api() { curl -s -H "Authorization: token $token" -H 'Content-Type: application/json' "$@"; }
+        api -d '{"name":"shop","private":true,"default_branch":"main"}' localhost:3300/api/v1/user/repos | jq -r .full_name
+      explain: "مستخدم و Token ومستودع من سطر الأوامر. افتح http://localhost:3300 بـ dev وشوفه."
+      expect: "`dev/shop`"
+    - do: شغل الـ Runner.
+      cmd: |
+        cat > runner.yaml <<'EOF'
+        runner:
+          capacity: 2
+          labels: ["ubuntu-latest:docker://catthehacker/ubuntu:act-latest"]
+        container:
+          network: platform
+          valid_volumes: []
+        EOF
+        docker run -d --name runner --network platform -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/runner.yaml:/config.yaml:ro" \
+          -e CONFIG_FILE=/config.yaml -e GITEA_INSTANCE_URL=http://gitea:3000 -e GITEA_RUNNER_REGISTRATION_TOKEN="$(cat runner.token)" gitea/act_runner:latest >/dev/null
+        for _ in $(seq 20); do docker logs runner 2>&1 | grep -q "declare successfully" && break; sleep 1; done; docker logs runner 2>&1 | grep -oE "declare successfully|error.*" | head -1
+      explain: "الـ socket بيخليه يبني ويشغل Containers على جهازك مباشرة. اكتب الجملة دي في الـ README."
+      expect: "`declare successfully`"
+    - do: اكتب المشروع.
+      cmd: |
+        git clone -q "http://dev:$token@localhost:3300/dev/shop.git" shop 2>/dev/null; cd shop; git switch -qC main; git config user.name dev; git config user.email dev@example.com
+        mkdir -p .gitea/workflows
+        cat > app.py <<'EOF'
+        import http.server
+        import json
+        import os
+
+
+        def total(items):
+            return sum(q * p for q, p in items)
+
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                ok = os.path.exists("/app/ready") or not os.environ.get("NEED_READY")
+                self.send_response(200 if ok else 500)
+                self.end_headers()
+                self.wfile.write(json.dumps({"rev": os.environ.get("REV"), "total": total([(2, 50)])}).encode())
+
+            def log_message(self, *a):
+                pass
+
+
+        if __name__ == "__main__":
+            http.server.ThreadingHTTPServer(("", 8000), H).serve_forever()
+        EOF
+        printf 'from app import total\n\nassert total([(2, 50), (1, 30)]) == 130\nassert total([]) == 0\nprint("tests ok")\n' > test_app.py
+        printf 'FROM python:3.13-slim\nWORKDIR /app\nCOPY app.py .\nARG REV\nENV REV=$REV PYTHONUNBUFFERED=1\nUSER 1000\nCMD ["python3", "app.py"]\n' > Dockerfile
+        cat > deploy.sh <<'EOF'
+        #!/usr/bin/env bash
+        # deploy.sh <image@digest>: start next to the old one, check, swap, or put the old one back
+        set -euo pipefail
+        image=$1; old=$(docker inspect -f '{{.Config.Image}}' shop 2>/dev/null || true)
+        start() { docker rm -f shop >/dev/null 2>&1 || true; docker run -d --name shop --network platform --restart unless-stopped -p 127.0.0.1:8300:8000 "$1" >/dev/null; }
+        healthy() { for _ in $(seq 10); do docker run --rm --network "container:$1" curlimages/curl:latest -sf -m 2 localhost:8000 >/dev/null 2>&1 && return 0; sleep 0.5; done; return 1; }
+        docker rm -f shop-next >/dev/null 2>&1 || true
+        docker run -d --name shop-next --network platform "$image" >/dev/null
+        if healthy shop-next; then docker rm -f shop-next >/dev/null; start "$image"; healthy shop && { echo "live: $image"; exit 0; }; fi
+        echo "UNHEALTHY: $image"; docker rm -f shop-next >/dev/null 2>&1 || true
+        [[ $old ]] && { [[ $(docker inspect -f '{{.Config.Image}}' shop) == "$old" ]] || start "$old"; echo "still serving $old"; }
+        exit 1
+        EOF
+        cat > .gitea/workflows/ci.yml <<'EOF'
+        name: ci
+        on: [push, pull_request]
+        concurrency: { group: "ci-${{ github.ref }}" }
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - &checkout
+                name: Checkout
+                env: { TOKEN: "${{ github.token }}" }
+                run: |
+                  git clone -q "http://x:$TOKEN@gitea:3000/${{ github.repository }}.git" .
+                  git checkout -q "${{ github.sha }}"
+              - run: python3 test_app.py
+          ship:
+            needs: test
+            if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+            runs-on: ubuntu-latest
+            env: { IMAGE: "localhost:3300/dev/shop" }
+            steps:
+              - *checkout
+              - name: Build and push
+                env: { REGISTRY_TOKEN: "${{ secrets.REGISTRY_TOKEN }}" }
+                run: |
+                  set -euo pipefail
+                  tag=$(git rev-parse --short HEAD)
+                  echo "$REGISTRY_TOKEN" | docker login -u dev --password-stdin localhost:3300 >/dev/null 2>&1
+                  docker build -q --build-arg REV="$tag" -t "$IMAGE:$tag" .
+                  docker push -q "$IMAGE:$tag"
+                  echo "REF=$(docker inspect -f '{{index .RepoDigests 0}}' "$IMAGE:$tag")" >> "$GITHUB_ENV"
+              - run: bash deploy.sh "$REF"
+        EOF
+        api -X PUT -d "{\"data\":\"$token\"}" localhost:3300/api/v1/repos/dev/shop/actions/secrets/REGISTRY_TOKEN -o /dev/null -w 'secret %{http_code}\n'
+        git add -A; git commit -qm "shop with a pipeline"; git push -q origin main; git log --oneline
+      explain: "الـ Docker socket بتاع جهازك، فـ `localhost:3300` في الـ push معناها جهازك أنت. و `&checkout` اختصار YAML بدل التكرار."
+      expect: "`secret 201` و commit."
+    - do: اتفرج عليه بيوصل للإنتاج.
+      cmd: |
+        cat > ../wait.sh <<'EOF'
+        # waits for the newest run of a commit, prints each job
+        sha=$(git rev-parse HEAD)
+        for _ in $(seq 90); do
+          curl -s -H "Authorization: token $1" "localhost:3300/api/v1/repos/dev/shop/commits/$sha/status" \
+            | jq -e '(.statuses // []) | length > 0 and all(.status != "pending")' >/dev/null && break
+          sleep 1
+        done
+        curl -s -H "Authorization: token $1" "localhost:3300/api/v1/repos/dev/shop/commits/$sha/status" | jq -r '.statuses[] | "\(.context): \(.status)"'
+        EOF
+        bash ../wait.sh "$token"; curl -s localhost:8300; echo
+      explain: "push واحد، والموقع قام. الـ rev في الرد هو نفس رقم الـ commit."
+      expect: "`test` و `ship` success، و JSON فيه rev."
+    - do: احمي main، وابعت باج في Pull request.
+      cmd: |
+        api -d '{"rule_name":"main","enable_push":true,"enable_status_check":true,"status_check_contexts":["ci / test (pull_request)"],"block_on_rejected_reviews":true}' localhost:3300/api/v1/repos/dev/shop/branch_protections | jq -r '.rule_name + " protected"'
+        git switch -qc bug; sed -i 's/q \* p/q + p/' app.py; git commit -qam "simplify total"; git push -q origin bug 2>/dev/null
+        n=$(api -d '{"head":"bug","base":"main","title":"simplify total"}' localhost:3300/api/v1/repos/dev/shop/pulls | jq .number); sleep 3; bash ../wait.sh "$token"
+        api -d '{"Do":"merge"}' localhost:3300/api/v1/repos/dev/shop/pulls/$n/merge | jq -r '.message // "merged"' | cut -c1-90; curl -s localhost:8300; echo
+      explain: "الدمج اترفض من السيرفر نفسه، مش من الاتفاق بينكم. والإنتاج محسش."
+      expect: "test: failure، ورفض الدمج، والموقع زي ما هو."
+    - do: نسخة بتعدي الاختبار ومريضة في التشغيل.
+      cmd: |
+        git switch -q main; before=$(curl -s localhost:8300)
+        sed -i 's/^USER 1000/ENV NEED_READY=1\nUSER 1000/' Dockerfile; git commit -qam "require a ready file"; git push -q origin main; sleep 2; bash ../wait.sh "$token"
+        [[ $(curl -s localhost:8300) == "$before" ]] && echo "production never changed"
+        git revert --no-edit HEAD >/dev/null; git push -q origin main; sleep 2; bash ../wait.sh "$token"; curl -s localhost:8300; echo
+      explain: "الاختبارات عدت، بس الفحص بعد التشغيل فشل، فالقديمة فضلت. ده الفرق بين CI و CD كاملين وبين `docker run` في آخر السكريبت."
+      expect: "`ship: failure` و `production never changed`، وبعد الـ revert ‏success و rev جديد."
+  verify: "صور الـ 3 حالات (أخضر، أحمر في PR، أحمر في النشر) وحطهم في README، وسجل المشروع في صفحة المشاريع."
+  troubleshooting:
+    - p: "الـ Job واقف على `Waiting`."
+      s: "الـ Runner مش متسجل أو الـ label مختلف. `docker logs runner`."
+    - p: "`server gave HTTP response to HTTPS client`"
+      s: "استخدم `localhost:3300` بالظبط. Docker بيسمح بـ HTTP على localhost بس."
+    - p: "الـ API بيرد 401 بعد ما فتحت Terminal جديد."
+      s: "المتغير `token` راح. اعمل واحد جديد باسم تاني."
+  extra: "ضيف Trivy يفحص الـ Image قبل الـ push، ويوقف على الثغرات الحرجة. هترجعله في مرحلة DevSecOps."
+  cleanup: |
+    ```Ubuntu
+    docker rm -f -v gitea runner shop; docker network rm platform
+    docker images -q localhost:3300/dev/shop | sort -u | xargs -r docker rmi -f; rm -rf ~/cicd/platform
+    ```
+
+    انسخ مشروعك لـ GitHub الأول.
+mistakes:
+  - m: "تسيب الـ Runner بالـ socket مفتوح لأي مستودع."
+    fix: "مستودعاتك بس، أو جهاز منفصل."
+  - m: "README من غير صورة للفشل."
+    fix: "الأحمر اللي منع باج أقوى من عشرين أخضر."
+  - m: "أسرار في الـ Workflow."
+    fix: "Secrets في إعدادات المستودع، و Token بأقل صلاحية."
+summary:
+  - Push، فحص، بناء، نشر، ورجوع.
+  - الحماية من السيرفر مش من الاتفاق.
+  - فحص بعد التشغيل ضروري.
+  - اعرف خطورة الـ Docker socket.
+terms:
+  - { t: Gitea, ar: "Git server خفيف ومفتوح." }
+  - { t: Docker Socket, ar: "باب التحكم الكامل في Docker، ومنه في الجهاز." }
+  - { t: Required Check, ar: "فحص لازم ينجح قبل الدمج." }
+quiz:
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: الـ Runner معاه Docker socket. مين تسمحله يشغل كود عليه؟
+    options: [ناس موثوقة بس, أي Fork, أي حد عنده حساب, كل الإنترنت]
+    explain: اللي معاه الـ socket معاه الجهاز.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: نشر بالـ Digest بدل الـ Tag عشان؟
+    options: [نضمن نفس المحتوى اللي اتبنى, أسرع, أقصر, أرخص]
+    explain: الـ Tag ممكن يتغير.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: زميل بيدمج في main من غير ما يستنى الفحص. الحل الدايم؟
+    options: [Branch protection بفحص إجباري, تفكره, تشيل صلاحية القراية, تلغي الـ PR]
+    explain: السيرفر هو اللي يمنع.
+  - kind: order
+    level: 1
+    ref: 0
+    q: رتب خط الإنتاج.
+    items: [push, test, build, push image, deploy, health check]
+    explain: ولو آخر خطوة فشلت، رجوع.
+  - kind: bug
+    level: 3
+    ref: 2
+    q: "المشكلة الأمنية؟"
+    code: |
+      on: pull_request
+      jobs:
+        test:
+          steps:
+            - run: echo "$DEPLOY_KEY" > key
+              env: { DEPLOY_KEY: "${{ secrets.DEPLOY_KEY }}" }
+    options: [أي Branch في PR يقدر يعدل الـ Workflow وياخد المفتاح, ناقص needs, الاسم, مفيش]
+    explain: الأسرار لـ Jobs النشر على main المحمي بس.
+  - kind: tf
+    level: 1
+    ref: 2
+    q: لو الاختبارات نجحت مش محتاج فحص بعد النشر.
+    answer: false
+    explain: إعداد ناقص بيبان في التشغيل بس.
+  - kind: mcq
+    level: 1
+    ref: 3
+    q: أقوى صورة في README مشروع CI/CD؟
+    options: [Pipeline أحمر منع باج, لوجو الأدوات, سكرين للكود, قايمة تقنيات]
+    explain: بتثبت إنه بيعمل شغله.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: بعد النشر الفحص فشل. deploy.sh المفروض؟
+    options: [يرجع القديم ويخرج بكود فشل, يطبع تحذير ويكمل, يمسح السيرفر, يعيد للأبد]
+    explain: كود الفشل بيخلي الـ Pipeline أحمر.
+exercise:
+  q: "اكتب قسم \"Decisions\" في README المشروع بـ 4 نقاط، كل واحدة: القرار، والسبب، والعيب."
+  answer: |
+    مثال:
+
+    - **Images are tagged with the commit and deployed by digest.** What was tested is what runs. Tags are harder to read for humans.
+    - **The runner uses the host Docker socket.** Simple and fast on one machine. It is root-equivalent, so only my own repositories can use it.
+    - **`main` needs a green check.** A bug in a pull request was blocked (screenshot). Small fixes take two minutes longer.
+    - **Deploy starts the new container next to the old one and swaps after a health check.** A bad version never serves traffic. There is about a second of downtime at the swap, which a proxy would remove.
+
+    ذكر العيب بنفسك أقوى من إنهم يكتشفوه.
+sources:
+  - { t: "Gitea Actions", url: "https://docs.gitea.com/usage/actions/overview" }
+  - { t: "Docker daemon attack surface", url: "https://docs.docker.com/engine/security/#docker-daemon-attack-surface" }

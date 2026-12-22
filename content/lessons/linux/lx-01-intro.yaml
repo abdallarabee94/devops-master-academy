@@ -1,0 +1,193 @@
+id: lx-01
+title: Linux والتوزيعات، ومكان Ubuntu بينهم
+en: Linux, distributions and Ubuntu
+level: beginner
+minutes: 20
+topics: [Introduction to Linux, Linux Distributions, Ubuntu]
+objectives:
+  - تفرق بين Linux الـ Kernel والتوزيعة
+  - تعرف العائلتين الكبار Debian و Red Hat وفرق مدير الحزم
+  - تفهم يعني إيه LTS وليه السيرفرات بتستخدمها
+  - تعرف توزيعة أي سيرفر من أول أمر
+simple: |
+  الـ **Linux Kernel** موتور عربية. الموتور لوحده ميتسقش. شركات ومجتمعات بتاخد نفس الموتور وتبني عليه عربية كاملة: كراسي وعجل ودواسات. كل عربية من دول اسمها **Distribution** أو توزيعة.
+
+  **Ubuntu** واحدة من أشهر العربيات دي، والموتور اللي فيها هو نفس الموتور اللي في Red Hat و Alpine.
+why: |
+  أول يوم شغل هتدخل سيرفر وتكتب `apt install` فيرد `command not found`. السبب إنه Red Hat ومدير الحزم فيه اسمه `dnf`. لما تعرف العائلات هتعرف تتصرف في أي سيرفر، لأن 90% من الأوامر واحدة.
+where: |
+  - Ubuntu و Debian: أغلب سيرفرات الـ Cloud والشركات الناشئة.
+  - Red Hat Enterprise Linux: بنوك وشركات كبيرة محتاجة عقد دعم.
+  - Alpine: جوه الـ Docker Images لأن حجمها كام ميجا.
+example: |
+  فريق بنى Image على Ubuntu وجهازهم كله Ubuntu. لما نقلوها لـ Alpine عشان الحجم، أمر `apt-get` وقع لأن Alpine بتستخدم `apk`، وبرنامج جاهز كمان رفض يشتغل لأنها بتستخدم مكتبة C مختلفة اسمها musl. نفس الـ Kernel، بس العربية مختلفة.
+sections:
+  - h: Kernel وتوزيعة
+    md: |
+      Linus Torvalds كتب الـ Kernel سنة 1991 ونشره مفتوح المصدر. الناس جمعت معاه أدوات من مشروع **GNU** زي `ls` و `cp` و `bash`، وبقى نظام كامل.
+
+      أي توزيعة فيها:
+
+      - الـ Kernel.
+      - أدوات أساسية و Shell.
+      - **مدير حزم** بيسطب ويحدث البرامج.
+      - نظام تشغيل خدمات، غالبًا systemd.
+      - سياسة تحديثات ومدة دعم.
+    diagram:
+      type: layers
+      title: توزيعة Ubuntu
+      items:
+        - { t: برامجك, s: Nginx و Docker و Python }
+        - { t: APT ومستودعات Ubuntu, s: مصدر البرامج والتحديثات }
+        - { t: GNU tools و bash و systemd, s: الأدوات اليومية }
+        - { t: Linux Kernel, s: نفسه في كل التوزيعات }
+  - h: العائلات
+    md: |
+      أغلب التوزيعات بتنزل من أصل واحد من دول. اعرف العيلة هتعرف مدير الحزم ومكان الإعدادات.
+    diagram:
+      type: table
+      head: [العيلة, توزيعات, مدير الحزم]
+      rows:
+        - [Debian, "Debian, Ubuntu, Mint", "apt وملفات .deb"]
+        - [Red Hat, "RHEL, Rocky, Fedora, Amazon Linux", "dnf وملفات .rpm"]
+        - [SUSE, "SLES, openSUSE", zypper]
+        - [Alpine, Alpine, apk]
+        - [Arch, "Arch, Manjaro", pacman]
+  - h: Ubuntu وأرقامها
+    md: |
+      شركة **Canonical** بتصدر Ubuntu كل 6 شهور. الرقم هو تاريخ الإصدار: 24.04 يعني أبريل 2024.
+
+      كل سنتين في أبريل بينزل إصدار **LTS** (Long Term Support) بتحديثات أمان 5 سنين. الإصدارات العادية دعمها 9 شهور بس. عشان كده السيرفرات بتبقى LTS دايمًا.
+
+      كل إصدار ليه اسم كودي. 24.04 اسمها **Noble Numbat**، وهتشوف كلمة `noble` في ملفات المستودعات.
+
+      > الإصدار الجديد مش معناه أحسن لسيرفرك. الاستقرار والدعم الطويل أهم من آخر ميزة.
+  - h: مفتوح المصدر يعني إيه؟
+    md: |
+      الكود منشور، وأي حد يقدر يقراه ويعدله وينشره بشروط الرخصة. الـ Kernel رخصته GPL v2.
+
+      مجاني مش معناه من غير دعم: Red Hat و Canonical بيكسبوا من عقود الدعم والخدمات. أنت بتقدر تستخدم Ubuntu من غير ما تدفع حاجة.
+commands:
+  - c: cat /etc/os-release
+    d: اسم التوزيعة وإصدارها وعيلتها في سطر `ID_LIKE`. موجود في كل التوزيعات الحديثة تقريبًا.
+  - c: lsb_release -a
+    d: "معلومات مشابهة ومعاها الاسم الكودي. ممكن ميكونش متسطب على بعض التوزيعات والـ Containers."
+  - c: uname -r
+    d: إصدار الـ Kernel، ومالوش علاقة برقم Ubuntu.
+  - c: ubuntu-security-status
+    ex: pro security-status
+    d: "على Ubuntu بيلخص الحزم المتسطبة ومدة دعمها. الأمر الأقدم `ubuntu-security-status` اتنقل لـ `pro security-status`."
+lab:
+  title: بطاقة هوية السيرفر
+  goal: هتكتب سكريبت صغير تقدر تشغله على أي سيرفر متعرفوش ويقولك هو مين وعيلته إيه.
+  tools: [WSL Ubuntu]
+  minutes: 20
+  steps:
+    - do: اقرا ملف الهوية وركز في `ID` و `ID_LIKE` و `VERSION_CODENAME`.
+      cmd: cat /etc/os-release
+      explain: "`cat` بتعرض الملف. كل سطر فيه اسم وقيمة."
+      expect: "`ID=ubuntu` و `ID_LIKE=debian` و `VERSION_CODENAME=noble`."
+    - do: استخدم الملف نفسه كمتغيرات.
+      cmd: |
+        source /etc/os-release
+        echo "$NAME $VERSION_ID, family: $ID_LIKE"
+      explain: "`source` بتقرا الملف وتعرف اللي فيه كمتغيرات، و `$NAME` بتجيب القيمة."
+      expect: "`Ubuntu 24.04, family: debian`"
+    - do: اكتشف مدير الحزم الموجود.
+      cmd: |
+        for p in apt dnf apk zypper pacman; do
+          command -v $p >/dev/null && echo "package manager: $p"
+        done
+      explain: "`command -v` بتقول البرنامج موجود ولا لأ. الحلقة بتجرب الأسماء واحد واحد وتطبع اللي موجود."
+      expect: "`package manager: apt`"
+    - do: اجمعهم في سكريبت.
+      cmd: |
+        mkdir -p ~/linux-lab && cd ~/linux-lab
+        cat > whoareyou.sh <<'EOF'
+        #!/bin/bash
+        source /etc/os-release
+        echo "Host:    $(hostname)"
+        echo "Distro:  $PRETTY_NAME"
+        echo "Family:  ${ID_LIKE:-$ID}"
+        echo "Kernel:  $(uname -r)"
+        echo "Arch:    $(uname -m)"
+        EOF
+        bash whoareyou.sh
+      explain: "`$(...)` بتنفذ أمر وتحط نتيجته مكانها. و `${ID_LIKE:-$ID}` معناها لو ID_LIKE فاضي استخدم ID."
+      expect: 5 سطور فيها معلومات جهازك.
+  verify: "السكريبت طبع Family بـ debian. لو شغلته على Alpine المفروض يطبع alpine، وعلى Rocky يطبع حاجة فيها rhel."
+  troubleshooting:
+    - p: "`source: not found`"
+      s: "شغلت الملف بـ `sh` بدل `bash`. استخدم `bash whoareyou.sh`."
+  extra: "ضيف للسكريبت سطرين: عدد الأنوية وحجم الـ RAM. من أوامر مرحلة الـ IT."
+mistakes:
+  - m: تنسخ خطوات مكتوبة لـ CentOS وتنفذها على Ubuntu.
+    fix: "شوف `ID_LIKE` الأول، ودور على شرح لنفس العيلة."
+  - m: تستخدم إصدار مش LTS لسيرفر.
+    fix: هتضطر تحدثه كل 9 شهور. اختار LTS.
+summary:
+  - Linux هو الـ Kernel، والتوزيعة نظام كامل حواليه.
+  - "Debian و Ubuntu بـ `apt`، وعيلة Red Hat بـ `dnf`، و Alpine بـ `apk`."
+  - "رقم Ubuntu سنة وشهر، و LTS دعم 5 سنين."
+  - "`/etc/os-release` أول ملف تقراه في سيرفر جديد."
+terms:
+  - { t: Distribution, ar: "نظام كامل مبني حوالين Linux Kernel." }
+  - { t: LTS, ar: "إصدار بدعم طويل المدى." }
+  - { t: Package Manager, ar: "أداة بتسطب وتحدث وتمسح البرامج." }
+  - { t: Open Source, ar: "كود منشور تقدر تقراه وتعدله حسب الرخصة." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: "سيرفر `ID_LIKE` فيه `rhel fedora`. تسطب برنامج بإيه؟"
+    options: [dnf, apt, apk, pacman]
+    explain: عيلة Red Hat بتستخدم dnf، وقديمًا yum.
+  - kind: tf
+    level: 1
+    ref: 2
+    q: رقم 24.04 معناه أبريل 2024.
+    answer: true
+    explain: السنة وبعدها الشهر.
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: Linux بالمعنى الدقيق هو إيه؟
+    options: [الـ Kernel, واجهة Ubuntu الرسومية, برنامج bash, شركة]
+    explain: باقي الأدوات جاية من مشاريع تانية زي GNU.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: هتبني سيرفر هيعيش 4 سنين. أنهي إصدار؟
+    options: [24.04 LTS, '24.10', آخر إصدار تجريبي, أي إصدار مش هيفرق]
+    explain: 24.10 دعمه 9 شهور بس.
+  - kind: command
+    level: 1
+    q: اكتب الأمر اللي يعرض ملف هوية التوزيعة.
+    accept: ["cat /etc/os-release", "less /etc/os-release", "more /etc/os-release"]
+    explain: موجود على كل التوزيعات الحديثة تقريبًا.
+  - kind: scenario
+    level: 2
+    q: "نفس الـ Dockerfile فيه `apt-get install curl` وقع لما غيرت الأساس لـ `alpine`. ليه؟"
+    options: ["Alpine مدير الحزم فيها `apk`", Alpine مفيهاش Kernel, curl مدفوع على Alpine, Docker مش بيدعم Alpine]
+    explain: "المقابل هو `apk add curl`."
+  - kind: tf
+    level: 2
+    ref: 0
+    q: Ubuntu و Red Hat بيستخدموا نفس مشروع الـ Kernel.
+    answer: true
+    explain: الاختلاف في الإصدار والتعديلات والأدوات اللي حواليه.
+  - kind: code
+    level: 3
+    q: "المتغير `ID_LIKE` مش موجود في الملف. السطر ده هيطبع إيه لو `ID=alpine`؟"
+    code: echo "${ID_LIKE:-$ID}"
+    options: ["`alpine`", سطر فاضي, "`ID_LIKE`", رسالة خطأ]
+    explain: "`:-` معناها لو فاضي أو مش موجود استخدم القيمة البديلة."
+exercise:
+  q: "شركة صغيرة عندها 3 سيرفرات، ومفيش ميزانية دعم، والفريق متعود على Ubuntu. وشركة تانية بنك محتاج عقد دعم وشهادات لتطبيق تجاري. رشح توزيعة لكل واحدة والسبب."
+  answer: |
+    - **الشركة الصغيرة:** Ubuntu LTS. مجانية، والفريق عارفها، ودعم أمان 5 سنين.
+    - **البنك:** Red Hat Enterprise Linux. عقد دعم رسمي، وبرامج تجارية كتير بتتعتمد عليها بالاسم.
+
+    السؤال الصح عمره ما كان "مين أحسن"، السؤال "مين يناسب الناس والعقد والتطبيق".
+sources:
+  - { t: "Ubuntu release cycle", url: "https://ubuntu.com/about/release-cycle" }

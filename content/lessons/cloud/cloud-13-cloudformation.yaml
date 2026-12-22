@@ -1,0 +1,293 @@
+id: cloud-13
+course: aws
+title: "CloudFormation: البنية في ملف"
+en: AWS CloudFormation
+level: intermediate
+minutes: 30
+topics: [AWS CloudFormation]
+prereqs: [cloud-12]
+objectives:
+  - تكتب Template بـ Parameters و Outputs
+  - تشوف التغيير قبل ما يحصل بـ Change set
+  - تحمي البيانات من المسح
+  - تعرف مكانه جنب Terraform
+simple: |
+  بدل ما تفضل واقف مع المقاول تقوله "هنا شباك، هنا باب"، بتديله الرسمة. عاوز بيت تاني زيه؟ نفس الرسمة. عاوز تغير؟ عدل الرسمة وهو يغير الفرق بس.
+why: |
+  في الدروس اللي فاتت كتبت أوامر كتير بالترتيب، ولو نص الأوامر فشل هتفضل حاجات ناقصة. CloudFormation بياخد الملف كله، يا كله يتعمل يا يرجع.
+where: |
+  - فرق شغالة AWS بس.
+  - أدوات تانية مبنية عليه: ‏SAM و CDK.
+  - قوالب جاهزة من AWS والشركاء.
+example: |
+  مهندس مسح Stack تجريبية. كانت فيها قاعدة الإنتاج، لأن حد ضافها "مؤقتًا". سطر `DeletionPolicy: Snapshot` كان هيسيب نسخة. الأحسن: البيانات في Stack لوحدها.
+sections:
+  - h: شكل الـ Template
+    md: |
+      ```yaml
+      Parameters:            # inputs
+      Conditions:            # if prod...
+      Resources:             # the only required part
+        Bucket:
+          Type: AWS::S3::Bucket
+          Properties:
+            VersioningConfiguration: { Status: Enabled }
+      Outputs:               # results other people need
+      ```
+
+      `Bucket` اسم جوه الملف، والاسم الحقيقي بيتولد. ومتحددش أسماء ثابتة من غير سبب، بتمنعك تعمل نسخة تانية.
+  - h: الربط
+    md: |
+      - `!Ref Env` قيمة Parameter أو معرف مورد.
+      - `!GetAtt Db.Endpoint.Address` صفة من مورد.
+      - `!Sub "${AWS::StackName}-logs"` نص فيه متغيرات.
+      - `!If [IsProd, 3, 1]` شرط.
+
+      ومن الربط بيعرف الترتيب لوحده. `DependsOn` نادرًا ما تحتاجها.
+  - h: Change set
+    md: |
+      بيقولك هيحصل إيه قبل ما يحصل. أهم عمود **Replacement**:
+    diagram:
+      type: table
+      title: اقراه قبل ما توافق
+      head: [القيمة, يعني]
+      rows:
+        - ["False", "تعديل في مكانه"]
+        - ["Conditional", "ممكن يتبدل، اقرا التفاصيل"]
+        - ["True", "هيتمسح ويتعمل غيره. لو قاعدة، قف!"]
+  - h: الحماية
+    md: |
+      - `DeletionPolicy: Retain` أو `Snapshot`، ومعاها `UpdateReplacePolicy`.
+      - Termination protection على الـ Stack.
+      - لو التحديث فشل بيرجع لوحده (Rollback).
+      - **Drift detection:** حد عدل بإيده؟
+  - h: ولا Terraform؟
+    md: |
+      - **CloudFormation:** ‏AWS بس، ومفيش State تديره، وخدمة من AWS.
+      - **Terraform:** كل المزودين، ومجتمع أكبر، ولازم تدير State.
+
+      المرحلة بعد الجاية كلها Terraform. افهم المبدأ هنا، والأداة هتبقى سهلة.
+commands:
+  - c: cfn-lint
+    ex: cfn-lint stack.yaml
+    d: بيراجع الملف قبل ما يوصل AWS. متسطب مع المعمل.
+  - c: aws cloudformation deploy
+    ex: "aws cloudformation deploy --stack-name shop-dev --template-file stack.yaml --parameter-overrides Env=dev"
+    d: "بيعمل أو يعدل. ومع `--no-execute-changeset` بيوريك بس."
+  - c: aws cloudformation describe-stack-events
+    ex: "aws cloudformation describe-stack-events --stack-name shop-dev --query 'StackEvents[?contains(ResourceStatus, `FAILED`)].[LogicalResourceId,ResourceStatusReason]' --output text"
+    d: ليه فشل. اقرا أول خطأ مش آخر واحد.
+  - c: aws cloudformation delete-stack
+    ex: aws cloudformation delete-stack --stack-name shop-dev
+    d: بيمسح كل اللي اتعمل بالترتيب الصح.
+lab:
+  title: بيئتين من ملف واحد
+  goal: "هتكتب Template لشبكة وتخزين وسيرفر، وتعمل منه dev و prod مختلفين، وتقرا Change set فيه خطر، وتمسح من غير ما تضيع البيانات."
+  tools: [WSL Ubuntu, moto, AWS CLI, cfn-lint]
+  needs: ["المعمل من درس cloud-01"]
+  minutes: 35
+  steps:
+    - do: اكتب الـ Template.
+      cmd: |
+        source ~/aws-lab/on.sh; mkdir -p ~/cloud/cfn && cd ~/cloud/cfn
+        cat > stack.yaml <<'EOF'
+        AWSTemplateFormatVersion: "2010-09-09"
+        Description: Shop, one file for every environment
+
+        Parameters:
+          Env:
+            Type: String
+            AllowedValues: [dev, prod]
+          Cidr:
+            Type: String
+            Default: 10.40.0.0/16
+          WebCidr:
+            Type: String
+            Default: 10.40.1.0/24
+          Ami:
+            Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+            Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+
+        Conditions:
+          IsProd: !Equals [!Ref Env, prod]
+
+        Resources:
+          Vpc:
+            Type: AWS::EC2::VPC
+            Properties:
+              CidrBlock: !Ref Cidr
+              Tags: [{ Key: Name, Value: !Sub "shop-${Env}" }]
+          Subnet:
+            Type: AWS::EC2::Subnet
+            Properties:
+              VpcId: !Ref Vpc
+              CidrBlock: !Ref WebCidr
+          WebSg:
+            Type: AWS::EC2::SecurityGroup
+            Properties:
+              GroupDescription: https only
+              VpcId: !Ref Vpc
+              SecurityGroupIngress:
+                - { IpProtocol: tcp, FromPort: 443, ToPort: 443, CidrIp: 0.0.0.0/0 }
+          Web:
+            Type: AWS::EC2::Instance
+            Properties:
+              ImageId: !Ref Ami
+              InstanceType: !If [IsProd, m7i.large, t3.micro]
+              SubnetId: !Ref Subnet
+              SecurityGroupIds: [!Ref WebSg]
+              Tags: [{ Key: env, Value: !Ref Env }]
+          Files:
+            Type: AWS::S3::Bucket
+            DeletionPolicy: Retain
+            UpdateReplacePolicy: Retain
+            Properties:
+              VersioningConfiguration: { Status: !If [IsProd, Enabled, Suspended] }
+
+        Outputs:
+          BucketName: { Value: !Ref Files }
+          WebId: { Value: !Ref Web }
+        EOF
+        cfn-lint stack.yaml && echo "lint ok"
+      explain: "مفيش ولا ID مكتوب بإيدك، والترتيب بيتعرف من `!Ref`."
+      expect: "`lint ok`"
+    - do: اعمل dev و prod.
+      cmd: |
+        up() { aws cloudformation create-stack --stack-name "$1" --template-body file://stack.yaml --parameters "${@:2}" --query StackId --output text && aws cloudformation wait stack-create-complete --stack-name "$1"; }
+        up shop-dev ParameterKey=Env,ParameterValue=dev
+        up shop-prod ParameterKey=Env,ParameterValue=prod ParameterKey=Cidr,ParameterValue=10.50.0.0/16 ParameterKey=WebCidr,ParameterValue=10.50.1.0/24
+        aws cloudformation describe-stacks --query 'Stacks[].[StackName,StackStatus]' --output text
+        aws ec2 describe-instances --query 'Reservations[].Instances[].[Tags[?Key==`env`]|[0].Value,InstanceType]' --output text
+        aws ec2 describe-vpcs --query 'Vpcs[?Tags].CidrBlock' --output text
+      explain: "نفس الملف، وحجم وعناوين مختلفة. وعلى AWS الحقيقي `deploy` أسهل: بيعمل لو مش موجودة وبيعدل لو موجودة. المحاكي مش بيرجع الـ Outputs معاه، فاستخدمنا `create-stack`."
+      expect: "`CREATE_COMPLETE` مرتين، و t3.micro و m7i.large."
+    - do: غير، وشوف قبل ما تنفذ.
+      cmd: |
+        sed 's/FromPort: 443, ToPort: 443/FromPort: 8443, ToPort: 8443/; s/CidrBlock: !Ref WebCidr/CidrBlock: 10.40.2.0\/24/' stack.yaml > v2.yaml
+        aws cloudformation create-change-set --stack-name shop-dev --change-set-name v2 --template-body file://v2.yaml --parameters ParameterKey=Env,ParameterValue=dev --query StackId >/dev/null
+        aws cloudformation describe-change-set --stack-name shop-dev --change-set-name v2 --query 'Changes[].ResourceChange.[Action,LogicalResourceId,ResourceType]' --output text
+        diff stack.yaml v2.yaml
+      explain: "على الحقيقي هتشوف عمود `Replacement`. عنوان الـ Subnet مينفعش يتعدل، فهتطلع `True`: هتتمسح ويتعمل غيرها، والسيرفر جواها معاها. سطر صغير وضرره كبير."
+      expect: "`Modify` على Subnet و WebSg، والفرق في السطرين."
+    - do: ارفض، واقرا الأحداث.
+      cmd: |
+        aws cloudformation delete-change-set --stack-name shop-dev --change-set-name v2
+        aws cloudformation describe-stack-events --stack-name shop-dev --query 'StackEvents[].[ResourceStatus,LogicalResourceId]' --output text | sort | uniq -c | head -5
+        sed 's/t3.micro/t3.mirco/' stack.yaml > typo.yaml; cfn-lint typo.yaml | head -3
+      explain: "الـ Change set مبيغيرش حاجة لحد ما تنفذه. و `cfn-lint` مسك الحرف الغلط في ثانية، بدل ما تستنى Stack تفشل وترجع. و `AllowedValues` بتعمل نفس الحكاية مع الـ Parameters على AWS."
+      expect: "الأحداث، وبعدها خطأ إن `t3.mirco` مش نوع موجود."
+    - do: امسح dev، وشوف مين فضل.
+      cmd: |
+        echo data | aws s3 cp - "s3://$(aws cloudformation describe-stacks --stack-name shop-dev --query 'Stacks[0].Outputs[?OutputKey==`BucketName`].OutputValue' --output text)/keep.txt"
+        aws cloudformation delete-stack --stack-name shop-dev; aws cloudformation wait stack-delete-complete --stack-name shop-dev
+        aws ec2 describe-instances --filters Name=instance-state-name,Values=running --query 'Reservations[].Instances[].Tags[?Key==`env`]|[].Value' --output text
+        aws s3 ls
+      explain: "الشبكة والسيرفر راحوا بأمر واحد بالترتيب الصح. والـ bucket فضل عشان `Retain`. افتكر إنه بقى يتيم ومحدش بيديره."
+      expect: "`prod` بس، والـ 2 buckets لسه موجودين."
+  verify: "ضيف Output فيه عنوان الـ Subnet، ونفذه على prod بـ `deploy --no-execute-changeset` الأول."
+  troubleshooting:
+    - p: "`ROLLBACK_COMPLETE` ومش عارف أعمل deploy تاني."
+      s: "أول إنشاء فشل. الحالة دي مينفعش تتعدل: امسح الـ Stack واعملها من جديد."
+    - p: "`DELETE_FAILED` على bucket."
+      s: "فيه ملفات. فضيه الأول، أو خليه Retain."
+  extra: "قسمه لـ Stack شبكة و Stack تطبيق، واربطهم بـ `Export` و `!ImportValue`."
+  cleanup: |
+    ```Ubuntu
+    aws cloudformation delete-stack --stack-name shop-prod; pkill -f moto_server; rm -r ~/cloud/cfn
+    ```
+  cost: |
+    CloudFormation نفسه من غير تكلفة لموارد AWS. بتدفع على اللي بيعمله. وميزته إن `delete-stack` بيمسح كل حاجة مرة واحدة، بس راجع اللي عليه `Retain` بعدها بإيدك.
+mistakes:
+  - m: "تعدل بإيدك على مورد الـ Stack بيديره."
+    fix: "التحديث الجاي هيرجعه أو يتخانق معاه. عدل الملف."
+  - m: "قاعدة البيانات والتطبيق في Stack واحدة."
+    fix: "افصل اللي بيعيش كتير عن اللي بيتغير كل يوم."
+  - m: "توافق على Change set من غير ما تقرا Replacement."
+    fix: "أي True على حاجة فيها بيانات: قف."
+summary:
+  - Parameters و Resources و Outputs.
+  - "Ref و GetAtt بيحددوا الترتيب."
+  - Change set قبل التنفيذ، وعينك على Replacement.
+  - Retain أو Snapshot للبيانات.
+terms:
+  - { t: Stack, ar: "مجموعة موارد اتعملت من ملف واحد." }
+  - { t: Change Set, ar: "معاينة للفرق قبل التنفيذ." }
+  - { t: Drift, ar: "الواقع اتغير عن الملف." }
+  - { t: Rollback, ar: "رجوع أوتوماتيك لو التحديث فشل." }
+quiz:
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: "Change set فيه `Replacement: True` على RDS. يعني؟"
+    options: [هتتمسح ويتعمل غيرها, تعديل بسيط, مفيش تغيير, هتبقى أسرع]
+    explain: البيانات هتروح لو مفيش Snapshot policy.
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: الجزء الوحيد الإجباري في الـ Template؟
+    options: [Resources, Parameters, Outputs, Conditions]
+    explain: الباقي اختياري.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: إزاي تخلي الـ bucket يفضل بعد مسح الـ Stack؟
+    options: ["`DeletionPolicy: Retain`", "`DependsOn`", "`!Ref`", "اسم ثابت"]
+    explain: ومعاها UpdateReplacePolicy.
+  - kind: tf
+    level: 1
+    ref: 2
+    q: إنشاء Change set بيغير الموارد على طول.
+    answer: false
+    explain: معاينة لحد execute.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: Stack أولها فشلت وبقت ROLLBACK_COMPLETE. تعمل إيه؟
+    options: [تمسحها وتعملها تاني, تعمل update, تستنى, تكلم الدعم]
+    explain: مفيش حاجة سليمة ترجعلها.
+  - kind: bug
+    level: 3
+    ref: 0
+    q: "أول Stack نجحت، والتانية بنفس الملف فشلت: already exists. ليه؟"
+    code: |
+      Files:
+        Type: AWS::S3::Bucket
+        Properties:
+          BucketName: shop-files
+    options: [الاسم ثابت وفريد في العالم, الملف قديم, ناقص Outputs, الـ Region]
+    explain: شيله، أو استخدم Sub باسم الـ Stack.
+  - kind: mcq
+    level: 2
+    ref: 4
+    q: شركة على AWS و Azure و Cloudflare. أداة واحدة للكل؟
+    options: [Terraform, CloudFormation, SAM, user data]
+    explain: CloudFormation لـ AWS.
+  - kind: command
+    level: 1
+    ref: 3
+    q: "امسح الـ Stack اسمها `test`."
+    accept: ["aws cloudformation delete-stack --stack-name test"]
+    explain: بالترتيب العكسي لوحده.
+exercise:
+  q: "اكتب Template لـ SQS queue ومعاها DLQ بعد 5 محاولات، وتطلع عنوان الطابور."
+  answer: |
+    ```yaml
+    Resources:
+      Dead:
+        Type: AWS::SQS::Queue
+        Properties: { MessageRetentionPeriod: 1209600 }
+      Jobs:
+        Type: AWS::SQS::Queue
+        Properties:
+          VisibilityTimeout: 120
+          RedrivePolicy:
+            deadLetterTargetArn: !GetAtt Dead.Arn
+            maxReceiveCount: 5
+    Outputs:
+      Url: { Value: !Ref Jobs }
+    ```
+
+    من `!GetAtt Dead.Arn` عرف لوحده إن Dead تتعمل الأول.
+sources:
+  - { t: "AWS CloudFormation User Guide", url: "https://docs.aws.amazon.com/AWSCloudFormation/latest/UserGuide/" }
+  - { t: "cfn-lint", url: "https://github.com/aws-cloudformation/cfn-lint" }

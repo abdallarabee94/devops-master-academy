@@ -1,0 +1,236 @@
+id: lx-15
+title: الشبكات من Terminal Linux
+en: Linux networking
+level: intermediate
+minutes: 25
+topics: [Linux Networking]
+objectives:
+  - تعرف كارت الشبكة والـ IP والـ Gateway والـ DNS على أي سيرفر
+  - تعرف أنهي برنامج واقف على أنهي بورت
+  - تشخص مشكلة اتصال بالترتيب من تحت لفوق
+  - تفتح وتقفل بورت بـ ufw من غير ما تقفل على نفسك
+simple: |
+  لو طلبت بيتزا ومجاتش، بتسأل بالترتيب: العنوان صح؟ الطريق مفتوح؟ المحل فاتح؟ حد رد على الموبايل؟
+
+  الشبكة نفس الترتيب: **DNS** العنوان، و **Route** الطريق، و **Port** باب المحل، والرد هو البرنامج نفسه.
+why: |
+  "الموقع مش بيفتح" ممكن تبقى 10 مشاكل مختلفة. اللي بيمشي بالترتيب بيوصل في 3 دقايق، واللي بيجرب عشوائي بيقعد ساعات وممكن يكسر حاجة شغالة.
+where: |
+  - تطبيق مش قادر يوصل لقاعدة البيانات.
+  - بورت محجوز وخدمة مش راضية تقوم.
+  - قفل كل البورتات غير المطلوبة على سيرفر جديد.
+example: |
+  تطبيق في Cloud مش واصل للـ Database. الـ `ping` شغال فالكل قال الشبكة سليمة. الأمر `nc -zv db 5432` رد timeout، يعني فيه Firewall بيرمي الطلبات على البورت ده بس. القاعدة اتفتحت في الـ Security Group واشتغل.
+sections:
+  - h: أنا مين على الشبكة؟
+    md: |
+      - `ip a` كروت الشبكة وعناوينها. `lo` هو الجهاز نفسه 127.0.0.1، و `eth0` أو `ens5` الكارت الحقيقي.
+      - `ip route` الطريق. سطر `default via` هو الـ Gateway.
+      - `resolvectl status` أو `cat /etc/resolv.conf` مين الـ DNS.
+      - `/etc/hosts` أسماء محلية بتتقري قبل الـ DNS.
+
+      في Ubuntu Server الإعداد الدايم في ملفات YAML تحت `/etc/netplan/`، وبتجربها بـ `sudo netplan try`، اللي بيرجع لوحده بعد دقيقتين لو مأكدتش. في WSL الـ Windows هو اللي بيدير الشبكة.
+  - h: مين واقف على البورت؟
+    md: |
+      `sudo ss -tlnp` من أهم الأوامر اللي هتحفظها:
+
+      - `-t` TCP و `-l` اللي مستني اتصال و `-n` أرقام مش أسماء و `-p` اسم البرنامج.
+
+      ركز في عمود العنوان:
+
+      - `0.0.0.0:80` مفتوح لأي حد من أي كارت.
+      - `127.0.0.1:5432` للجهاز نفسه بس. حد من بره مش هيوصل مهما فتحت الـ Firewall.
+      - `[::]:80` نفس فكرة 0.0.0.0 على IPv6، وغالبًا IPv4 معاه.
+  - h: التشخيص بالترتيب
+    md: |
+      امشي خطوة خطوة، وأول واحدة تفشل هي مكان المشكلة.
+    diagram:
+      type: flow
+      title: من الاسم للتطبيق
+      items:
+        - { t: الاسم, s: "getent hosts app" }
+        - { t: الطريق, s: "ip route get IP" }
+        - { t: البورت, s: "nc -zv host 443" }
+        - { t: التطبيق, s: "curl -v URL" }
+  - h: اقرا رسالة الفشل
+    md: |
+      كل رسالة بتقولك مكان مختلف:
+
+      - **Could not resolve host:** DNS أو الاسم غلط.
+      - **Connection refused:** وصلت للجهاز ومفيش حد واقف على البورت. شغل الخدمة أو صحح البورت.
+      - **Connection timed out:** محدش رد أصلًا. غالبًا Firewall أو IP غلط أو مفيش طريق.
+      - **No route to host:** مفيش طريق، أو Firewall بيرفض بالشكل ده.
+      - **HTTP 502 أو 500:** الشبكة سليمة والمشكلة في التطبيق.
+
+      > `ping` لوحده مش دليل. فيه سيرفرات كتير قافلة ICMP والموقع شغال، والعكس كمان.
+  - h: ufw، الـ Firewall السهل
+    md: |
+      ```bash
+      sudo ufw allow OpenSSH     # أول حاجة قبل أي حاجة
+      sudo ufw allow 80,443/tcp
+      sudo ufw enable
+      sudo ufw status numbered
+      ```
+
+      الافتراضي بعد التفعيل: الداخل ممنوع والخارج مسموح.
+
+      > لو عملت `enable` على سيرفر بعيد من غير ما تسمح بـ SSH الأول، مش هتقدر ترجع تدخله غير من لوحة الـ Cloud.
+
+      خد بالك: Docker بيفتح بورتاته بقواعد خاصة بيه وبيعدي ufw. هنرجعلها في درس شبكات Docker.
+commands:
+  - c: ip a
+    d: "كروت الشبكة والعناوين. النسخة القصيرة `ip -br a`."
+  - c: ss -tlnp
+    ex: sudo ss -tlnp | grep :80
+    d: البورتات المفتوحة ومين البرنامج اللي عليها.
+  - c: nc -zv
+    ex: nc -zv -w 3 example.com 443
+    d: "بيجرب بورت من غير ما يبعت بيانات. `-w 3` استنى 3 ثواني بس."
+  - c: curl -v
+    ex: curl -v https://example.com
+    d: بيعرض كل مراحل الاتصال من DNS لحد الرد.
+  - c: ufw
+    ex: sudo ufw allow 22/tcp
+    d: "بيدير الـ Firewall. اسمح بـ SSH قبل `enable`."
+  - c: getent hosts
+    ex: getent hosts example.com
+    d: "بيترجم الاسم بنفس طريقة البرامج، يعني بيشوف `/etc/hosts` كمان."
+lab:
+  title: 3 أعطال و 3 رسايل
+  goal: هتعمل بإيدك Refused و DNS Failure وخدمة مقفولة على localhost، وتعرف كل واحدة من رسالتها.
+  tools: [WSL Ubuntu]
+  minutes: 25
+  steps:
+    - do: سطب الأدوات واعرف نفسك.
+      cmd: |
+        sudo apt install -y netcat-openbsd curl > /dev/null
+        ip -br a
+        ip route | head -n 1
+      explain: "`-br` مخرج مختصر. أول سطر في route غالبًا الـ Gateway."
+      expect: "`lo` و `eth0` وعناوينهم، و `default via ...`."
+    - do: العطل الأول، اسم مش موجود.
+      cmd: curl -sS --max-time 5 http://my-app.invalid
+      explain: "نهاية `.invalid` محجوزة للاختبار ومستحيل تكون موجودة."
+      expect: "`Could not resolve host`"
+    - do: ضيف الاسم محليًا، وهتاخد عطل مختلف.
+      cmd: |
+        echo "127.0.0.1 my-app.invalid" | sudo tee -a /etc/hosts
+        getent hosts my-app.invalid
+        curl -sS --max-time 5 http://my-app.invalid:8090
+      explain: الاسم بقى معروف، بس مفيش حد على بورت 8090.
+      expect: "`Failed to connect` أو `Couldn't connect to server`، يعني refused."
+    - do: شغل برنامج على البورت وجرب.
+      cmd: |
+        mkdir -p ~/net-lab && cd ~/net-lab && echo "it works" > index.html
+        python3 -m http.server 8090 --bind 127.0.0.1 > /dev/null 2>&1 &
+        sleep 1
+        curl -s http://my-app.invalid:8090
+        ss -tlnp | grep 8090
+      explain: "`--bind 127.0.0.1` بتخليه للجهاز نفسه بس."
+      expect: "`it works`، وسطر فيه `127.0.0.1:8090`."
+    - do: جرب توصله من عنوان الشبكة بدل localhost.
+      cmd: |
+        MYIP=$(hostname -I | awk '{print $1}')
+        nc -zv -w 3 $MYIP 8090
+      explain: ده تقليد لجهاز تاني بيحاول يوصلك.
+      expect: "`Connection refused` مع إن الخدمة شغالة."
+    - do: صلحها بفتحه على كل الكروت.
+      cmd: |
+        kill %1; sleep 1
+        python3 -m http.server 8090 --bind 0.0.0.0 > /dev/null 2>&1 &
+        sleep 1
+        nc -zv -w 3 $MYIP 8090
+      explain: دي أشهر مشكلة مع قواعد البيانات والتطبيقات جوه Containers.
+      expect: "`succeeded!`"
+  verify: "قدرت تطلع كل رسالة وتقول سببها. كمل الجملة: refused معناها ...، و timed out معناها ..."
+  troubleshooting:
+    - p: "`Address already in use`"
+      s: "البورت محجوز. اعرف مين بـ `sudo ss -tlnp | grep 8090` أو اختار بورت تاني."
+    - p: "`curl` بيعدي على Proxy الشركة."
+      s: "ضيف `--noproxy '*'` للعناوين المحلية."
+  cleanup: |
+    ```Ubuntu
+    kill %1 %2 2>/dev/null
+    sudo sed -i '/my-app.invalid/d' /etc/hosts
+    rm -r ~/net-lab
+    ```
+  extra: "شغل `curl -v https://example.com` وحدد: سطر الـ DNS، وسطر الاتصال، وسطور TLS، والرد."
+mistakes:
+  - m: تفتح الـ Firewall والخدمة واقفة على 127.0.0.1.
+    fix: "بص في `ss -tlnp` الأول. المشكلة في إعداد الخدمة."
+  - m: "تعمل `ufw enable` قبل ما تسمح بـ SSH."
+    fix: "`sudo ufw allow OpenSSH` دايمًا الأول."
+summary:
+  - "الترتيب: اسم، وطريق، وبورت، وتطبيق."
+  - Refused يعني مفيش حد على البورت، و Timeout يعني محدش رد.
+  - "`127.0.0.1` للجهاز بس، و `0.0.0.0` للكل."
+  - "`ss -tlnp` يقولك مين على أنهي بورت."
+terms:
+  - { t: Interface, ar: "كارت شبكة حقيقي أو افتراضي." }
+  - { t: Loopback, ar: "كارت افتراضي بيكلم الجهاز نفسه، 127.0.0.1." }
+  - { t: Listening, ar: "برنامج مستني اتصالات على بورت." }
+  - { t: ufw, ar: "أداة سهلة لإدارة الـ Firewall في Ubuntu." }
+quiz:
+  - kind: scenario
+    level: 1
+    ref: 3
+    q: "`curl: (7) Failed to connect ... Connection refused`. إيه أقرب سبب؟"
+    options: [الخدمة مش شغالة على البورت ده, الـ DNS واقع, مفيش إنترنت, الشهادة منتهية]
+    explain: الجهاز رد وقال مفيش حد هنا.
+  - kind: command
+    level: 1
+    ref: 1
+    q: اكتب الأمر اللي يعرض البورتات TCP المستنية اتصال، بالأرقام، ومعاها اسم البرنامج.
+    accept: ["ss -tlnp", "sudo ss -tlnp", "sudo ss -ltnp", "ss -ltnp", "sudo ss -lntp", "sudo ss -tnlp", "sudo ss -tulpn", "sudo ss -tulnp"]
+    explain: "من غير sudo مش هتشوف برامج مستخدمين تانيين."
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: "`ss` عارض `127.0.0.1:3306` والتطبيق على سيرفر تاني مش قادر يوصل. الحل؟"
+    options:
+      - تخلي MySQL يسمع على عنوان الشبكة وتقيد الوصول بالـ Firewall
+      - تزود الـ RAM
+      - تفتح 3306 في ufw بس
+      - تغير الـ DNS
+    explain: طول ما الخدمة على loopback، الـ Firewall مش هيفرق.
+  - kind: order
+    level: 2
+    ref: 2
+    q: رتب خطوات تشخيص "الموقع مش بيفتح".
+    items: ["الاسم بيتترجم؟", "فيه طريق للـ IP؟", "البورت بيرد؟", "التطبيق بيرد بإيه؟"]
+    explain: كل خطوة معتمدة على اللي قبلها.
+  - kind: tf
+    level: 2
+    ref: 3
+    q: لو ping فشل يبقى الموقع أكيد واقع.
+    answer: false
+    explain: سيرفرات كتير قافلة ICMP. جرب البورت نفسه.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: "`nc -zv db 5432` بيقف 3 ثواني ويقول timed out. تراجع إيه الأول؟"
+    options: [الـ Firewall أو Security Group بين الجهازين, باسورد القاعدة, حجم الجداول, إصدار Python]
+    explain: السكوت معناه فيه حد بيرمي الطلب.
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: على سيرفر Cloud جديد هتفعل ufw. أول أمر؟
+    options: ["`sudo ufw allow OpenSSH`", "`sudo ufw enable`", "`sudo ufw deny 22`", "`sudo reboot`"]
+    explain: عشان ما تقفلش على نفسك.
+  - kind: mcq
+    level: 3
+    ref: 0
+    q: "ليه `getent hosts` أدق من `dig` لما تسأل: التطبيق شايف الاسم ده بأنهي IP؟"
+    options: ["لأنه بيقرا `/etc/hosts` وإعدادات النظام زي البرامج", لأنه أسرع, لأنه بيكلم Google مباشرة, لأن dig بتمسح الـ Cache]
+    explain: "dig بيسأل DNS مباشرة وبيتخطى `/etc/hosts`."
+exercise:
+  q: "زميلك قال: من السيرفر نفسه `curl localhost:3000` شغال، ومن جهازي `http://SERVER_IP:3000` بيدي timeout. اكتب كل الاحتمالات بالترتيب والأمر اللي يأكد كل واحد."
+  answer: |
+    1. **الخدمة على 127.0.0.1:** `ss -tlnp | grep 3000`. بس ده غالبًا بيدي refused مش timeout.
+    2. **ufw قافل:** `sudo ufw status`.
+    3. **Firewall الـ Cloud (Security Group):** من لوحة التحكم. وده الأقرب مع timeout.
+    4. **IP غلط أو خاص:** قارن `ip -br a` بالـ Public IP.
+
+    للتأكيد: شغل `sudo tcpdump -ni any port 3000` على السيرفر وجرب من بره. لو مفيش أي سطر يبقى الطلب مش واصل للسيرفر أصلًا.
+sources:
+  - { t: "ss(8) (Ubuntu Manpages)", url: "https://manpages.ubuntu.com/manpages/noble/en/man8/ss.8.html" }

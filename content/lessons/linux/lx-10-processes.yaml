@@ -1,0 +1,229 @@
+id: lx-10
+title: الـ Processes، مين شغال وإزاي توقفه
+en: Processes
+level: intermediate
+minutes: 25
+topics: [Processes]
+objectives:
+  - تعرض العمليات وتقرا حالتها واستهلاكها
+  - تبعت الإشارة المناسبة وتفرق بين TERM و KILL
+  - تتحكم في العمليات في الخلفية
+  - تتعامل مع Zombie وعملية معلقة
+simple: |
+  كل برنامج شغال ليه **PID**، زي رقم الدور في البنك. تقدر تنادي عليه وتقوله "لو سمحت اقفل" (**SIGTERM**)، فيحفظ شغله ويقفل. أو تطلب الأمن يطلعه حالًا (**SIGKILL**)، من غير فرصة يحفظ حاجة.
+why: |
+  سيرفر بطيء؟ لازم تعرف مين بياكل الموارد. تطبيق مش راضي يقفل؟ لازم توقفه من غير ما تبوظ بياناته. وكل اللي هتتعلمه عن Containers بعدين مبني على إن الـ Container في الأصل Process.
+where: |
+  - تشخيص استهلاك CPU عالي.
+  - إيقاف خدمة معلقة.
+  - فهم ليه `docker stop` بياخد 10 ثواني أحيانًا.
+example: |
+  زميل كان بيوقف قاعدة البيانات بـ `kill -9` لأنها أسرع. يوم من الأيام القاعدة مقامتش غير بعد 40 دقيقة إصلاح لأنها كانت في نص كتابة. الـ TERM كان هياخد 5 ثواني ويقفل نضيف.
+sections:
+  - h: تشوف مين شغال
+    md: |
+      - `ps aux` صورة لحظية لكل العمليات.
+      - `ps -ef --forest` بيوريك مين شغل مين على شكل شجرة.
+      - `top` أو `htop` متابعة حية.
+      - `pgrep -a nginx` البحث بالاسم.
+
+      أعمدة `ps aux` المهمة: `USER`، `PID`، `%CPU`، `%MEM`، `RSS` الذاكرة الفعلية بالكيلو، و `STAT` الحالة.
+    diagram:
+      type: table
+      title: حرف الحالة STAT
+      head: [الحرف, المعنى]
+      rows:
+        - [R, بينفذ أو مستني دوره على الـ CPU]
+        - [S, نايم ومستني حاجة وده الطبيعي]
+        - [D, مستني الـ Disk ومش بيرد على الإشارات]
+        - [T, متوقف مؤقتًا]
+        - [Z, Zombie خلص والأب لسه مقراش نتيجته]
+  - h: الإشارات
+    md: |
+      الأمر `kill` في الحقيقة بيبعت **إشارة**، والقتل واحدة منهم:
+
+      - **15 SIGTERM:** الافتراضي. طلب مهذب، والبرنامج يقدر ينضف ويقفل.
+      - **9 SIGKILL:** الـ Kernel بيشيله فورًا. البرنامج مش بيعرف حتى.
+      - **2 SIGINT:** اللي بيحصل مع Ctrl+C.
+      - **1 SIGHUP:** خدمات كتير بتعتبرها "اقرا إعداداتك من جديد".
+
+      الترتيب الصح: `kill PID`، استنى 10 ثواني، ولو لسه موجود `kill -9 PID`.
+
+      > عملية حالتها D مش هتموت حتى بـ 9، لأنها جوه الـ Kernel مستنية القطع. المشكلة غالبًا في الـ Disk أو شبكة تخزين.
+  - h: الخلفية والمقدمة
+    md: |
+      - `cmd &` يشتغل في الخلفية.
+      - `Ctrl+Z` يوقف اللي قدامك مؤقتًا، و `bg` يكمله في الخلفية، و `fg` يرجعه قدامك.
+      - `jobs` قايمة شغل الـ Terminal دي.
+
+      لو قفلت الـ Terminal، الشغل ده ممكن يموت معاها. لحاجة طويلة على سيرفر استخدم **tmux**، أو اعملها خدمة systemd. و `nohup cmd &` حل سريع.
+  - h: Zombie و Orphan
+    md: |
+      **Zombie:** عملية خلصت بس الأب مسألش عن نتيجتها. مبتاكلش CPU ولا RAM، بس بتحجز رقم. واحدة عادي، ومئات معناها إن الأب فيه مشكلة. متقدرش تقتلها لأنها ميتة، الحل تعيد تشغيل الأب.
+
+      **Orphan:** الأب مات قبل الابن، فالنظام بيسلمه لعملية تتبناه، غالبًا systemd.
+commands:
+  - c: ps aux
+    ex: ps aux --sort=-%cpu | head -n 6
+    d: أكتر 5 عمليات استهلاكًا للـ CPU.
+  - c: pgrep
+    ex: pgrep -a sleep
+    d: "بيدور بالاسم ويطبع الرقم والأمر كامل. `pkill` نفس الفكرة بس بيبعت إشارة."
+  - c: kill
+    ex: kill 1234
+    d: "بيبعت SIGTERM. و `kill -9 1234` يبعت SIGKILL كحل أخير."
+  - c: nice
+    ex: nice -n 10 tar -czf backup.tar.gz data/
+    d: "بيشغل أمر بأولوية أقل عشان ميأثرش على الباقي. الرقم من -20 الأعلى أولوية لـ 19 الأقل."
+  - c: nohup
+    ex: nohup ./long.sh > long.log 2>&1 &
+    d: بيخلي الأمر يكمل بعد ما تقفل الـ Terminal.
+lab:
+  title: عملية مهذبة وعملية عنيدة
+  goal: هتكتب برنامجين، واحد بينضف قبل ما يقفل وواحد بيتجاهل TERM، وتشوف الفرق بنفسك.
+  tools: [WSL Ubuntu]
+  minutes: 25
+  steps:
+    - do: اكتب البرنامج المهذب.
+      cmd: |
+        mkdir -p ~/proc-lab && cd ~/proc-lab
+        cat > polite.sh <<'EOF'
+        #!/bin/bash
+        trap 'echo "saving data... bye" >> polite.log; exit 0' TERM
+        echo "started $$" > polite.log
+        while true; do sleep 1; done
+        EOF
+        chmod +x polite.sh
+      explain: "`trap` بتقول: لو جتلك إشارة TERM نفذ الكلام ده. و `$$` رقم العملية نفسها."
+    - do: شغله ووقفه بأدب.
+      cmd: |
+        ./polite.sh &
+        sleep 1
+        pkill -TERM -f polite.sh
+        sleep 2
+        cat polite.log
+      explain: "`pkill -f` بتدور في سطر الأمر كله. و `-TERM` الإشارة."
+      expect: "`started` وبعدها `saving data... bye`. لحق يحفظ."
+    - do: شغله تاني واقتله بالعافية.
+      cmd: |
+        ./polite.sh &
+        sleep 1
+        pkill -KILL -f polite.sh
+        sleep 1
+        cat polite.log
+      explain: الـ KILL مبيوصلش للبرنامج، فالـ trap ماشتغلتش.
+      expect: "`started` بس. البيانات متحفظتش."
+    - do: اعمل برنامج عنيد بيتجاهل TERM.
+      cmd: |
+        cat > stubborn.sh <<'EOF'
+        #!/bin/bash
+        trap '' TERM
+        while true; do sleep 1; done
+        EOF
+        chmod +x stubborn.sh
+        ./stubborn.sh &
+        sleep 1
+        pkill -TERM -f stubborn.sh
+        sleep 1
+        pgrep -af stubborn.sh
+      explain: "`trap '' TERM` معناها تجاهل الإشارة."
+      expect: العملية لسه موجودة.
+    - do: دلوقتي بس نستخدم الحل الأخير.
+      cmd: |
+        pkill -KILL -f stubborn.sh
+        sleep 1
+        pgrep -af stubborn.sh || echo "gone"
+      explain: مفيش برنامج يقدر يتجاهل KILL.
+      expect: "`gone`"
+    - do: شوف شجرة العمليات.
+      cmd: |
+        sleep 60 &
+        ps -ef --forest | grep -B 1 "[s]leep 60"
+        kill %%
+      explain: "`[s]leep` خدعة عشان `grep` ميلاقيش نفسه. و `kill %%` بتوقف آخر شغل في الخلفية."
+      expect: "`bash` وتحته `sleep 60`."
+  verify: "ملف `polite.log` في التجربة الأولى فيه سطرين وفي التانية سطر. اشرح الفرق في جملة، وهتبقى جاوبت سؤال مقابلات مشهور."
+  troubleshooting:
+    - p: "`pkill` وقفت حاجة تانية."
+      s: "`-f` بتطابق السطر كله. شوف القايمة الأول بـ `pgrep -af الاسم` وبعدها نفذ."
+    - p: لسه فيه عمليات شغالة من التجربة.
+      s: "`pkill -KILL -f stubborn.sh; pkill -f polite.sh`"
+  cleanup: "`rm -r ~/proc-lab`"
+  extra: "شغل حلقة تاكل نواة كاملة مرتين، واحدة عادي وواحدة بـ `nice -n 19`، على جهاز بنواة واحدة أو بـ `taskset -c 0` للاتنين. شوف توزيع الـ CPU في `top`."
+mistakes:
+  - m: "`kill -9` كأول اختيار."
+    fix: ابدأ بـ TERM واستنى. الـ KILL ممكن يسيب بيانات ناقصة وملفات قفل.
+  - m: تشغل حاجة طويلة على سيرفر من SSH عادي.
+    fix: الاتصال لو قطع الأمر بيموت. استخدم tmux أو خدمة.
+summary:
+  - "`ps aux` صورة، و `top` فيديو."
+  - TERM طلب مهذب وبيسمح بالتنضيف، و KILL فوري من غير حفظ.
+  - "`&` و `bg` و `fg` و `jobs` للتحكم في الخلفية."
+  - الـ Zombie ميتة أصلًا، والمشكلة في الأب.
+terms:
+  - { t: Signal, ar: "رسالة قصيرة بتتبعت لعملية." }
+  - { t: Zombie, ar: "عملية خلصت ولسه رقمها محجوز." }
+  - { t: Daemon, ar: "عملية شغالة في الخلفية من غير Terminal." }
+  - { t: Niceness, ar: "رقم بيحدد أولوية العملية على الـ CPU." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: "`kill 500` من غير خيارات بتبعت إيه؟"
+    options: [SIGTERM, SIGKILL, SIGHUP, SIGINT]
+    explain: رقم 15، الطلب المهذب.
+  - kind: tf
+    level: 1
+    ref: 1
+    q: البرنامج يقدر يتجاهل SIGKILL لو مبرمج على كده.
+    answer: false
+    explain: الـ Kernel هو اللي بينفذها، والبرنامج ملوش رأي.
+  - kind: order
+    level: 1
+    ref: 1
+    q: رتب إيقاف عملية معلقة بشكل صح.
+    items: ["تعرف الـ PID بـ `pgrep` أو `ps`", "`kill PID`", تستنى كام ثانية وتتأكد, "`kill -9 PID` لو لسه موجودة"]
+    explain: الحل العنيف في الآخر.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: عملية حالتها D ومش بتموت حتى بـ kill -9. تدور فين؟
+    options: [في الـ Disk أو التخزين الشبكي, في كود البرنامج, في الباسورد, في الـ DNS]
+    explain: D معناها مستنية رد من القطع جوه الـ Kernel.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: فيه 300 Zombie أبوهم عملية رقم 900. الحل؟
+    options: [إعادة تشغيل العملية 900 وإصلاحها, "`kill -9` لكل Zombie", زيادة الـ RAM, مسح `/tmp`]
+    explain: الـ Zombie ميتة، والأب هو اللي مش بيقرا نتايجهم.
+  - kind: command
+    level: 2
+    ref: 2
+    q: "اكتب الأمر اللي يعرض الشغل اللي في خلفية الـ Terminal الحالي."
+    accept: [jobs, "jobs -l"]
+    explain: "وبعدها `fg %1` يرجع رقم 1 قدامك."
+  - kind: code
+    level: 2
+    ref: 1
+    q: "`docker stop` بيبعت TERM ويستنى 10 ثواني وبعدها KILL. السكريبت ده جوه Container، هيقفل إزاي؟"
+    code: |
+      #!/bin/bash
+      trap '' TERM
+      while true; do sleep 1; done
+    options: [بعد 10 ثواني بالـ KILL, فورًا بالـ TERM, مش هيقفل أبدًا, بيقفل قبل ما يبدأ]
+    explain: متجاهل TERM، فلازم يستنى المهلة كلها.
+  - kind: scenario
+    level: 3
+    ref: 2
+    q: "بدأت نقل بيانات هياخد 3 ساعات على سيرفر بعيد، والنت عندك بيقطع. الأصح؟"
+    options: [تشغله جوه tmux, تشغله عادي وتقعد جنبه, "`kill -9` كل شوية", تقفل اللابتوب]
+    explain: tmux عايش على السيرفر، وترجع تتصل بيه.
+exercise:
+  q: "سيرفر الـ CPU فيه 100%. اكتب 4 أوامر بالترتيب توصل بيهم للسبب وتتصرف من غير ما تأذي حاجة."
+  answer: |
+    1. `uptime` أقارن الـ Load بعدد الأنوية من `nproc`.
+    2. `ps aux --sort=-%cpu | head` أعرف مين.
+    3. `ps -o pid,ppid,user,lstart,cmd -p PID` هو إيه، ومن إمتى، ومين شغله.
+    4. لو خدمة معروفة أقرا الـ Log بتاعها وأعيد تشغيلها بـ `systemctl restart`. ولو عملية مجهولة ومتأكد إنها مش مهمة، `kill PID`.
+sources:
+  - { t: "signal(7) (Ubuntu Manpages)", url: "https://manpages.ubuntu.com/manpages/noble/en/man7/signal.7.html" }

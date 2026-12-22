@@ -1,0 +1,354 @@
+id: prog-18
+course: python
+title: "الـ APIs ومكتبة requests"
+en: Working with APIs using requests
+level: intermediate
+minutes: 25
+topics: [APIs, Python Requests]
+prereqs: [prog-17]
+objectives:
+  - تفهم إزاي REST API بيتكلم
+  - تقرا وتبعت بيانات بـ requests
+  - تتعامل مع Timeout و Retry والصفحات
+  - تحط الـ Token في مكانه الصح
+simple: |
+  الـ API شباك خدمة: بتقدم طلب بشكل محدد، وبيرجعلك رد بشكل محدد. مش محتاج تعرف إيه اللي ورا الشباك.
+why: |
+  كل أداة في DevOps ليها API: ‏GitHub و AWS و Grafana و Slack و Kubernetes نفسه. اللي بيعرف يكلم API يقدر يوصل أي حاجة بأي حاجة.
+where: |
+  - تفتح Ticket أوتوماتيك وقت عطل.
+  - تجيب حالة الـ Pipelines.
+  - تبعت تنبيه لـ Slack أو Telegram.
+example: |
+  سكريبت بيسأل API من غير `timeout`. الـ API علق، والسكريبت فضل مستني 9 ساعات، والمواعيد اللي بعده كلها وقفت. مكتبة requests ملهاش Timeout افتراضي، لازم تكتبه أنت.
+sections:
+  - h: شكل REST
+    md: |
+      عنوان بيمثل حاجة، و Method بتقول هتعمل فيها إيه:
+    diagram:
+      type: table
+      title: نفس العنوان بأفعال مختلفة
+      head: [الطلب, المعنى, الرد المعتاد]
+      rows:
+        - ["GET /servers", "هات القايمة", "200"]
+        - ["GET /servers/7", "هات واحد", "200 أو 404"]
+        - ["POST /servers", "اعمل جديد", "201"]
+        - ["PATCH /servers/7", "عدل جزء", "200"]
+        - ["DELETE /servers/7", "امسح", "204"]
+  - h: requests
+    md: |
+      ```python
+      import requests
+
+      r = requests.get(
+          "https://api.example.com/servers",
+          params={"zone": "a"},                      # ?zone=a
+          headers={"Authorization": f"Bearer {token}"},
+          timeout=10,
+      )
+      r.raise_for_status()                           # error for 4xx and 5xx
+      servers = r.json()
+
+      requests.post(url, json={"name": "web03"}, timeout=10)
+      ```
+
+      `json=` بيحول الـ dict وبيحط `Content-Type` لوحده.
+  - h: الأخطاء
+    md: |
+      - `ConnectionError` السيرفر مش بيرد.
+      - `Timeout` رد متأخر.
+      - `HTTPError` من `raise_for_status`.
+
+      كلهم تحت `requests.RequestException`.
+
+      ومين يتعاد؟ **429** و **5xx** ومشاكل الشبكة: آه، بانتظار بيزيد. **400** و **401** و **404**: لأ، الطلب نفسه غلط.
+
+      > POST اللي بيعمل حاجة جديدة متعيدوش بشكل أعمى. ممكن الأول وصل والرد هو اللي ضاع، فتعمل اتنين.
+  - h: Session و Retry
+    md: |
+      ```python
+      from requests.adapters import HTTPAdapter
+      from urllib3.util.retry import Retry
+
+      s = requests.Session()
+      s.headers["Authorization"] = f"Bearer {token}"
+      s.mount("https://", HTTPAdapter(max_retries=Retry(
+          total=4, backoff_factor=0.5, status_forcelist=[429, 502, 503, 504])))
+      ```
+
+      الـ Session بيعيد استخدام نفس الاتصال، فالطلبات الكتير أسرع. والـ Retry هنا بيعيد GET و PUT و DELETE، ومش بيعيد POST.
+  - h: الصفحات والـ Tokens
+    md: |
+      الـ API مش هيديك 10,000 نتيجة مرة واحدة. فيه `page` أو `next`، ولازم تلف لحد ما تخلص.
+
+      والـ Token:
+
+      ```python
+      token = os.environ["API_TOKEN"]
+      ```
+
+      لا في الكود، ولا في Git، ولا في الـ Log. وبأقل صلاحية تكفي.
+commands:
+  - c: requests.get
+    ex: "requests.get(url, timeout=10).json()"
+    d: "طلب قراية. ومتنساش `timeout`."
+  - c: raise_for_status()
+    d: "بيرمي خطأ لو الرد 4xx أو 5xx. من غيره الكود هيكمل على صفحة خطأ."
+  - c: requests.Session
+    d: اتصال و Headers مشتركة لكذا طلب.
+  - c: curl -s URL | jq
+    ex: "curl -s localhost:8300/servers | jq '.items[0]'"
+    d: جرب الـ API بإيدك قبل ما تكتب الكود.
+lab:
+  title: عميل API كامل
+  goal: "هتشغل API محلي بيتعب ساعات وبيقسم النتايج صفحات، وتكتب عميل بيتعامل معاه صح."
+  tools: [WSL Ubuntu, Python 3, requests]
+  minutes: 30
+  steps:
+    - do: شغل API للتجربة.
+      cmd: |
+        mkdir -p ~/py/api && cd ~/py/api && python3 -m venv .venv && source .venv/bin/activate
+        pip install -q requests
+        cat > server.py <<'EOF'
+        """A practice API: needs a token, pages of 10, fails every 3rd request."""
+        import json
+        import time
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from urllib.parse import parse_qs, urlparse
+
+        DATA = [{"id": i, "name": f"srv{i:02}", "status": "down" if i % 11 == 0 else "up"} for i in range(1, 36)]
+        calls = 0
+
+
+        class Api(BaseHTTPRequestHandler):
+            def send(self, code, body):
+                raw = json.dumps(body).encode()
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def do_GET(self):
+                global calls
+                calls += 1
+                url = urlparse(self.path)
+                if url.path == "/slow":
+                    time.sleep(5)
+                    return self.send(200, {})
+                if self.headers.get("Authorization") != "Bearer lab-token":
+                    return self.send(401, {"error": "bad token"})
+                if calls % 3 == 0:
+                    return self.send(503, {"error": "try again"})
+                if url.path == "/servers":
+                    page = int(parse_qs(url.query).get("page", ["1"])[0])
+                    part = DATA[(page - 1) * 10:page * 10]
+                    return self.send(200, {"items": part, "next": page + 1 if page * 10 < len(DATA) else None})
+                self.send(404, {"error": "not found"})
+
+            def do_POST(self):
+                body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                self.send(201, {"ticket": 101, "title": body["title"]})
+
+            def log_message(self, *args):
+                pass
+
+
+        ThreadingHTTPServer(("127.0.0.1", 8300), Api).serve_forever()
+        EOF
+        python server.py 2>/dev/null & echo $! > server.pid; sleep 1
+        curl -s -w ' %{http_code}\n' localhost:8300/servers
+        curl -s -w ' %{http_code}\n' -H 'Authorization: Bearer lab-token' 'localhost:8300/servers?page=4' | tail -c 90
+      explain: "أول حاجة مع أي API: جربه بـ curl. من غير Token رفض، وبالـ Token رد."
+      expect: "`401` وبعدها آخر صفحة و `\"next\": null` و `200`."
+    - do: شوف اللي بيحصل من غير احتياط.
+      cmd: |
+        python - <<'EOF'
+        import requests
+        h = {"Authorization": "Bearer lab-token"}
+        for i in range(3):
+            r = requests.get("http://localhost:8300/servers", headers=h, timeout=3)
+            print(r.status_code, list(r.json()))
+        try:
+            requests.get("http://localhost:8300/slow", timeout=1)
+        except requests.Timeout:
+            print("gave up after 1 second")
+        EOF
+      explain: "طلب من كل 3 بيرجع 503. ولو كتبت `r.json()[\"items\"]` على طول هتاخد KeyError غامض."
+      expect: "واحد منهم `503 ['error']`، وآخر سطر `gave up after 1 second`."
+    - do: اكتب العميل الصح.
+      cmd: |
+        cat > client.py <<'EOF'
+        """Lists servers that are down and opens a ticket."""
+        import os
+        import sys
+
+        import requests
+        from requests.adapters import HTTPAdapter
+        from urllib3.util.retry import Retry
+
+        BASE = os.environ.get("API_URL", "http://localhost:8300")
+
+
+        def make_session(token: str) -> requests.Session:
+            s = requests.Session()
+            s.headers["Authorization"] = f"Bearer {token}"
+            retry = Retry(total=4, backoff_factor=0.2, status_forcelist=[429, 502, 503, 504])
+            s.mount("http://", HTTPAdapter(max_retries=retry))
+            s.mount("https://", HTTPAdapter(max_retries=retry))
+            return s
+
+
+        def all_servers(s: requests.Session):
+            page = 1
+            while page:
+                r = s.get(f"{BASE}/servers", params={"page": page}, timeout=5)
+                r.raise_for_status()
+                body = r.json()
+                yield from body["items"]
+                page = body["next"]
+
+
+        def main() -> int:
+            token = os.environ.get("API_TOKEN")
+            if not token:
+                sys.exit("set API_TOKEN first")
+            s = make_session(token)
+            try:
+                servers = list(all_servers(s))
+                down = [x["name"] for x in servers if x["status"] == "down"]
+                print(f"{len(servers)} servers, down: {', '.join(down) or 'none'}")
+                if down:
+                    r = s.post(f"{BASE}/tickets", json={"title": f"{len(down)} servers down"}, timeout=5)
+                    r.raise_for_status()
+                    print("ticket", r.json()["ticket"])
+            except requests.HTTPError as e:
+                sys.exit(f"API said {e.response.status_code}: {e.response.text[:100]}")
+            except requests.RequestException as e:
+                sys.exit(f"cannot reach the API: {type(e).__name__}")
+            return 0
+
+
+        if __name__ == "__main__":
+            sys.exit(main())
+        EOF
+        API_TOKEN=lab-token python client.py
+      explain: "الـ Retry تعامل مع الـ 503 في صمت، و `yield from` لف على كل الصفحات."
+      expect: "`35 servers, down: srv11, srv22, srv33` و `ticket 101`."
+    - do: جرب الحالات الفاشلة.
+      cmd: |
+        python client.py; echo "exit $?"
+        API_TOKEN=wrong python client.py; echo "exit $?"
+        API_TOKEN=x API_URL=http://localhost:1 python client.py; echo "exit $?"
+        kill $(cat server.pid)
+      explain: كل فشل ليه رسالة سطر واحد يتفهم.
+      expect: "`set API_TOKEN first` و `API said 401` و `cannot reach the API`، والـ 3 بـ exit 1."
+  verify: "ضيف `--status up|down` للعميل، وسجل: ليه الـ Retry مش بيعيد الـ POST؟"
+  troubleshooting:
+    - p: "`JSONDecodeError`"
+      s: "الرد مش JSON، غالبًا صفحة خطأ HTML. اطبع `r.status_code` و `r.text[:200]`."
+    - p: "`SSLError: certificate verify failed`"
+      s: "متستخدمش `verify=False`. سطب شهادة الشركة أو حدد `verify=\"/path/ca.pem\"`."
+    - p: "`Address already in use`"
+      s: "السيرفر لسه شغال من مرة فاتت: `pkill -f server.py`."
+  extra: "GitHub بيسمح بقراية بيانات عامة من غير Token. جرب `https://api.github.com/repos/python/cpython` واطبع عدد النجوم، وبص على Header اسمه `X-RateLimit-Remaining`."
+  cleanup: |
+    ```Ubuntu
+    rm -r ~/py/api
+    ```
+mistakes:
+  - m: طلب من غير timeout.
+    fix: "`timeout=` في كل نداء."
+  - m: "تستخدم `r.json()` من غير ما تراجع الحالة."
+    fix: "`r.raise_for_status()` الأول."
+  - m: "طباعة الـ Headers في الـ Log."
+    fix: "فيها الـ Token. اطبع العنوان والحالة بس."
+summary:
+  - العنوان حاجة، والـ Method فعل.
+  - "timeout و raise_for_status في كل طلب."
+  - عيد 429 و 5xx بس، وبانتظار بيزيد.
+  - لف على كل الصفحات.
+  - الـ Token من البيئة.
+terms:
+  - { t: REST, ar: "أسلوب APIs بيستخدم عناوين و HTTP Methods." }
+  - { t: Endpoint, ar: "عنوان واحد في الـ API." }
+  - { t: Pagination, ar: "تقسيم النتايج على صفحات." }
+  - { t: Rate Limit, ar: "حد لعدد الطلبات في وقت معين." }
+  - { t: Bearer Token, ar: "مفتاح بيتبعت في Header الـ Authorization." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: عاوز تعمل سيرفر جديد من الـ API. أنهي Method؟
+    options: [POST, GET, DELETE, HEAD]
+    explain: والرد المعتاد 201.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: الـ API رد 401. الكود يعمل إيه؟
+    options: [يقف ويقول الـ Token غلط, يعيد 10 مرات, يستنى دقيقة ويعيد, يكمل]
+    explain: الإعادة مش هتصلح Token.
+  - kind: bug
+    level: 1
+    ref: 1
+    q: "إيه اللي ناقص وممكن يعلق البرنامج للأبد؟"
+    code: |
+      r = requests.get("https://api.example.com/jobs")
+    options: ["`timeout`", "`json=`", "`verify=False`", "`print`"]
+    explain: requests مفيهاش حد افتراضي.
+  - kind: tf
+    level: 1
+    ref: 1
+    q: "`requests.get` بترمي Exception لوحدها لو الرد 500."
+    answer: false
+    explain: "لازم `raise_for_status()`."
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: السكريبت بيقول عندك 100 Repo، وأنت عندك 340. ليه؟
+    options: [بيقرا أول صفحة بس, الـ Token منتهي, الـ API غلط, ناقص sudo]
+    explain: لف لحد ما مفيش next.
+  - kind: mcq
+    level: 3
+    ref: 2
+    q: ليه إعادة POST خطيرة؟
+    options: [ممكن الأول يكون نجح فتعمل حاجتين, POST أبطأ, مفيهاش JSON, بتمسح البيانات]
+    explain: "وبعض الـ APIs بتحلها بـ Idempotency Key."
+  - kind: fill
+    level: 2
+    ref: 2
+    q: "كود HTTP اللي معناه طلبات كتير أوي، استنى؟"
+    accept: ["429"]
+    explain: "وغالبًا معاه Header اسمه Retry-After."
+  - kind: code
+    level: 2
+    ref: 1
+    q: "العنوان اللي هيتبعت؟"
+    code: |
+      requests.get("http://x/s", params={"a": 1, "b": "z"})
+    options: ["http://x/s?a=1&b=z", "http://x/s/1/z", "http://x/s", "http://x/s?params"]
+    explain: وبيعمل encoding للحروف الخاصة كمان.
+exercise:
+  q: "اكتب `wait_for(url, seconds)` بتستنى لحد ما العنوان يرد 200، وترجع True، أو False لو الوقت خلص. دي بتتستخدم بعد كل نشر."
+  answer: |
+    ```python
+    import time
+    import requests
+
+    def wait_for(url, seconds=60):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            try:
+                if requests.get(url, timeout=3).status_code == 200:
+                    return True
+            except requests.RequestException:
+                pass
+            time.sleep(1)
+        return False
+    ```
+
+    هنا `pass` مقبولة: الفشل متوقع والسيرفر لسه بيقوم، وعندنا حد وقت.
+sources:
+  - { t: "Requests: Quickstart", url: "https://requests.readthedocs.io/en/latest/user/quickstart/" }
+  - { t: "MDN: HTTP request methods", url: "https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Methods" }
+  - { t: "GitHub REST API", url: "https://docs.github.com/en/rest" }

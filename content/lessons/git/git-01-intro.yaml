@@ -1,0 +1,208 @@
+id: git-01
+title: ليه Git؟ وتجهيزه على جهازك
+en: Version control and Git setup
+level: beginner
+minutes: 20
+topics: [Version Control, Git Installation, Git Configuration]
+objectives:
+  - تشرح يعني إيه Version Control وليه أي فريق محتاجه
+  - تفرق بين Git و GitHub
+  - تسطب Git وتظبط اسمك وإيميلك والفرع الافتراضي
+  - تعمل أول Repository وتفهم الفولدر المخفي
+simple: |
+  فاكر ملفات `بحث نهائي`، و `بحث نهائي 2`، و `بحث نهائي والله أخر واحد`؟
+
+  **Git** بيخليك تحتفظ بملف واحد، ويفتكر هو كل النسخ القديمة: مين غير، وامتى، وليه. ولو كسرت حاجة ترجع لأي لحظة. زي الـ Save Point في الألعاب.
+why: |
+  في DevOps كل حاجة ملفات: كود، و Dockerfile، وإعدادات سيرفرات، وتعريف البنية التحتية كلها. لو مش في Git محدش عارف مين غير إيه، ومفيش طريق رجوع ساعة العطل. وكل Pipeline بتبدأ من `git push`.
+where: |
+  - كود أي فريق.
+  - ملفات Terraform و Kubernetes و Ansible.
+  - توثيق وسكريبتات الـ Operations.
+example: |
+  سيرفر Nginx وقف بعد تعديل. الإعداد كان بيتعدل على السيرفر مباشرة ومحدش فاكر كان إزاي. بعدها حطوا فولدر الإعدادات في Git. المرة اللي بعدها الرجوع خد أمر واحد و 20 ثانية.
+sections:
+  - h: يعني إيه Version Control؟
+    md: |
+      نظام بيسجل التغييرات على ملفاتك مع الوقت. وبيجاوب على 4 أسئلة:
+
+      - إيه اللي اتغير بالظبط؟
+      - مين غيره وامتى؟
+      - ليه؟ من رسالة التغيير.
+      - إزاي أرجع للي قبله؟
+
+      وبيخلي 10 أشخاص يعدلوا في نفس المشروع من غير ما حد يمسح شغل التاني.
+  - h: Git غير GitHub
+    md: |
+      - **Git** برنامج على جهازك. شغال من غير إنترنت.
+      - **GitHub** موقع بيستضيف مشاريع Git، وعليه حاجات فوق Git: Pull Requests و Issues و Actions. وفيه بدايل زي GitLab و Azure Repos.
+
+      Git من النوع الموزع (**Distributed**). يعني كل واحد عنده نسخة كاملة بالتاريخ كله، مش آخر نسخة بس.
+  - h: الـ Repository
+    md: |
+      فولدر عادي جواه فولدر مخفي اسمه `.git`، وده فيه كل التاريخ.
+
+      - امسح `.git` والتاريخ كله راح، والملفات الحالية فضلت.
+      - امسح ملفات الشغل وسيب `.git`، وتقدر ترجعهم كلهم.
+
+      > متعملش `git init` في فولدر الـ Home بتاعك كله. اعمله جوه فولدر المشروع بس.
+  - h: الإعدادات
+    md: |
+      كل Commit بيتكتب عليه اسمك وإيميلك، فلازم تظبطهم مرة.
+
+      فيه مستويات، والأقرب بيكسب:
+
+      - `--global` لكل مشاريعك، في ملف `~/.gitconfig`.
+      - `--local` للمشروع ده بس، في `.git/config`. مفيد لو مشروع الشغل بإيميل تاني.
+
+      الإيميل هيظهر لأي حد يشوف المشروع. لو مش عاوزه يبان، GitHub بيديك عنوان شكله `ID+username@users.noreply.github.com` من إعدادات الإيميل عندك.
+  - h: Windows ولا WSL؟
+    md: |
+      اشتغل من WSL. ليه؟
+
+      - نفس البيئة اللي على السيرفرات.
+      - سرعة أعلى، بس بشرط المشروع يبقى في `~/` مش في `/mnt/c`.
+      - مفيش مشاكل نهاية السطور بين Windows (CRLF) و Linux (LF)، ودي بتكسر سكريبتات Bash.
+commands:
+  - c: git --version
+    d: بيتأكد إن Git متسطب وبيعرض الإصدار.
+  - c: git config --global
+    ex: git config --global user.name "Sara Ali"
+    d: بيظبط إعداد لكل مشاريعك.
+  - c: git config --list
+    ex: git config --list --show-origin
+    d: كل الإعدادات وكل واحد جاي من أنهي ملف.
+  - c: git init
+    ex: git init my-project
+    d: بيعمل Repository جديد.
+  - c: git help
+    ex: git help commit
+    d: دليل أي أمر من غير إنترنت. اخرج بـ q.
+lab:
+  title: جهز Git وافتح أول Repository
+  goal: هتسطب Git وتظبطه، وتعمل Repository، وتبص جواه عشان تعرف إنه مش سحر.
+  tools: [WSL Ubuntu]
+  minutes: 15
+  steps:
+    - do: سطب واتأكد.
+      cmd: |
+        sudo apt install -y git > /dev/null
+        git --version
+      explain: "Ubuntu غالبًا جاي بـ Git أصلًا، والأمر هيقولك إنه موجود."
+      expect: "`git version 2.` وأرقام."
+    - do: ظبط هويتك. غير الاسم والإيميل لبياناتك.
+      cmd: |
+        git config --global user.name "Your Name"
+        git config --global user.email "you@example.com"
+        git config --global init.defaultBranch main
+        git config --global core.editor nano
+        git config --global --list
+      explain: "`init.defaultBranch main` بيخلي أول فرع اسمه main زي GitHub."
+      expect: الأربع إعدادات بقيمهم.
+    - do: اعمل أول Repository.
+      cmd: |
+        mkdir -p ~/git-lab && cd ~/git-lab
+        git init first && cd first
+        git status
+      explain: "`git status` أكتر أمر هتستخدمه. بيقولك أنت فين وإيه اللي مستني."
+      expect: "`On branch main` و `No commits yet`."
+    - do: بص على اللي جوه الفولدر المخفي.
+      cmd: |
+        ls -A
+        ls .git
+        cat .git/HEAD
+      explain: "`HEAD` بيقول أنت واقف على أنهي فرع دلوقتي."
+      expect: "`.git` بس في الأول، وبعدها ملفات زي `HEAD` و `config` و `objects`، و `ref: refs/heads/main`."
+    - do: ادي للمشروع ده إيميل مختلف عن الباقي.
+      cmd: |
+        git config user.email "work@example.com"
+        git config user.email
+        git config --show-origin user.email
+        cd .. && git config user.email
+      explain: "من غير `--global` الإعداد بيتحفظ للمشروع ده بس."
+      expect: "`work@example.com` جوه المشروع ومصدره `.git/config`، وبره المشروع إيميلك العام."
+  verify: "شغل `git config --global user.name` ولازم يطلع اسمك. وقول: لو مسحت `.git`، إيه اللي هيضيع؟"
+  troubleshooting:
+    - p: "`fatal: not a git repository`"
+      s: "أنت مش جوه فولدر المشروع. اعمل `cd` ليه، أو `git init` لو لسه."
+    - p: "كتبت الإيميل غلط."
+      s: "شغل نفس أمر `git config` تاني بالقيمة الصح، وهي هتستبدل القديمة. الـ Commits القديمة مش هتتغير."
+  extra: "ضيف اختصار: `git config --global alias.st 'status -sb'`، وجرب `git st`."
+  cleanup: |
+    ```Ubuntu
+    rm -rf ~/git-lab
+    ```
+mistakes:
+  - m: "تعمل `git init` في فولدر الـ Home."
+    fix: "امسح `~/.git` بحذر بعد ما تتأكد بـ `ls ~/.git`، واعمل init جوه المشروع."
+  - m: تفتكر إن المشروع اتحفظ على GitHub لمجرد إنك عملت init.
+    fix: "كل ده على جهازك بس، لحد ما توصله بـ Remote وتعمل push."
+summary:
+  - Git بيسجل كل تغيير ومين عمله وليه.
+  - Git برنامج على جهازك، و GitHub موقع استضافة.
+  - "الفولدر `.git` هو التاريخ كله."
+  - الاسم والإيميل بيتكتبوا على كل Commit.
+terms:
+  - { t: Version Control, ar: "تسجيل نسخ الملفات مع الوقت." }
+  - { t: Repository, ar: "مشروع Git، ملفات وتاريخها." }
+  - { t: Distributed, ar: "كل واحد معاه نسخة كاملة بالتاريخ." }
+  - { t: HEAD, ar: "المكان اللي واقف عليه دلوقتي." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: الفرق بين Git و GitHub؟
+    options: ["Git برنامج على جهازك، و GitHub موقع بيستضيف المشاريع", نفس الحاجة, "Git لـ Linux و GitHub لـ Windows", "GitHub أقدم"]
+    explain: تقدر تستخدم Git سنين من غير GitHub.
+  - kind: tf
+    level: 1
+    ref: 1
+    q: "محتاج إنترنت عشان تعمل Commit."
+    answer: false
+    explain: كله على جهازك. الإنترنت للـ push والـ pull بس.
+  - kind: command
+    level: 1
+    ref: 3
+    q: "اكتب أمر يخلي اسمك `Sara` في كل المشاريع."
+    accept: ["git config --global user.name Sara", "git config --global user.name \"Sara\"", "git config --global user.name 'Sara'"]
+    explain: "من غير `--global` هيبقى للمشروع الحالي بس."
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: "حد مسح فولدر `.git` بالغلط. إيه اللي ضاع؟"
+    options: [التاريخ كله من على الجهاز ده، والملفات الحالية موجودة, كل الملفات, ولا حاجة, آخر Commit بس]
+    explain: لو فيه نسخة على GitHub تقدر تعمل clone من جديد.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: "عندك إيميل عام، وعاوز مشروع واحد بإيميل الشغل. تعمل إيه؟"
+    options: ["`git config user.email` جوه المشروع", "`git config --global` تاني", تعمل حساب Windows جديد, تعدل كل Commit بإيدك]
+    explain: الإعداد المحلي بيكسب العام.
+  - kind: fill
+    level: 1
+    ref: 2
+    q: الأمر اللي بيحول فولدر عادي لـ Repository هو git إيه؟
+    accept: [init, "git init"]
+    explain: بيعمل الفولدر المخفي.
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: "سكريبت Bash اتكتب على Windows وعلى السيرفر بيقول `bad interpreter: /bin/bash^M`. السبب؟"
+    options: [نهاية السطور CRLF بدل LF, الـ bash مش متسطب, الصلاحيات, الملف فاضي]
+    explain: "`^M` هي الـ CR. اشتغل من WSL أو ظبط المحرر على LF."
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: ليه ملفات إعداد السيرفرات لازم تبقى في Git؟
+    options: [عشان نعرف مين غير إيه ونرجع بسرعة, عشان السيرفر يبقى أسرع, عشان التشفير, لأنه إجباري من Linux]
+    explain: ومن غير باسوردات جواها طبعًا.
+exercise:
+  q: "اكتب لصاحبك في 5 سطور ليه يستخدم Git بدل ما ينسخ الفولدر كل يوم باسم جديد."
+  answer: |
+    1. بتعرف الفرق بين أي نسختين بالسطر، مش محتاج تقارن بعينك.
+    2. كل نسخة معاها سبب مكتوب.
+    3. مساحة أقل، لأن الملفات اللي متغيرتش مبتتنسخش.
+    4. تقدر تجرب فكرة في فرع لوحده وترميها لو معجبتكش.
+    5. كذا حد يشتغلوا مع بعض من غير ما حد يمسح شغل حد.
+sources:
+  - { t: "Pro Git: Getting Started", url: "https://git-scm.com/book/en/v2/Getting-Started-About-Version-Control" }

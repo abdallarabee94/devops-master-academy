@@ -1,0 +1,181 @@
+# أسئلة تحديد المستوى. أول اختيار في كل سؤال هو الإجابة الصح، والتطبيق بيلخبط الترتيب.
+areas:
+  - id: it
+    ar: أساسيات الـ IT
+    en: IT Fundamentals
+    stage: it
+    questions:
+      - q: فاتح 30 تاب في المتصفح والجهاز بقى بطيء جدًا، بس أول ما تقفلهم يرجع سريع. إيه أول جزء تشك إنه خلص؟
+        options: [الـ RAM, الـ SSD, الـ BIOS, الـ GPU]
+        explain: البرامج المفتوحة بتقعد في الـ RAM. لما تخلص، النظام بينقل لـ Disk أبطأ منها بكتير.
+      - q: عاوز تشغل Ubuntu كنظام كامل بـ Kernel خاص بيه جوه Windows. محتاج إيه؟
+        options: [Virtual Machine بـ Hypervisor, Driver للشاشة, متصفح حديث, تقسيم الـ RAM لـ Partitions]
+        level: 2
+        explain: الـ Hypervisor هو اللي بيشغل نظام كامل فوق نظام تاني. WSL 2 نفسه بيستخدم Virtual Machine خفيفة.
+      - q: في نموذج الـ Cloud اللي بتأجر فيه سيرفر وتدير أنت نظام التشغيل والتطبيق، اسمه إيه؟
+        options: [IaaS, SaaS, PaaS, FaaS]
+        level: 3
+        explain: في IaaS الشركة بتديك البنية التحتية، وأنت مسؤول من نظام التشغيل وطالع.
+  - id: net
+    ar: الشبكات
+    en: Networking
+    stage: net
+    questions:
+      - q: إيه وظيفة الـ DNS؟
+        options: [بيحول اسم الموقع لعنوان IP, بيشفر البيانات بينك وبين الموقع, بيوزع عناوين IP على الأجهزة, بيمنع الفيروسات]
+        explain: توزيع عناوين IP شغل الـ DHCP، والتشفير شغل TLS.
+      - q: كام جهاز تقدر تديله عنوان في الشبكة `192.168.1.0/24`؟
+        options: ['254', '256', '24', '255']
+        level: 2
+        explain: فيها 256 عنوان، بنشيل عنوان الشبكة نفسها وعنوان الـ Broadcast، يتبقى 254.
+      - q: موقعك بيفتح بالـ IP ومش بيفتح بالاسم. فين المشكلة غالبًا؟
+        options: [في الـ DNS, في الـ Web Server, في كابل الشبكة, في الـ Database]
+        level: 3
+        explain: مدام الـ IP شغال يبقى السيرفر والطريق ليه سليمين، والمشكلة في ترجمة الاسم.
+  - id: linux
+    ar: Linux
+    en: Linux
+    stage: linux
+    questions:
+      - q: أنهي أمر بيوريك أنت واقف في أنهي مجلد؟
+        options: ['`pwd`', '`cd`', '`ls`', '`whoami`']
+        explain: اسمه اختصار Print Working Directory.
+      - q: ملف صلاحياته `-rw-r-----`. مين يقدر يقراه؟
+        options: [صاحب الملف وأعضاء الجروب بس, صاحب الملف بس, أي مستخدم على الجهاز, root بس]
+        level: 2
+        explain: أول 3 لصاحب الملف rw، وبعدهم الجروب r، وآخر 3 لباقي الناس ومفيش أي صلاحية.
+      - q: خدمة اسمها nginx وقعت على Ubuntu 24.04. إيه الأمر اللي يوريك آخر رسايلها؟
+        options: ['`journalctl -u nginx -n 50`', '`cat /etc/nginx`', '`ps nginx --log`', '`systemctl enable nginx`']
+        level: 3
+        explain: خدمات systemd بتكتب في الـ Journal، و -u بتختار الخدمة و -n عدد السطور.
+  - id: git
+    ar: Git
+    en: Git
+    stage: git
+    questions:
+      - q: عدلت ملف وعاوز تحفظ التعديل في تاريخ المشروع. إيه الترتيب؟
+        options: ['`git add` وبعدها `git commit`', '`git push` وبعدها `git add`', '`git commit` وبعدها `git add`', '`git clone` وبعدها `git push`']
+        explain: add بتجهز التعديل، و commit بتحفظه.
+      - q: إيه الفرق بين `git fetch` و `git pull`؟
+        options: [fetch بينزل التحديثات من غير ما يدمجها، و pull بينزل ويدمج, الاتنين نفس الحاجة, fetch بيرفع و pull بينزل, pull بينزل من غير ما يدمج]
+        level: 2
+        explain: pull في الأساس fetch وبعده دمج.
+      - q: عملت commit غلط ورفعته على branch كل الفريق شغال عليه. إيه الأسلم؟
+        options: ['`git revert` للـ commit', '`git reset --hard` وبعدها `git push --force`', مسح الـ repository وعمله من جديد, '`git stash`']
+        level: 3
+        explain: revert بيعمل commit جديد يعكس القديم، فمش بيغير تاريخ عند باقي الفريق.
+  - id: prog
+    ar: أساسيات البرمجة
+    en: Programming
+    stage: prog
+    questions:
+      - q: عاوز تكرر نفس الكود على كل عنصر في قايمة. بتستخدم إيه؟
+        options: [Loop, Condition, Comment, Variable]
+        explain: الـ Loop بتكرر، والـ Condition بتختار.
+      - q: إيه فايدة الـ Function؟
+        options: [كود ليه اسم تستخدمه أكتر من مرة بقيم مختلفة, بتخلي الجهاز أسرع دايمًا, مكان بنخزن فيه رقم واحد, طريقة نكتب بيها ملاحظات]
+        level: 2
+        explain: بتكتب الحل مرة وتناديه كل ما تحتاجه.
+      - q: برنامج بيقرا ملف ممكن ما يكونش موجود. إيه أحسن تصرف؟
+        options: [تتعامل مع الخطأ وتطلع رسالة واضحة, تسيبه يقف من غير رسالة, تعمل Loop لحد ما الملف يظهر, تمسح سطر القراية]
+        level: 3
+        explain: اسمها Error Handling، والرسالة الواضحة بتوفر وقت اللي هيصلح.
+  - id: python
+    ar: Python
+    en: Python
+    stage: prog
+    questions:
+      - q: الكود ده هيطبع إيه؟
+        code: |
+          x = [1, 2, 3]
+          print(x[0])
+        options: ['1', '0', '2', '[1, 2, 3]']
+        explain: العد في Python بيبدأ من صفر.
+      - q: إيه أنسب نوع لو عاوز تربط اسم كل سيرفر بالـ IP بتاعه؟
+        options: [dict, list, int, bool]
+        level: 2
+        explain: الـ dict بيخزن key و value.
+      - q: ليه بنستخدم `venv` في كل مشروع؟
+        options: [عشان مكتبات كل مشروع تبقى معزولة عن التاني, عشان Python يبقى أسرع, عشان الكود يتشفر, عشان نقدر نستخدم الإنترنت]
+        level: 3
+        explain: مشروعين ممكن يحتاجوا نسختين مختلفتين من نفس المكتبة.
+  - id: docker
+    ar: Docker
+    en: Docker
+    stage: docker
+    questions:
+      - q: إيه الفرق بين Image و Container؟
+        options: [الـ Image قالب ثابت، والـ Container نسخة شغالة منه, الاتنين نفس الحاجة, الـ Container قالب والـ Image نسخة شغالة, الـ Image للصور بس]
+        explain: من Image واحدة تقدر تشغل Containers كتير.
+      - q: 'شغلت `docker run -d -p 8080:80 nginx`. تفتحه في المتصفح على إيه؟'
+        options: ['`localhost:8080`', '`localhost:80`', '`localhost:8080:80`', '`nginx:8080`']
+        level: 2
+        explain: الرقم اللي على الشمال لجهازك، واللي على اليمين جوه الـ Container.
+      - q: مسحت Container لـ database وراحت البيانات. كان ناقص إيه؟
+        options: [Volume على مجلد البيانات, Port تاني, Image أكبر, Network جديدة]
+        level: 3
+        explain: اللي بيتكتب جوه الـ Container بيتمسح معاه، والـ Volume بيعيش بره.
+  - id: cloud
+    ar: Cloud Computing
+    en: Cloud Computing
+    stage: cloud
+    questions:
+      - q: خدمة EC2 في AWS بتديك إيه؟
+        options: [سيرفر افتراضي, تخزين ملفات, دومين, قاعدة بيانات جاهزة]
+        explain: تخزين الملفات S3، والدومينات Route 53، وقواعد البيانات RDS.
+      - q: ليه بنوزع التطبيق على أكتر من Availability Zone؟
+        options: [عشان لو مكان وقع التاني يفضل شغال, عشان الفاتورة تقل, عشان الكود يبقى أقصر, عشان نستغنى عن الـ Backup]
+        level: 2
+        explain: كل Zone ليها كهربا وشبكة منفصلين.
+      - q: موظف محتاج يقرا ملفات من S3 Bucket واحد بس. تديله إيه؟
+        options: [IAM Policy بقراية الـ Bucket ده بس, باسورد حساب الـ Root, صلاحية Administrator, Bucket مفتوح للكل]
+        level: 3
+        explain: اسمه Least Privilege، يعني أقل صلاحية تخلي الشغل يمشي.
+  - id: cicd
+    ar: CI/CD
+    en: CI/CD
+    stage: cicd
+    questions:
+      - q: يعني إيه Continuous Integration؟
+        options: [كل تعديل كود بيتبني ويتختبر تلقائيًا, السيرفر شغال 24 ساعة, الفريق بيجتمع كل يوم, النشر بإيدك كل أسبوع]
+        explain: الهدف تكتشف الغلط بعد دقايق من كتابته.
+      - q: في GitHub Actions ملفات الـ Workflow مكانها فين؟
+        options: ['`.github/workflows/`', '`/etc/github/`', '`actions/`', '`.git/hooks/`']
+        level: 2
+        explain: ملفات YAML في المجلد ده جوه الـ repository.
+      - q: عاوز تنزل نسخة جديدة لـ 5% من المستخدمين الأول وتراقب. اسمها إيه؟
+        options: [Canary Deployment, Blue-Green Deployment, Rollback, Unit Test]
+        level: 3
+        explain: في Blue-Green بتنقل الكل مرة واحدة بين نسختين كاملتين.
+  - id: k8s
+    ar: Kubernetes
+    en: Kubernetes
+    stage: k8s
+    questions:
+      - q: إيه أصغر وحدة بتشغلها في Kubernetes؟
+        options: [Pod, Node, Cluster, Service]
+        explain: الـ Pod جواه Container واحد أو أكتر.
+      - q: Pod وقع لوحده. مين اللي بيشغل واحد مكانه؟
+        options: ['الـ Deployment عن طريق الـ ReplicaSet', الـ Ingress, الـ ConfigMap, لازم تشغله بإيدك]
+        level: 2
+        explain: الـ ReplicaSet بيحافظ على العدد المطلوب.
+      - q: '`kubectl get pods` بيقول CrashLoopBackOff. إيه أول خطوة؟'
+        options: ['`kubectl logs` و `kubectl describe` للـ Pod', مسح الـ Cluster, زيادة عدد الـ Nodes, تغيير اسم الـ Service]
+        level: 3
+        explain: التطبيق بيقوم ويقع، والـ Logs هي اللي فيها السبب.
+  - id: terraform
+    ar: Terraform
+    en: Terraform
+    stage: iac
+    questions:
+      - q: Terraform بيتستخدم في إيه؟
+        options: [إنشاء البنية التحتية من كود, كتابة تطبيقات موبايل, مراقبة السيرفرات, تصميم المواقع]
+        explain: بتوصف اللي عاوزه في ملفات وهو بينفذ.
+      - q: عاوز تشوف التغييرات قبل ما تتنفذ. إيه الأمر؟
+        options: ['`terraform plan`', '`terraform apply`', '`terraform init`', '`terraform destroy`']
+        level: 2
+        explain: plan بيوريك بس، و apply بينفذ.
+      - q: ليه بنحط الـ State File في مكان مشترك مع Locking؟
+        options: [عشان اتنين ما ينفذوش في نفس الوقت ويخربوا الحالة, عشان الملف يبقى أصغر, عشان نستغنى عن ملفات tf, عشان Terraform يشتغل من غير إنترنت]
+        level: 3
+        explain: الـ State هو اللي بيربط الكود بالموارد الحقيقية.

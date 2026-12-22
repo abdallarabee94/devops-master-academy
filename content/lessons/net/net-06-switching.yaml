@@ -1,0 +1,226 @@
+id: net-06
+title: الـ MAC والـ Switch، إزاي الرسالة بتوصل للجار
+en: MAC addresses and switching
+level: beginner
+minutes: 25
+topics: [MAC Addresses, Switching]
+prereqs: [net-02, net-03]
+objectives:
+  - تفرق بين عنوان الـ MAC وعنوان الـ IP
+  - تشرح ARP بيعمل إيه
+  - تفهم الـ Switch بيتعلم مكان الأجهزة إزاي
+  - تعرف الـ VLAN وليه بنستخدمه
+simple: |
+  الـ **IP** زي عنوان بيتك، بيتغير لو نقلت. الـ **MAC** زي رقم الموتور في العربية، مكتوب من المصنع ومبيتغيرش.
+
+  البواب معاه رقم الشقة (IP) وعاوز يعرف مين الشخص (MAC). بيزعق في المدخل: "مين ساكن في شقة 5؟" فصاحبها يرد. الزعقة دي اسمها **ARP**.
+why: |
+  الـ IP بيوصلك للشبكة الصح، بس آخر متر بيمشي بالـ MAC. لو مش فاهم ARP هتتلخبط لما تنقل IP من سيرفر لسيرفر والناس تفضل تروح للقديم كام دقيقة.
+where: |
+  - نقل عنوان ثابت بين سيرفرين وقت الأعطال (Failover).
+  - اكتشاف جهازين بنفس الـ IP.
+  - فصل الأقسام عن بعض بـ VLAN.
+  - شبكات Docker، كل Container ليه MAC.
+example: |
+  سيرفر جديد أخد نفس IP السيرفر القديم. نص الموظفين شغال ونصهم لأ. اللي مش شغالين أجهزتهم كانت لسه فاكرة الـ MAC القديم في جدول ARP. بعد دقايق الجدول اتجدد لوحده وكله اشتغل.
+sections:
+  - h: MAC و IP، ليه الاتنين؟
+    md: |
+      عنوان الـ MAC شكله `52:54:00:ab:cd:01`، 6 أرقام سداسية عشر. أول 3 منهم للشركة المصنعة، وعلى الأجهزة الوهمية بيتولد عشوائي.
+    diagram:
+      type: table
+      title: الفرق بينهم
+      head: [المقارنة, MAC, IP]
+      rows:
+        - [الطبقة, "2", "3"]
+        - [بيتحدد منين, المصنع أو نظام الـ VM, الشبكة اللي أنت عليها]
+        - [بيوصل لحد, نفس الشبكة بس, أي مكان في العالم]
+        - [مين بيستخدمه, الـ Switch, الـ Router]
+  - h: ARP، "مين معاه العنوان ده؟"
+    md: |
+      جهازك عاوز يبعت لـ `10.0.0.2` في نفس الشبكة ومش عارف الـ MAC بتاعه:
+
+      1. بيبعت لكل الأجهزة: مين معاه `10.0.0.2`؟
+      2. صاحبه بس اللي بيرد: أنا، والـ MAC بتاعي كذا.
+      3. جهازك بيحفظ الإجابة في جدول، ويبعت الرسالة.
+
+      الجدول ده اسمه **ARP Table** أو Neighbour Table، وكل سطر ليه حالة: `REACHABLE` شغال، و `STALE` قديم وهيتأكد منه، و `FAILED` محدش رد.
+
+      في IPv6 نفس الشغلانة اسمها **NDP**.
+  - h: لو العنوان بره الشبكة؟
+    md: |
+      الجهاز مش بيسأل عن الـ MAC بتاع السيرفر البعيد. بيسأل عن الـ MAC بتاع **الـ Gateway**، ويبعت الرسالة عليه.
+
+      يعني الـ IP في الرسالة فضل عنوان السيرفر، والـ MAC بيتغير عند كل Router في الطريق.
+  - h: الـ Switch بيتعلم لوحده
+    md: |
+      أول ما يشتغل مش عارف حاجة. لما رسالة تدخل من بورت 3، بيكتب: الـ MAC ده على بورت 3.
+
+      - لو عارف مكان المستقبل، بيبعت لبورت واحد بس.
+      - لو مش عارف، بيبعت لكل البورتات ما عدا اللي جات منه. دي اسمها **Flooding**.
+
+      عشان كده الـ Switch أحسن من الـ Hub القديم اللي كان بيبعت كل حاجة لكل الناس.
+
+      > لو وصلت كابل بين بورتين في نفس الـ Switch، الرسايل بتلف للأبد والشبكة كلها بتقع. اسمها **Loop**، وفيه بروتوكول اسمه STP بيمنعها.
+  - h: VLAN، سويتش واحد كأنه كذا سويتش
+    md: |
+      الحسابات والضيوف متوصلين بنفس الـ Switch، بس مش عاوزهم يشوفوا بعض. بتدي كل بورت رقم **VLAN**، والـ Switch بيعامل كل رقم كشبكة منفصلة.
+
+      عشان قسمين يكلموا بعض لازم Router أو Firewall بينهم، وهناك تحط القواعد اللي عاوزها.
+    diagram:
+      type: tree
+      title: سويتش واحد وشبكتين
+      text: |
+        Switch
+        ├── VLAN 10 (Accounting)  192.168.10.0/24
+        │   ├── Port 1: PC
+        │   └── Port 2: Printer
+        └── VLAN 20 (Guests)      192.168.20.0/24
+            └── Port 3: Wi-Fi
+commands:
+  - c: ip neigh
+    ex: ip neigh show dev eth0
+    d: جدول الجيران، كل IP والـ MAC بتاعه وحالته.
+  - c: ip neigh flush
+    ex: sudo ip neigh flush dev eth0
+    d: بيمسح الجدول عشان الجهاز يسأل من جديد.
+  - c: ip link
+    ex: ip -br link
+    d: الكروت وعنوان الـ MAC لكل واحد.
+  - c: bridge fdb
+    ex: bridge fdb show br sw0
+    d: "جدول الـ Switch الوهمي: أنهي MAC على أنهي بورت."
+lab:
+  title: اتفرج على ARP والـ Switch وهو بيتعلم
+  goal: هتبني Switch وعليه 3 أجهزة، وتشوف السؤال والرد والجدول وهو بيتملي، وبعدها تعزل جهاز زي ما الـ VLAN بيعمل.
+  tools: [WSL Ubuntu]
+  minutes: 25
+  steps:
+    - do: ابني الـ Switch والأجهزة.
+      cmd: |
+        sudo apt install -y tcpdump > /dev/null
+        sudo ip link add sw0 type bridge && sudo ip link set sw0 up
+        for i in 1 2 3; do
+          sudo ip netns add h$i
+          sudo ip link add v$i type veth peer name eth0 netns h$i address 02:00:00:00:00:0$i
+          sudo ip link set v$i master sw0 up
+          sudo ip -n h$i addr add 10.7.0.$i/24 dev eth0
+          sudo ip -n h$i link set eth0 up
+        done
+        sudo ip -n h1 -br link show eth0
+      explain: "`address 02:...` بنختار الـ MAC بإيدنا عشان يبقى سهل نتابعه."
+      expect: "`02:00:00:00:00:01`"
+    - do: شوف جدول h1 وهو فاضي، وبعدها ابعت لـ h2.
+      cmd: |
+        sudo ip -n h1 neigh
+        sudo ip netns exec h1 ping -c 1 10.7.0.2 > /dev/null
+        sudo ip -n h1 neigh
+      explain: أول أمر المفروض ميطبعش حاجة لأن h1 لسه مكلمش حد.
+      expect: "سطر `10.7.0.2 dev eth0 lladdr 02:00:00:00:00:02 REACHABLE`."
+    - do: اسمع السؤال نفسه.
+      cmd: |
+        sudo ip -n h1 neigh flush dev eth0
+        sudo ip netns exec h3 tcpdump -c 1 -ni eth0 arp 2>/dev/null &
+        sleep 2
+        sudo ip netns exec h1 ping -c 1 10.7.0.2 > /dev/null
+        sleep 1
+      explain: h3 مش طرف في المكالمة، بس سمع السؤال لأنه بيروح لكل الناس.
+      expect: "`ARP, Request who-has 10.7.0.2 tell 10.7.0.1`"
+    - do: شوف الـ Switch اتعلم إيه.
+      cmd: bridge fdb show br sw0 | grep "02:00:00" | grep -v permanent
+      explain: "كل سطر معناه: الـ MAC ده جه من البورت ده."
+      expect: "`02:00:00:00:00:01 dev v1` و `...02 dev v2`."
+    - do: اعزل h2 في شبكة لوحده، زي ما الـ VLAN بيعمل.
+      cmd: |
+        sudo ip link add sw20 type bridge && sudo ip link set sw20 up
+        sudo ip link set v2 master sw20
+        sudo ip netns exec h1 ping -c 1 -W 1 10.7.0.2
+        sudo ip netns exec h1 ping -c 1 -W 1 10.7.0.3
+      explain: "على Switch حقيقي بتغير رقم الـ VLAN للبورت، والنتيجة نفس اللي عملناه: البورت بقى كأنه على Switch تاني."
+      expect: "h2 فشل `100% packet loss`، و h3 نجح لأنه لسه على نفس الـ Switch."
+  verify: "شغل `sudo ip -n h1 neigh`. المفروض تلاقي `10.7.0.2` بقى `INCOMPLETE` أو `FAILED`. ليه السؤال نفسه مبقاش يوصل؟"
+  troubleshooting:
+    - p: "الـ ping بيفشل من أول مرة."
+      s: "لو Docker شغال في نفس الـ Ubuntu ممكن يقفل مرور الـ bridge. شغل `sudo iptables -I FORWARD -i sw0 -j ACCEPT`."
+    - p: "`tcpdump` مش بيطبع حاجة."
+      s: "الجدول كان لسه فيه العنوان فمفيش سؤال اتبعت. اعمل flush تاني وبعدها ping على طول."
+  extra: "على جهازك الحقيقي: `ip neigh` في WSL هيعرض عنوان واحد غالبًا، الـ Gateway. ليه مش بتشوف أجهزة البيت؟"
+  cleanup: |
+    ```Ubuntu
+    for i in 1 2 3; do sudo ip netns del h$i; done
+    sudo ip link del sw0; sudo ip link del sw20
+    ```
+mistakes:
+  - m: تعتمد على الـ MAC كحماية للـ Wi-Fi أو السيرفر.
+    fix: "أي حد يقدر يغير الـ MAC بأمر واحد. استخدم WPA2 أو WPA3 وباسورد قوي."
+  - m: "تنقل IP لسيرفر تاني وتقول الشبكة خربانة."
+    fix: "الأجهزة لسه فاكرة الـ MAC القديم. ابعت ARP إعلان بـ `arping -U`، أو استنى الجدول يتجدد."
+summary:
+  - الـ IP بيوصل للشبكة، والـ MAC بيوصل للجهاز.
+  - ARP بيسأل مين معاه الـ IP ده، وبيحفظ الإجابة.
+  - الـ Switch بيتعلم مكان كل MAC من الرسايل اللي بتعدي.
+  - الـ VLAN بيقسم Switch واحد لشبكات معزولة.
+terms:
+  - { t: ARP, ar: "بيترجم IP لعنوان MAC على نفس الشبكة." }
+  - { t: Flooding, ar: "الـ Switch بيبعت لكل البورتات لما ميعرفش المكان." }
+  - { t: VLAN, ar: "شبكة منطقية جوه نفس الـ Switch." }
+  - { t: Failover, ar: "نقل الشغل لسيرفر بديل وقت العطل." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: الـ Switch العادي بيقرر يبعت الرسالة فين على أساس إيه؟
+    options: [عنوان الـ MAC, عنوان الـ IP, اسم الموقع, رقم البورت بتاع TCP]
+    explain: الـ Switch بيشتغل على طبقة 2.
+  - kind: fill
+    level: 1
+    ref: 1
+    q: البروتوكول اللي بيترجم IP لـ MAC في IPv4 اسمه إيه؟
+    accept: [ARP, arp]
+    explain: Address Resolution Protocol.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: جهازك بيبعت لسيرفر في أوروبا. الـ MAC اللي في الـ Frame وهو خارج من جهازك بتاع مين؟
+    options: [الـ Gateway بتاعك, السيرفر في أوروبا, شركة الإنترنت, الـ DNS]
+    explain: الـ MAC مبيعديش شبكتك، فالرسالة بتتسلم للـ Router.
+  - kind: tf
+    level: 1
+    ref: 3
+    q: الـ Switch محتاج حد يكتب له مكان كل جهاز بإيده.
+    answer: false
+    explain: بيتعلم من عنوان المرسل في كل رسالة.
+  - kind: command
+    level: 1
+    ref: 1
+    q: اكتب أمر يعرض جدول الجيران (ARP) على Linux.
+    accept: ["ip neigh", "ip neigh show", "ip n", "arp -n", "arp -a", "ip neighbor", "ip neighbour"]
+    explain: "`arp` القديمة ممكن متكونش متسطبة."
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: عاوز الضيوف على الـ Wi-Fi ميشوفوش سيرفرات الشركة، ومعاك Switch واحد بس. الحل؟
+    options: [VLAN منفصل للضيوف, كابل أطول, DNS مختلف, تغيير الـ MAC]
+    explain: نفس الجهاز بيبقى شبكتين معزولتين.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: "`ip neigh` بيعرض `10.0.0.9 dev eth0 FAILED`. يعني إيه؟"
+    options: [الجهاز ده مردش على سؤال ARP، غالبًا مقفول أو مش على الشبكة, الـ DNS واقع, البورت 80 مقفول, الشهادة غلط]
+    explain: المشكلة في طبقة 2، قبل أي بورت أو تطبيق.
+  - kind: mcq
+    level: 3
+    ref: 3
+    q: كابل اتوصل بالغلط بين بورتين في نفس الـ Switch والشبكة كلها وقعت. إيه اللي حصل؟
+    options: [Loop والرسايل بتلف بلا نهاية, الـ DHCP خلص, الـ IP اتكرر, الـ NAT وقف]
+    explain: بروتوكول STP بيقفل واحد من البورتات عشان يمنع ده.
+exercise:
+  q: "عندك سيرفرين ورا عنوان واحد `10.0.0.100`: الأساسي شغال والاحتياطي مستني. لما الأساسي يقع، الاحتياطي ياخد العنوان. اشرح إيه اللي لازم يحصل في طبقة 2 عشان الناس تروح للجديد فورًا."
+  hint: "كل الأجهزة حافظة الـ MAC القديم."
+  answer: |
+    الاحتياطي بيضيف العنوان على الكارت بتاعه، وبعدها يبعت **Gratuitous ARP**: رسالة لكل الشبكة بتقول "العنوان 10.0.0.100 بقى عند الـ MAC ده".
+
+    الأجهزة بتحدث الجدول، والـ Switch بيعرف البورت الجديد، والمرور بيتحول في ثواني. أداة اسمها **Keepalived** بتعمل ده لوحدها. ومن غير الرسالة دي هتستنى الجداول القديمة تخلص مدتها.
+sources:
+  - { t: "ip-neighbour(8) (Ubuntu Manpages)", url: "https://manpages.ubuntu.com/manpages/noble/en/man8/ip-neighbour.8.html" }
+  - { t: "bridge(8) (Ubuntu Manpages)", url: "https://manpages.ubuntu.com/manpages/noble/en/man8/bridge.8.html" }

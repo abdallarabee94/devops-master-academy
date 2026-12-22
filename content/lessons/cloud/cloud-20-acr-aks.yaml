@@ -1,0 +1,301 @@
+id: cloud-20
+course: azure
+title: "ACR و AKS: من الـ Image للـ Cluster"
+en: Azure Container Registry and AKS
+level: advanced
+minutes: 35
+topics: [Azure Container Registry, Azure Kubernetes Service]
+prereqs: [cloud-19, dk-11]
+objectives:
+  - تنظم الـ Images والـ Tags في Registry
+  - تعرف AKS بيدير إيه وأنت بتدير إيه
+  - توصل من Image لتطبيق شغال على Cluster محلي
+  - تحسب شكل التكلفة
+simple: |
+  الـ ACR مخزن الصناديق بتاع شركتك. والـ AKS مدير الميناء: تقوله "عاوز 3 نسخ من الصندوق ده شغالين دايمًا"، وهو يوزعهم على المراكب، ولو مركب غرقت ينقل نسخها على غيرها.
+why: |
+  ده المسار الأشهر لتشغيل Containers على Azure. و Kubernetes ليها مرحلة كاملة بعدين، فهنا هتشوف الصورة من فوق وتجرب بإيدك.
+where: |
+  - Microservices على Azure.
+  - شركات بتنقل من VMs.
+example: |
+  فريق كان بينشر بـ Tag اسمه `latest`. نسخة باظت، قالوا "ارجع للقديمة". أنهي قديمة؟ `latest` هي `latest`. من يومها كل Image ليها Tag هو رقم الـ commit، والرجوع بقى أمر واحد.
+sections:
+  - h: ACR
+    md: |
+      Registry خاص: `shop.azurecr.io/api:3f2a91c`.
+
+      - الدخول بـ Entra ID، مش admin user.
+      - `az acr build` بيبني في السحابة من غير Docker عندك.
+      - **Retention** لمسح القديم، و Geo-replication في Premium.
+      - ممكن يخزن Helm charts وأي OCI artifact.
+  - h: AKS بيدير إيه؟
+    md: |
+      المسؤولية مقسومة:
+    diagram:
+      type: table
+      title: مين مسؤول؟
+      head: [الجزء, مين]
+      rows:
+        - ["Control plane (API و etcd)", "Azure"]
+        - ["توفير نسخ Kubernetes جديدة", "Azure، وأنت بتقرر امتى"]
+        - ["الـ Nodes", "VMs في اشتراكك وبتدفع تمنها"]
+        - ["تطبيقاتك و YAML والصلاحيات", "أنت"]
+  - h: الـ Node pools
+    md: |
+      **System pool** لمكونات النظام، و **User pool** لتطبيقاتك. ممكن pool من أجهزة Spot للشغل اللي يستحمل. و **Cluster autoscaler** بيزود Nodes لو فيه Pods مش لاقية مكان. وفيه **AKS Automatic** بيقرر أغلب ده بدالك.
+  - h: الربط من غير باسورد
+    md: |
+      - AKS مع ACR: ‏`--attach-acr` بيدي هوية الـ Nodes صلاحية `AcrPull`.
+      - Pod مع Key Vault: **Workload identity**، زي Role لكل تطبيق.
+  - h: محتاجه أصلًا؟
+    md: |
+      تطبيق أو اتنين: **Azure Container Apps** أو App Service أبسط وأرخص، وممكن ينزل لصفر. AKS لما يكون عندك خدمات كتير وفريق يعرف Kubernetes.
+commands:
+  - c: az acr login
+    ex: az acr login -n shop
+    d: دخول Docker بهويتك.
+  - c: az acr build
+    ex: "az acr build -r shop -t api:$(git rev-parse --short HEAD) ."
+    d: بناء ورفع في خطوة.
+  - c: az aks get-credentials
+    ex: az aks get-credentials -g rg-shop-prod -n aks-shop
+    d: "بيجهز `kubectl` على الـ Cluster."
+  - c: kubectl rollout undo
+    ex: kubectl rollout undo deployment/api
+    d: رجوع للنسخة اللي قبل.
+lab:
+  title: المسار كله على جهازك
+  goal: "هتشغل Registry محلي بدل ACR، و Cluster محلي بـ kind بدل AKS، وتنشر وتحدث وترجع، وتقتل Pod وتشوفه راجع."
+  tools: [Docker, WSL Ubuntu, kubectl, kind]
+  minutes: 40
+  steps:
+    - do: سطب kind و kubectl.
+      cmd: |
+        mkdir -p ~/.local/bin; export PATH="$HOME/.local/bin:$PATH"; cd ~/.local/bin
+        command -v kind >/dev/null || { curl -sLo kind https://github.com/kubernetes-sigs/kind/releases/latest/download/kind-linux-amd64; chmod +x kind; }
+        command -v kubectl >/dev/null || { curl -sLo kubectl "https://dl.k8s.io/release/$(curl -sL https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"; chmod +x kubectl; }
+        kind version; kubectl version --client | head -1
+      explain: "kind بيعمل Cluster كامل جوه Containers. هتستخدمه في مرحلة Kubernetes كلها."
+      expect: نسختين.
+    - do: شغل الـ Registry والـ Cluster.
+      cmd: |
+        mkdir -p ~/cloud/aks && cd ~/cloud/aks
+        docker run -d --name acr -p 127.0.0.1:5001:5000 registry:3 >/dev/null
+        cat > kind.yaml <<'EOF'
+        kind: Cluster
+        apiVersion: kind.x-k8s.io/v1alpha4
+        nodes:
+          - role: control-plane
+          - role: worker
+          - role: worker
+        containerdConfigPatches:
+          - |
+            [plugins."io.containerd.cri.v1.images".registry]
+              config_path = "/etc/containerd/certs.d"
+        EOF
+        kind create cluster --name aks --config kind.yaml -q
+        docker network connect kind acr
+        for n in $(kind get nodes --name aks); do
+          docker exec "$n" mkdir -p /etc/containerd/certs.d/localhost:5001
+          printf '[host."http://acr:5000"]\n' | docker exec -i "$n" cp /dev/stdin /etc/containerd/certs.d/localhost:5001/hosts.toml
+        done
+        kubectl wait --for=condition=Ready nodes --all --timeout=120s; kubectl get nodes
+      explain: "الجزء الأخير بيعلم الـ Nodes إن `localhost:5001` هو الـ Container اللي اسمه acr. على Azure ده كله `--attach-acr`."
+      expect: "3 Nodes ‏Ready."
+    - do: ابني نسختين وارفعهم بـ Tags واضحة.
+      cmd: |
+        cat > app.py <<'EOF'
+        import http.server
+        import os
+        import socket
+
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                ok = self.path != "/health" or os.environ.get("BROKEN") != "1"
+                self.send_response(200 if ok else 500)
+                self.end_headers()
+                self.wfile.write(f"{os.environ['VERSION']} from {socket.gethostname()}\n".encode())
+
+            def log_message(self, *a):
+                pass
+
+
+        http.server.ThreadingHTTPServer(("", 8080), H).serve_forever()
+        EOF
+        printf 'FROM python:3.13-slim\nARG VERSION\nENV VERSION=$VERSION PYTHONUNBUFFERED=1\nCOPY app.py /\nUSER 1000\nCMD ["python3", "/app.py"]\n' > Dockerfile
+        for v in 1.0.0 1.1.0; do docker build -q --build-arg VERSION=$v -t localhost:5001/api:$v . >/dev/null; docker push -q localhost:5001/api:$v; done
+        curl -s localhost:5001/v2/api/tags/list
+      explain: "Tag ثابت لكل نسخة، ومفيش latest."
+      expect: "`{\"name\":\"api\",\"tags\":[\"1.0.0\",\"1.1.0\"]}`"
+    - do: انشر.
+      cmd: |
+        cat > api.yaml <<'EOF'
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata: { name: api }
+        spec:
+          replicas: 3
+          selector: { matchLabels: { app: api } }
+          template:
+            metadata: { labels: { app: api } }
+            spec:
+              terminationGracePeriodSeconds: 2
+              containers:
+                - name: api
+                  image: localhost:5001/api:1.0.0
+                  ports: [{ containerPort: 8080 }]
+                  readinessProbe: { httpGet: { path: /health, port: 8080 }, periodSeconds: 2 }
+                  resources: { requests: { cpu: 50m, memory: 32Mi }, limits: { memory: 128Mi } }
+        ---
+        apiVersion: v1
+        kind: Service
+        metadata: { name: api }
+        spec:
+          selector: { app: api }
+          ports: [{ port: 80, targetPort: 8080 }]
+        EOF
+        kubectl apply -f api.yaml; kubectl rollout status deployment/api --timeout=120s
+        kubectl get pods -o custom-columns=NAME:.metadata.name,NODE:.spec.nodeName,READY:.status.containerStatuses[0].ready
+      explain: "وصفت النتيجة (3 نسخ)، مش الخطوات. و Kubernetes وزعهم على الـ Workers."
+      expect: "3 Pods على الجهازين."
+    - do: حدث، واكسر، وارجع.
+      cmd: |
+        ask() { kubectl run ask-$RANDOM --rm -i -q --restart=Never --image=localhost:5001/api:1.0.0 -- python3 -c 'import urllib.request as u; print({u.urlopen("http://api").read().decode().split()[0] for _ in range(12)})'; }
+        kubectl set image deployment/api api=localhost:5001/api:1.1.0; kubectl rollout status deployment/api --timeout=90s | tail -1; ask
+        kubectl set env deployment/api BROKEN=1; kubectl rollout status deployment/api --timeout=12s 2>&1 | tail -1; ask
+        kubectl rollout undo deployment/api; kubectl rollout status deployment/api --timeout=60s | tail -1
+        kubectl delete pod "$(kubectl get pods -l app=api -o name | head -1 | cut -d/ -f2)" --wait=false; sleep 4; kubectl get pods -l app=api
+      explain: "النسخة المكسورة ما أخدتش ولا طلب، لأن الـ readinessProbe بتاعها فشل، والقديمة فضلت شغالة. والـ Pod اللي مسحته رجع لوحده باسم جديد."
+      expect: "`{'1.1.0'}` في المرتين، و timed out للمكسورة، و 3 Pods في الآخر."
+  verify: "غير replicas لـ 5 في الملف واعمل apply. وبعدها اكتب: إيه اللي هتغيره في الملفات دي عشان تشتغل على AKS الحقيقي؟"
+  troubleshooting:
+    - p: "`ImagePullBackOff`"
+      s: "`kubectl describe pod` وشوف آخر Events. على AKS غالبًا ناقص `--attach-acr`، وهنا غالبًا ملف hosts.toml."
+    - p: "الـ Nodes فضلت NotReady."
+      s: "الذاكرة. ادي Docker Desktop ‏4 جيجا أو أكتر، أو شيل worker."
+  extra: "اكتب سكريبت بيعرض الـ Tags الأقدم من آخر 5 في الـ Registry ومش مستخدمة في الـ Cluster."
+  cleanup: |
+    ```Ubuntu
+    kind delete cluster --name aks; docker rm -f acr
+    docker rmi localhost:5001/api:1.0.0 localhost:5001/api:1.1.0; rm -r ~/cloud/aks
+    ```
+  cost: |
+    على Azure: الـ Control plane ليه Tier مجاني للتجارب، بس الـ Nodes أجهزة بتعد بالساعة، ومعاها Load balancer و Disks و Logs. و ACR ليه سعر يومي حسب الـ Tier.
+
+    للمسح: `az group delete -n rg-lab`. وخد بالك AKS بيعمل Resource group تاني لوحده اسمه `MC_...` وبيتمسح معاه. ولو هترجعله بكرة: `az aks stop`.
+mistakes:
+  - m: "Tag ‏`latest` في الإنتاج."
+    fix: "رقم commit أو نسخة، ومتكتبش فوقه."
+  - m: AKS لتطبيق واحد.
+    fix: Container Apps أو App Service.
+  - m: admin user على ACR.
+    fix: "اقفله، واستخدم Entra ID و AcrPull."
+summary:
+  - ACR مخزن خاص بهوية Entra.
+  - Azure للـ Control plane، وأنت للـ Nodes والتطبيق.
+  - readinessProbe بيحمي من نسخة مكسورة.
+  - Rollback بأمر، لو الـ Tags واضحة.
+terms:
+  - { t: ACR, ar: "مخزن Images خاص على Azure." }
+  - { t: AKS, ar: "Kubernetes مُدار على Azure." }
+  - { t: Node Pool, ar: "مجموعة VMs من نفس النوع في الـ Cluster." }
+  - { t: Workload Identity, ar: "هوية Azure لكل تطبيق من غير سر." }
+  - { t: Readiness Probe, ar: "فحص: جاهز ياخد طلبات ولا لسه؟" }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: في AKS، مين مسؤول عن etcd؟
+    options: [Azure, أنت, ACR, الـ Nodes]
+    explain: جزء من الـ Control plane.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: "AKS جديد بيطلع ImagePullBackOff مع ACR خاص. الحل؟"
+    options: ["`az aks update --attach-acr`", تخلي ACR عام, Tag latest, تزود Nodes]
+    explain: بيدي AcrPull لهوية الـ Nodes.
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: "API واحد، وفريق من اتنين، وعمرهم ما اشتغلوا Kubernetes. ترشح؟"
+    options: [Container Apps, AKS بـ 3 pools, VM Scale set, تبني Cluster بإيدك]
+    explain: أقل تشغيل.
+  - kind: tf
+    level: 1
+    ref: 0
+    q: "`latest` معناها دايمًا أحدث نسخة اتعملت."
+    answer: false
+    explain: مجرد اسم، وبيشاور على اللي اترفع بيه آخر مرة.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: Pods مستنية ومفيش مكان على الـ Nodes. مين بيضيف Node؟
+    options: [Cluster autoscaler, readinessProbe, ACR, Service]
+    explain: بيبص على الـ Pending.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: تطبيق في Pod محتاج يقرا سر من Key Vault. الأصح؟
+    options: [Workload identity, السر في الـ Image, السر في YAML, هوية الـ Node للكل]
+    explain: كل تطبيق بصلاحيته.
+  - kind: order
+    level: 2
+    ref: 0
+    q: رتب المسار.
+    items: [Commit, Build image بـ Tag الـ commit, Push على ACR, تحديث الـ Deployment, الـ Nodes تسحب, readinessProbe تنجح]
+    explain: وبعدها الطلبات توصل للجديد.
+  - kind: bug
+    level: 3
+    ref: 2
+    q: "نشرت نسخة بتقع، والموقع كله وقع معاها. الناقص في الـ YAML؟"
+    code: |
+      containers:
+        - name: api
+          image: shop.azurecr.io/api:9f1
+          ports: [{ containerPort: 8080 }]
+    options: [readinessProbe, Service, namespace, اسم الـ container]
+    explain: من غيره Kubernetes فاكر إنها جاهزة أول ما تقوم.
+exercise:
+  q: "اكتب Bicep لـ ACR من غير admin user، و AKS صغير بهوية مُدارة، وادي الـ Cluster صلاحية AcrPull."
+  answer: |
+    ```bicep
+    param location string = resourceGroup().location
+
+    resource acr 'Microsoft.ContainerRegistry/registries@2023-07-01' = {
+      name: 'shop${uniqueString(resourceGroup().id)}'
+      location: location
+      sku: { name: 'Basic' }
+      properties: { adminUserEnabled: false }
+    }
+
+    resource aks 'Microsoft.ContainerService/managedClusters@2024-09-01' = {
+      name: 'aks-shop'
+      location: location
+      identity: { type: 'SystemAssigned' }
+      properties: {
+        dnsPrefix: 'shop'
+        agentPoolProfiles: [{ name: 'system', mode: 'System', count: 2, vmSize: 'Standard_B2s' }]
+        aadProfile: { managed: true, enableAzureRBAC: true }
+      }
+    }
+
+    var acrPull = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '7f951dda-4ed3-4680-a7ca-43fe172d538d')
+
+    resource pull 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+      name: guid(acr.id, aks.id, acrPull)
+      scope: acr
+      properties: {
+        roleDefinitionId: acrPull
+        principalId: aks.properties.identityProfile.kubeletidentity.objectId
+        principalType: 'ServicePrincipal'
+      }
+    }
+    ```
+
+    الرقم الطويل هو معرف AcrPull الثابت في Azure كله. ابنيه بـ `bicep build` عشان تراجعه.
+sources:
+  - { t: "AKS documentation", url: "https://learn.microsoft.com/azure/aks/" }
+  - { t: "Azure Container Registry docs", url: "https://learn.microsoft.com/azure/container-registry/" }
+  - { t: "kind quick start", url: "https://kind.sigs.k8s.io/docs/user/quick-start/" }

@@ -1,0 +1,287 @@
+id: git-11
+title: أول Workflow أوتوماتيك بـ GitHub Actions
+en: Introduction to GitHub Actions
+level: intermediate
+minutes: 30
+topics: [GitHub Actions Introduction]
+prereqs: [git-08]
+objectives:
+  - تقرا ملف Workflow وتفهم كل جزء
+  - تشغل اختبار أوتوماتيك مع كل push و PR
+  - تقرا Log فاشل وتصلحه
+  - تستخدم Secrets من غير ما تظهر
+simple: |
+  عندك مساعد واقف جنب الباب. أي حد يسلم ورقة، المساعد يراجعها بنفس القايمة كل مرة: مكتوبة صح؟ ناقص حاجة؟ ويحط علامة خضرا أو حمرا.
+
+  **GitHub Actions** هو المساعد ده. القايمة ملف YAML في مشروعك، والباب هو الـ push.
+why: |
+  "نسيت أشغل الاختبارات" بتحصل لأي حد. لما الفحص بيبقى أوتوماتيك وإجباري، main بيفضل سليم. وده أول باب لـ CI/CD اللي هتاخدها كاملة في مرحلتها.
+where: |
+  - اختبارات كل PR.
+  - بناء Docker Image ورفعها.
+  - فحص ملفات Terraform و YAML.
+  - مهمة مجدولة كل يوم.
+example: |
+  مشروع مفتوح كان بيجيله PRs من ناس كتير، وكل واحد بيكسر حاجة. ضافوا Workflow من 15 سطر بيشغل الاختبارات. المراجع بقى يبص على العلامة الأول، ولو حمرا صاحب الـ PR بيصلح من غير ما حد يكلمه.
+sections:
+  - h: مين جوه مين؟
+    md: |
+      الملف في `.github/workflows/` واسمه أي حاجة آخرها `.yml`.
+    diagram:
+      type: tree
+      title: أجزاء الـ Workflow
+      text: |
+        Workflow   (ci.yml)
+        ├── on:        push, pull_request      <- when
+        └── jobs:
+            └── test                          <- runs on its own machine
+                ├── runs-on: ubuntu-latest
+                └── steps:
+                    ├── uses: actions/checkout  <- ready-made step
+                    └── run: ./test.sh          <- your command
+  - h: اقرا أول ملف
+    md: |
+      ```yaml
+      name: CI
+      on:
+        push:
+          branches: [main]
+        pull_request:
+      permissions:
+        contents: read
+      jobs:
+        test:
+          runs-on: ubuntu-latest
+          steps:
+            - uses: actions/checkout@v5
+            - run: bash test.sh
+      ```
+
+      - `on` امتى يشتغل.
+      - `runs-on` نوع الجهاز. GitHub بيعمله جديد لكل Job ويرميه بعدها.
+      - `uses` خطوة جاهزة من حد تاني. `checkout` بتنزل كودك على الجهاز، ومن غيرها الفولدر فاضي.
+      - `run` أمر Shell عادي.
+      - `permissions` أقل صلاحية تكفي. هنا قراية بس.
+
+      رقم إصدار الـ Action بيتغير مع الوقت. شوف آخر إصدار من صفحتها على GitHub Marketplace.
+  - h: ينجح أو يفشل إزاي؟
+    md: |
+      بالـ **Exit Code**. لو الأمر رجع 0 يبقى أخضر، وأي رقم تاني أحمر والباقي بيقف. نفس الفكرة اللي في Bash بالظبط.
+
+      عشان كده أي أداة بترجع رقم خطأ تنفع جوه الـ CI من غير أي ربط.
+  - h: Secrets
+    md: |
+      باسورد أو Token تتحط في Settings، وبعدها Secrets and variables، وبعدها Actions. وتستخدمها:
+
+      ```yaml
+      - run: ./deploy.sh
+        env:
+          TOKEN: ${{ secrets.DEPLOY_TOKEN }}
+      ```
+
+      بتظهر `***` في الـ Log. و PRs جاية من Fork مش بتاخد الـ Secrets، وده لحمايتك.
+
+      > متكتبش `${{ github.event.issue.title }}` أو أي نص بيكتبه الناس جوه `run` مباشرة. حد ممكن يكتب أمر في العنوان ويتنفذ. حطه في `env` الأول.
+  - h: التكلفة
+    md: |
+      على Repositories العامة الأجهزة العادية ببلاش. وعلى الخاصة فيه دقايق مجانية كل شهر حسب خطتك، والزيادة بفلوس لو فعلت الدفع. تابعها من Settings وبعدها Billing.
+
+      قلل الاستهلاك: متشغلش على كل فرع، وحط `timeout-minutes: 10` عشان حاجة واقفة متاكلش الدقايق.
+commands:
+  - c: gh workflow list
+    d: الـ Workflows في المشروع وحالتها.
+  - c: gh run watch
+    d: بيتابع آخر تشغيل لحظة بلحظة.
+  - c: gh run view --log-failed
+    d: سطور الخطوة اللي فشلت بس.
+  - c: bash -n
+    ex: bash -n deploy.sh
+    d: بيراجع كتابة السكريبت من غير ما يشغله. فحص سريع مناسب للـ CI.
+lab:
+  title: Workflow بيمسك غلطة بجد
+  goal: "هتكتب اختبار وتشغله على جهازك الأول، وبعدها GitHub يشغله، وتكسر الكود في PR وتشوف العلامة الحمرا."
+  tools: [WSL Ubuntu, حساب GitHub مجاني, Repository عام للتدريب]
+  minutes: 30
+  steps:
+    - do: اكتب سكريبت صغير واختباره.
+      cmd: |
+        mkdir -p ~/ci-lab/.github/workflows && cd ~/ci-lab && git init -q
+        cat > price.sh <<'EOF'
+        #!/bin/bash
+        # usage: price.sh AMOUNT -> amount with 14% tax
+        [[ $1 =~ ^[0-9]+$ ]] || { echo "amount must be a number" >&2; exit 2; }
+        echo $(( $1 * 114 / 100 ))
+        EOF
+        cat > test.sh <<'EOF'
+        #!/bin/bash
+        fail=0
+        check() { if [ "$2" == "$3" ]; then echo "ok   $1"; else echo "FAIL $1: wanted $3, got $2"; fail=1; fi; }
+        check "100 becomes 114" "$(bash price.sh 100)" 114
+        check "0 stays 0" "$(bash price.sh 0)" 0
+        bash price.sh abc 2>/dev/null; check "text is refused" $? 2
+        exit $fail
+        EOF
+        bash test.sh; echo "exit: $?"
+      explain: "دايمًا شغله عندك الأول. الـ CI مش مكان للتجربة العمياء."
+      expect: "3 سطور ok، و `exit: 0`."
+    - do: اكتب الـ Workflow.
+      cmd: |
+        cat > .github/workflows/ci.yml <<'EOF'
+        name: CI
+        on:
+          push:
+            branches: [main]
+          pull_request:
+        permissions:
+          contents: read
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            timeout-minutes: 5
+            steps:
+              - uses: actions/checkout@v5
+              - name: Check the scripts for syntax errors
+                run: bash -n price.sh && bash -n test.sh
+              - name: Run the tests
+                run: bash test.sh
+        EOF
+        python3 -c "import yaml; d=yaml.safe_load(open('.github/workflows/ci.yml')); print(list(d['jobs']), len(d['jobs']['test']['steps']), 'steps')" 2>/dev/null || echo "install python3-yaml to check locally"
+        git add . && git commit -qm "Add price script, tests and CI" && git log --oneline
+      explain: "YAML حساس للمسافات. فحصه محليًا بيوفر عليك push فاشل."
+      expect: "`['test'] 3 steps`"
+    - do: "اعمل على GitHub Repository فاضي وعام اسمه `ci-practice`، وابعت المشروع. افتح تاب Actions."
+      where: Ubuntu (غير USER)
+      cmd: |
+        git remote add origin git@github.com:USER/ci-practice.git
+        git push -u origin main
+      explain: أول ما الـ push وصل، GitHub شاف الملف وشغله.
+      expect: "تشغيل اسمه CI وعلامة خضرا بعد أقل من دقيقة."
+    - do: اكسر الكود في فرع.
+      cmd: |
+        git switch -c change-tax
+        sed -i 's/114/140/' price.sh
+        bash test.sh; echo "exit: $?"
+      explain: الاختبار مسكها على جهازك. تخيل إنك نسيت تشغله.
+      expect: "`FAIL 100 becomes 114: wanted 114, got 140` و `exit: 1`."
+    - do: ابعت الفرع وافتح PR وشوف النتيجة.
+      where: Ubuntu
+      cmd: |
+        git commit -am "Change the tax"
+        git push -u origin change-tax
+      explain: "افتح الـ PR من اللينك. دوس على العلامة الحمرا وبعدها Details، وهتشوف نفس السطر بالظبط."
+      expect: "`Some checks were not successful` في صفحة الـ PR."
+    - do: "صلح الرقم، وابعت Commit جديد، وتابع العلامة بتخضر. وبعدها من Settings وبعدها Rules خلي فحص `test` إجباري قبل الدمج."
+      where: المتصفح و Ubuntu
+      explain: من اللحظة دي محدش يقدر يدخل كود بيكسر الاختبار.
+  verify: "زر الدمج مقفول طول ما الفحص أحمر. ولو زميلك سألك ليه، تقدر تبعتله لينك السطر اللي فشل."
+  troubleshooting:
+    - p: "مفيش أي تشغيل في تاب Actions."
+      s: "المسار لازم `.github/workflows/` بالظبط، والملف على الفرع اللي اتعمله push."
+    - p: "`Invalid workflow file`"
+      s: "مسافات YAML. استخدم مسافتين مش Tab، والرسالة بتقولك رقم السطر."
+    - p: "`No such file or directory` لملف موجود عندك."
+      s: "نسيت خطوة checkout، أو الملف مدخلش الـ Commit."
+  extra: "ضيف `shellcheck price.sh test.sh` كخطوة. الأداة موجودة جاهزة على أجهزة Ubuntu بتاعة GitHub."
+  cleanup: |
+    ```Ubuntu
+    rm -rf ~/ci-lab
+    ```
+mistakes:
+  - m: "تجرب بـ 20 Commit اسمهم `fix ci`."
+    fix: "شغل نفس الأوامر على جهازك الأول. 90% من مشاكل الـ CI بتظهر هناك."
+  - m: تستخدم أي Action جاهزة من غير ما تبص مين صاحبها.
+    fix: "بتشتغل على كودك وأسرارك. خليك مع الرسمي والمعروف، وثبت الإصدار."
+summary:
+  - "Workflow فيه `on` و jobs و steps."
+  - كل Job على جهاز جديد نضيف.
+  - الـ Exit Code هو اللي بيقرر أخضر ولا أحمر.
+  - الأسرار في Secrets وبأقل صلاحيات.
+terms:
+  - { t: Workflow, ar: "ملف بيوصف شغل أوتوماتيك." }
+  - { t: Runner, ar: "الجهاز اللي بيشغل الـ Job." }
+  - { t: Action, ar: "خطوة جاهزة بتستخدمها بـ uses." }
+  - { t: Secret, ar: "قيمة مخفية بتوصل للـ Workflow وقت التشغيل." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: ملفات الـ Workflow بتتحط فين؟
+    options: ["`.github/workflows/`", "`workflows/`", "`.git/hooks/`", "`ci/`"]
+    explain: أي مكان تاني GitHub مش هيشوفه.
+  - kind: code
+    level: 1
+    ref: 1
+    q: "الخطوة بتقول `test.sh: No such file or directory`. ناقص إيه؟"
+    code: |
+      jobs:
+        test:
+          runs-on: ubuntu-latest
+          steps:
+            - run: bash test.sh
+    options: ["`uses: actions/checkout`", "`permissions: write-all`", "`on: push`", "`sudo`"]
+    explain: الجهاز فاضي لحد ما تنزل الكود عليه.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: إزاي Actions بتعرف إن الخطوة فشلت؟
+    options: [الأمر رجع Exit Code غير صفر, فيه كلمة error في المخرج, الوقت طول, مفيش مخرج]
+    explain: "سكريبت بيطبع خطأ ويرجع 0 هيبان ناجح."
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: Token النشر، تحطه فين؟
+    options: ["Settings، Secrets، Actions", جوه الـ YAML, في README, في اسم الفرع]
+    explain: "وبتستخدمه بـ `secrets.NAME`."
+  - kind: tf
+    level: 2
+    ref: 0
+    q: "ملفات عملها Job الأول بتبقى موجودة لوحدها عند Job تاني."
+    answer: false
+    explain: كل Job جهاز منفصل. محتاج Artifacts عشان تنقل.
+  - kind: order
+    level: 1
+    ref: 0
+    q: رتب من الأكبر للأصغر.
+    items: [Workflow, Job, Step]
+    explain: والـ Step يا إما run يا إما uses.
+  - kind: scenario
+    level: 3
+    ref: 3
+    q: إيه الخطر في السطر ده؟
+    code: |
+      on: issues
+      ...
+      - run: echo "New issue: ${{ github.event.issue.title }}"
+    options: [حد يكتب أمر Shell في عنوان الـ Issue ويتنفذ, مفيش خطر, بطيء, لازم echo بحروف كبيرة]
+    explain: القيمة بتتحط في السكريبت قبل ما يشتغل. مررها عن طريق env.
+  - kind: fill
+    level: 1
+    ref: 1
+    q: "المفتاح اللي بيحدد نوع الجهاز في الـ Job اسمه إيه؟"
+    accept: ["runs-on", "runs-on:"]
+    explain: "زي `ubuntu-latest`."
+exercise:
+  q: "اكتب Workflow بيشتغل كل يوم الساعة 6 الصبح بتوقيت UTC وكمان بزر يدوي، ويفحص إن موقع معين بيرد 200، ويفشل لو لأ."
+  hint: "`schedule` و `workflow_dispatch`، و `curl --fail`"
+  answer: |
+    ```yaml
+    name: Site check
+    on:
+      schedule:
+        - cron: "0 6 * * *"
+      workflow_dispatch:
+    permissions: {}
+    jobs:
+      check:
+        runs-on: ubuntu-latest
+        timeout-minutes: 2
+        steps:
+          - run: curl --fail --silent --show-error --max-time 10 --output /dev/null "$URL"
+            env:
+              URL: https://example.com/
+    ```
+
+    `--fail` بتخلي curl يرجع خطأ مع 4xx و 5xx. المواعيد المجدولة ممكن تتأخر وقت الزحمة، فده مناسب لفحص يومي مش لمراقبة إنتاج.
+sources:
+  - { t: "GitHub Docs: Understanding GitHub Actions", url: "https://docs.github.com/en/actions/get-started/understand-github-actions" }
+  - { t: "GitHub Docs: Security hardening", url: "https://docs.github.com/en/actions/reference/security/secure-use" }

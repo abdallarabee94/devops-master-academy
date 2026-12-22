@@ -1,0 +1,268 @@
+id: cloud-02
+course: fundamentals
+title: أنواع الـ Cloud وتصميم الأنظمة عليه
+en: Public, private and hybrid cloud, and cloud architecture
+level: intermediate
+minutes: 25
+topics: [Public Cloud, Private Cloud, Hybrid Cloud, Cloud Architecture]
+prereqs: [cloud-01]
+objectives:
+  - تختار بين Public و Private و Hybrid
+  - تصمم نظام بيستحمل وقوع أي جزء
+  - تحسب نسبة التوفر
+  - تفهم Scaling و Stateless و Managed
+simple: |
+  - **Public:** شقة في عمارة كبيرة. الحارس والأسانسير على الكل.
+  - **Private:** فيلا لوحدك. كل حاجة بمزاجك وعلى حسابك.
+  - **Hybrid:** فيلا، وبتأجر قاعة بره وقت الأفراح.
+why: |
+  الـ Cloud مش بيمنع الأعطال. بيديك الأدوات اللي تخليك متقعش لما حاجة تقع. لو حطيت كل حاجة في مكان واحد، أنت نقلت المشكلة وبس.
+where: |
+  - أي نظام لازم يفضل شغال.
+  - مقابلات المستوى المتوسط: "صمملي نظام بيستحمل".
+  - مراجعة تصميم موجود.
+example: |
+  شركة كانت حاطة السيرفرات الـ 6 في Availability Zone واحدة "عشان أسرع". كهربا المبنى ده فصلت ساعتين. الـ 6 وقعوا مع بعض. نفس الـ 6 متوزعين على 3 أماكن كانوا هيبقوا 4 شغالين، وبنفس السعر تقريبًا.
+sections:
+  - h: 3 أنواع
+    md: |
+      وفيه كمان **Multi-cloud** يعني كذا مزود عام. متعملهوش من غير سبب قوي: الشغل بيتضاعف.
+    diagram:
+      type: table
+      title: تختار إيه؟
+      head: [النوع, يناسب, تمنه]
+      rows:
+        - ["Public", "أغلب المشاريع، والحمل المتغير", "فاتورة متغيرة، واعتماد على المزود"]
+        - ["Private", "قوانين صارمة، أو حمل ضخم ثابت", "فريق وأجهزة وصيانة"]
+        - ["Hybrid", "نظام قديم في الشركة وجديد على الـ Cloud", "ربط شبكات وصلاحيات بين عالمين"]
+  - h: Region و Availability Zone
+    md: |
+      - **Region:** مدينة. تختارها بالقرب من المستخدمين والقانون والسعر.
+      - **Availability Zone:** مبنى أو أكتر جوه الـ Region، بكهربا وشبكة لوحدهم، وقريبين كفاية إن الكلام بينهم ملي ثانية.
+
+      القاعدة: **على الأقل 2 AZ لأي حاجة مهمة.** Region تانية للكوارث الكبيرة بس.
+  - h: احسب التوفر
+    md: |
+      على **التوالي** (لازم كلهم): اضرب. ‏`0.999 × 0.999 = 0.998`.
+
+      على **التوازي** (أي واحد يكفي): ‏`1 - (0.01 × 0.01) = 0.9999` لو كل واحد 99%.
+    diagram:
+      type: table
+      title: النسبة دي يعني قد إيه توقف في الشهر؟
+      head: [التوفر, توقف في الشهر]
+      rows:
+        - ["99%", "7 ساعات و 18 دقيقة"]
+        - ["99.9%", "44 دقيقة"]
+        - ["99.99%", "4 دقايق و 23 ثانية"]
+        - ["99.999%", "26 ثانية"]
+  - h: مبادئ التصميم
+    md: |
+      1. **مفيش Single point of failure.** اسأل على كل جزء: لو ده وقع؟
+      2. **Stateless:** التطبيق ميحفظش حاجة على جهازه. الجلسات في Redis والملفات في S3. ساعتها أي نسخة تقع أو تتضاف من غير ألم.
+      3. **Scale out قبل Scale up:** نسخ أكتر أحسن من جهاز أكبر. قاعدة البيانات استثناء.
+      4. **فك الارتباط:** طابور بين الأجزاء، فلو واحد وقف الباقي يكمل.
+      5. **Managed لو مش ميزتك:** محدش هيشتري منك عشان بتدير Kafka بإيدك.
+  - h: الشكل المعتاد
+    md: |
+      شكل 3 طبقات، هتبنيه حتة حتة في الدروس الجاية:
+    diagram:
+      type: layers
+      title: Three-tier على 2 AZ
+      items:
+        - { t: "DNS و CDN", s: "Route 53, CloudFront" }
+        - { t: "Load Balancer", s: "عام، على الـ 2 AZ" }
+        - { t: "التطبيق", s: "Auto Scaling Group خاص، Stateless" }
+        - { t: "البيانات", s: "RDS Multi-AZ و Redis، خاص" }
+        - { t: "الملفات والنسخ", s: "S3" }
+commands:
+  - c: aws ec2 describe-availability-zones
+    ex: "aws ec2 describe-availability-zones --query 'AvailabilityZones[].ZoneName' --output text"
+    d: الـ AZs في الـ Region بتاعتك.
+  - c: ping / curl -w
+    ex: "curl -s -o /dev/null -w '%{time_connect}\\n' https://ec2.eu-south-1.amazonaws.com"
+    d: قيس الوقت لكل Region قبل ما تختار.
+lab:
+  title: وقع مبنى كامل
+  goal: "هتحسب توفر تصميمين، وبعدها تعمل \"منطقتين\" على جهازك وتوقع واحدة وتشوف مين بيستحمل: تطبيق حافظ الجلسة عنده، ولا Stateless."
+  tools: [WSL Ubuntu, Python 3, Nginx, Redis]
+  minutes: 30
+  steps:
+    - do: احسب التوفر.
+      cmd: |
+        mkdir -p ~/cloud/arch && cd ~/cloud/arch
+        cat > avail.py <<'EOF'
+        def series(*parts):
+            total = 1.0
+            for p in parts:
+                total *= p
+            return total
+
+
+        def parallel(p, copies):
+            return 1 - (1 - p) ** copies
+
+
+        def show(name, a):
+            minutes = (1 - a) * 30.4 * 24 * 60
+            print(f"{name:<34}{a:.4%}  down {minutes:7.1f} min/month")
+
+
+        lb, app, db = 0.9999, 0.99, 0.995
+        show("one app, one db", series(lb, app, db))
+        show("two apps, one db", series(lb, parallel(app, 2), db))
+        show("two apps, two dbs", series(lb, parallel(app, 2), parallel(db, 2)))
+        show("three apps, two dbs", series(lb, parallel(app, 3), parallel(db, 2)))
+        EOF
+        python3 avail.py
+      explain: "بص على السطر التاني: ضاعفت التطبيق والتحسن قليل، لأن القاعدة لسه واحدة. حسن أضعف حلقة."
+      expect: "من حوالي 660 دقيقة لـ 9 دقايق تقريبًا، والنسخة التالتة فرقها بسيط."
+    - do: "جهز تطبيق بيشتغل في \"منطقتين\"."
+      cmd: |
+        sudo apt install -y nginx redis-server python3-redis >/dev/null 2>&1
+        cat > app.py <<'EOF'
+        import sys
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        import redis
+
+        zone, port, mode = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+        memory, shared = {}, redis.Redis(decode_responses=True)
+
+
+        class App(BaseHTTPRequestHandler):
+            def do_GET(self):
+                user = self.headers.get("X-User", "guest")
+                if mode == "stateful":
+                    memory[user] = memory.get(user, 0) + 1
+                    n = memory[user]
+                else:
+                    n = shared.incr(f"cart:{user}")
+                body = f"zone {zone}: {user} has {n} items\n".encode()
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *a):
+                pass
+
+
+        ThreadingHTTPServer(("127.0.0.1", port), App).serve_forever()
+        EOF
+        sudo tee /etc/nginx/conf.d/zones.conf >/dev/null <<'EOF'
+        upstream zones { zone zones 64k; server 127.0.0.1:9101 fail_timeout=2s; server 127.0.0.1:9102 fail_timeout=2s; }
+        server { listen 9100; location / { proxy_pass http://zones; proxy_connect_timeout 1s; } }
+        EOF
+        sudo nginx -t 2>&1 | tail -1 && sudo systemctl reload nginx
+      explain: "Nginx هنا هو الـ Load balancer."
+      expect: "`test is successful`"
+    - do: جربه Stateful.
+      cmd: |
+        python3 app.py a 9101 stateful & A=$!; python3 app.py b 9102 stateful & B=$!; sleep 1
+        for i in 1 2 3 4; do curl -s -H 'X-User: sara' localhost:9100; done
+        echo "-- zone a goes down"; kill $A; sleep 0.3
+        for i in 1 2; do curl -s -H 'X-User: sara' localhost:9100; done
+        kill $B
+      explain: "سارة ضافت 4 حاجات، وكل منطقة شايفة نص السلة. ولما a وقعت نصها ضاع."
+      expect: "العدد بيلخبط بين a و b، وبعد الوقوع b بتقول 3 بدل 5."
+    - do: جربه Stateless.
+      cmd: |
+        sudo systemctl reload nginx
+        python3 app.py a 9101 stateless & A=$!; python3 app.py b 9102 stateless & B=$!; sleep 1
+        for i in 1 2 3 4; do curl -s -H 'X-User: omar' localhost:9100; done
+        echo "-- zone a goes down"; kill $A; sleep 0.3
+        for i in 1 2; do curl -s -H 'X-User: omar' localhost:9100; done
+        kill $B; redis-cli FLUSHDB >/dev/null
+      explain: "الحالة في مكان مشترك، فالمناطق بقت قابلة للاستبدال. بس Redis نفسه بقى الحلقة الوحيدة، وعشان كده بيتعمل Multi-AZ هو كمان."
+      expect: "1، 2، 3، 4 وبعد الوقوع 5، 6. محدش حس."
+  verify: "ارسم نظام متجر على ورقة، وعلى كل مربع اكتب: لو ده وقع يحصل إيه؟ أي إجابة \"كله يقف\" حط عليها دايرة."
+  troubleshooting:
+    - p: "`502 Bad Gateway` على 9100."
+      s: "التطبيقين واقفين، أو لسه بيقوموا. جرب `curl localhost:9101`."
+  extra: "ضيف نسخة تالتة بـ `weight=2` وشوف التوزيع."
+  cleanup: |
+    ```Ubuntu
+    sudo rm /etc/nginx/conf.d/zones.conf && sudo systemctl reload nginx; rm -r ~/cloud/arch
+    ```
+  cost: |
+    تصميم 2 AZ بيضيف: Load balancer بالساعة، وقاعدة Multi-AZ (حوالي ضعف سعر الواحدة)، ونقل بيانات بين المناطق. احسبه في [AWS Pricing Calculator](https://calculator.aws) قبل ما تبني.
+mistakes:
+  - m: "كله في AZ واحدة."
+    fix: "وزع على 2 على الأقل. الـ Load balancer نفسه بيطلب كده."
+  - m: "ملفات المستخدمين على Disk السيرفر."
+    fix: "S3. السيرفر لازم يبقى قابل للرمي."
+  - m: "Multi-region من أول يوم."
+    fix: "ضعف التكلفة والتعقيد. ابدأ بـ Multi-AZ ونسخ احتياطي في Region تانية."
+summary:
+  - Public للأغلب، و Hybrid للي عنده قديم.
+  - التوالي بيقلل والتوازي بيزود.
+  - Stateless يعني أي نسخة تتبدل.
+  - حسن أضعف حلقة الأول.
+terms:
+  - { t: Region, ar: "منطقة جغرافية فيها كذا مركز بيانات." }
+  - { t: Availability Zone, ar: "مركز بيانات معزول جوه الـ Region." }
+  - { t: Stateless, ar: "تطبيق مش حافظ حاجة على جهازه." }
+  - { t: Scale out / up, ar: "نسخ أكتر، أو جهاز أكبر." }
+  - { t: Single Point of Failure, ar: "جزء لو وقع كله بيقع." }
+quiz:
+  - kind: scenario
+    level: 1
+    ref: 0
+    q: بنك عنده نظام أساسي لازم يفضل في مبناه، وعاوز تطبيق موبايل على AWS. ده؟
+    options: [Hybrid, Public, Private, Multi-cloud]
+    explain: عالمين مربوطين ببعض.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: "جزئين على التوالي كل واحد 99.9%. التوفر الكلي؟"
+    options: ["حوالي 99.8%", "99.9%", "99.99%", "100%"]
+    explain: الضرب بيقلل.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: "نسختين مستقلتين كل واحدة 99%، وأي واحدة تكفي. التوفر؟"
+    options: ["99.99%", "98%", "99%", "99.5%"]
+    explain: "1 - 0.01 × 0.01"
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: كل ما نسخة من التطبيق تقع، المستخدمين بيطلعوا من حساباتهم. الحل؟
+    options: [الجلسات في Redis أو قاعدة, جهاز أكبر, نسخ أكتر بس, منع الوقوع]
+    explain: التطبيق حافظ حالة على جهازه.
+  - kind: tf
+    level: 1
+    ref: 1
+    q: الـ AZ والـ Region نفس الحاجة.
+    answer: false
+    explain: الـ Region فيها كذا AZ.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: زحمة وقت الذروة على تطبيق Stateless. الأنسب؟
+    options: [تزود نسخ, تكبر الجهاز كل مرة, تقفل الموقع, تنقل Region]
+    explain: Scale out، وترجع تقلل بعدها.
+  - kind: bug
+    level: 3
+    ref: 3
+    q: "الضعف الأكبر في التصميم ده؟"
+    code: |
+      Load Balancer (2 AZ)
+        -> 6 app servers (2 AZ)
+          -> 1 database (1 AZ, no replica)
+    options: [القاعدة الواحدة, عدد السيرفرات قليل, الـ Load balancer, مفيش CDN]
+    explain: كل اللي فوقها هيقف معاها.
+  - kind: fill
+    level: 1
+    ref: 2
+    q: "99.9% في الشهر يعني حوالي كام دقيقة توقف؟ (رقم)"
+    accept: ["44", "43", "43.8", "44 دقيقة", "43 دقيقة"]
+    explain: 0.1% من 30.4 يوم.
+exercise:
+  q: "نظام: LB ‏99.99%، و 3 نسخ تطبيق كل واحدة 98%، وقاعدة Multi-AZ ‏99.95%، وخدمة دفع خارجية 99.5%. احسب، وقول هتحسن إيه؟"
+  answer: |
+    التطبيق: `1 - 0.02³ = 0.999992`. الكلي: `0.9999 × 0.999992 × 0.9995 × 0.995 ≈ 99.44%`، يعني حوالي 4 ساعات في الشهر.
+
+    خدمة الدفع هي اللي ساحبة الرقم. مش هتقدر تحسنها هي، بس تقدر تخلي الطلب يتسجل في طابور والدفع يتعاد لما ترجع، أو تضيف مزود دفع تاني.
+sources:
+  - { t: "AWS Well-Architected: Reliability", url: "https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/welcome.html" }
+  - { t: "Azure Architecture Center: cloud design patterns", url: "https://learn.microsoft.com/en-us/azure/architecture/patterns/" }

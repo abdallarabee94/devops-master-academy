@@ -1,0 +1,260 @@
+id: web-01
+course: main
+title: الموقع بيشتغل إزاي؟
+en: How websites work, frontend and backend
+level: beginner
+minutes: 20
+topics: [How Websites Work, Frontend and Backend Fundamentals]
+objectives:
+  - تتبع اللي بيحصل من أول ما تكتب العنوان لحد ما الصفحة تظهر
+  - تفرق بين Frontend و Backend وقاعدة البيانات
+  - تفهم Static و Dynamic و SPA
+  - تستخدم DevTools عشان تعرف العطل في أنهي طبقة
+simple: |
+  مطعم. الصالة والمنيو هما الـ **Frontend**: اللي الزبون شايفه. المطبخ هو الـ **Backend**: بياخد الطلب وينفذه. والمخزن هو **قاعدة البيانات**. والجرسون اللي بيروح وييجي هو HTTP.
+why: |
+  لما حد يقولك "الموقع واقع"، أول سؤال: أنهي حتة؟ الصالة منورة والمطبخ مقفول غير إن الباب نفسه مقفول. اللي فاهم الطبقات بيوصل للمشكلة في دقيقة.
+where: |
+  - أي موقع أو تطبيق موبايل بيكلم سيرفر.
+  - قرار هتستضيف إيه وفين.
+  - أول 5 دقايق في أي عطل.
+example: |
+  صفحة المتجر بتفتح والأسعار مكانها فاضي. فريق الـ Frontend قعد ساعتين يدور عنده. الـ Network tab كان مبين طلب واحد أحمر: `/api/prices` بيرجع 500. المشكلة في الـ Backend من الأول.
+sections:
+  - h: من العنوان للصفحة
+    md: |
+      المتصفح بيعمل الخطوات دي في أقل من ثانية. كل خطوة ممكن تبقى هي العطل.
+    diagram:
+      type: flow
+      title: رحلة فتح صفحة
+      items:
+        - { t: DNS, s: "الاسم بقى IP" }
+        - { t: "TCP و TLS", s: "اتصال وتشفير" }
+        - { t: "GET /", s: "طلب الصفحة" }
+        - { t: "Web server", s: "ملف جاهز، ولا للـ Backend" }
+        - { t: "HTML", s: "وفيه لينكات CSS و JS وصور" }
+        - { t: "طلبات تانية", s: "ممكن 50 طلب لصفحة واحدة" }
+  - h: Frontend
+    md: |
+      بيشتغل **على جهاز المستخدم**، في المتصفح:
+
+      - **HTML** الهيكل.
+      - **CSS** الشكل.
+      - **JavaScript** الحركة والتفاعل.
+
+      وبما إنه عند المستخدم، أي حد يقدر يقراه. فمفيش سر ولا مفتاح API يتحط فيه.
+  - h: Backend
+    md: |
+      بيشتغل على سيرفرك: بلغة زي Python أو Node.js أو Java أو Go. بيعمل 3 حاجات: يتأكد مين المستخدم وينفع يعمل كده ولا لأ، وينفذ المنطق، ويقرا ويكتب في قاعدة البيانات.
+
+      مراجعة البيانات في الـ Frontend للراحة، وفي الـ Backend للأمان. الاتنين لازم.
+  - h: Static ولا Dynamic؟
+    md: |
+      بيفرق معاك في الاستضافة والتكلفة:
+    diagram:
+      type: table
+      title: 3 أشكال
+      head: [النوع, بيتعمل فين, محتاج إيه]
+      rows:
+        - ["Static", "ملفات جاهزة", "أي Web server أو تخزين ملفات"]
+        - ["Server-side (SSR)", "السيرفر بيولد HTML لكل طلب", "Backend شغال دايمًا"]
+        - ["SPA", "JavaScript في المتصفح بيكلم API", "ملفات static، ومعاها API"]
+  - h: الشكل في الإنتاج
+    md: |
+      ```text
+      browser -> CDN -> load balancer -> web server -> app server -> database
+                                                               \-> cache (Redis)
+      ```
+
+      المرحلة دي كلها هتبني السلسلة دي حتة حتة.
+commands:
+  - c: "F12"
+    d: "بيفتح DevTools في المتصفح. تبويب Network بيوري كل طلب وحالته ووقته."
+  - c: curl -s URL | head
+    ex: "curl -s https://example.com | head"
+    d: الـ HTML زي ما السيرفر بعته، من غير متصفح.
+  - c: curl -w
+    ex: "curl -s -o /dev/null -w '%{http_code} %{time_total}s\\n' https://example.com"
+    d: الحالة والوقت من غير المحتوى.
+  - c: python3 -m http.server
+    ex: python3 -m http.server 8000
+    d: سيرفر ملفات للتجربة في ثانية. مش للإنتاج.
+lab:
+  title: موقع بـ 3 طبقات من غير أي تسطيب
+  goal: "هتعمل Frontend و Backend وقاعدة بيانات صغيرة، وتوقع كل طبقة وتشوف شكل العطل."
+  tools: [WSL Ubuntu, Python 3, متصفح]
+  minutes: 30
+  steps:
+    - do: اكتب الـ Frontend.
+      cmd: |
+        mkdir -p ~/web/shop/public && cd ~/web/shop
+        cat > public/index.html <<'EOF'
+        <!doctype html>
+        <meta charset="utf-8"><title>Shop</title>
+        <link rel="stylesheet" href="/style.css">
+        <h1>Shop</h1>
+        <ul id="list"><li>loading...</li></ul>
+        <script src="/app.js"></script>
+        EOF
+        echo 'body { font-family: sans-serif; max-width: 30rem; margin: 2rem auto } .bad { color: crimson }' > public/style.css
+        cat > public/app.js <<'EOF'
+        const list = document.querySelector('#list')
+        fetch('/api/products')
+          .then((r) => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json() })
+          .then((items) => { list.innerHTML = ''; for (const p of items) { const li = document.createElement('li'); li.textContent = `${p.name}: ${p.price} EGP`; list.append(li) } })
+          .catch((e) => { list.innerHTML = '<li class="bad">could not load products (' + e.message + ')</li>' })
+        EOF
+        ls public
+      explain: "الـ HTML مفيهوش أي أسعار. الـ JavaScript هو اللي بيطلبها بعد ما الصفحة تفتح."
+      expect: "`app.js index.html style.css`"
+    - do: اكتب الـ Backend وقاعدة بيانات SQLite.
+      cmd: |
+        cat > server.py <<'EOF'
+        import json
+        import sqlite3
+        from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+
+        DB = "shop.db"
+
+
+        class Shop(SimpleHTTPRequestHandler):
+            def __init__(self, *args):
+                super().__init__(*args, directory="public")
+
+            def do_GET(self):
+                if self.path != "/api/products":
+                    return super().do_GET()              # static files
+                try:
+                    with sqlite3.connect(f"file:{DB}?mode=ro", uri=True) as db:
+                        rows = db.execute("SELECT name, price FROM products ORDER BY price").fetchall()
+                    code, body = 200, [{"name": n, "price": p} for n, p in rows]
+                except sqlite3.Error as e:
+                    print("database problem:", e, flush=True)
+                    code, body = 500, {"error": "internal error"}
+                raw = json.dumps(body).encode()
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+
+        ThreadingHTTPServer(("127.0.0.1", 8000), Shop).serve_forever()
+        EOF
+        python3 -c '
+        import sqlite3
+        db = sqlite3.connect("shop.db")
+        db.execute("CREATE TABLE products (name TEXT, price INTEGER)")
+        db.executemany("INSERT INTO products VALUES (?, ?)", [("Keyboard", 900), ("Mouse", 350)])
+        db.commit()'
+        python3 server.py > server.log 2>&1 & sleep 1
+        curl -s localhost:8000/ | head -3
+        curl -s localhost:8000/api/products; echo
+      explain: "نفس السيرفر بيقدم ملفات ثابتة و API. في الحقيقة بيبقوا منفصلين، وده درس Nginx."
+      expect: "أول الـ HTML، وبعده `[{\"name\": \"Mouse\", \"price\": 350}, ...]`"
+    - do: افتح `http://localhost:8000` في المتصفح، ومعاه F12 وتبويب Network، واعمل Refresh.
+      where: المتصفح
+      explain: "هتشوف 4 طلبات على الأقل بالترتيب. دوس على products وبص على Headers و Response."
+      expect: "`index` و `style.css` و `app.js` و `products`، كلهم 200."
+    - do: وقع قاعدة البيانات بس.
+      cmd: |
+        mv shop.db shop.db.off
+        curl -s -o /dev/null -w 'page %{http_code}\n' localhost:8000/
+        curl -s -w ' api %{http_code}\n' localhost:8000/api/products
+        tail -2 server.log
+        mv shop.db.off shop.db
+      explain: "الصفحة لسه 200 والـ API بقى 500. والمستخدم شاف رسالة عامة، والسبب الحقيقي في الـ Log بس، وده الصح."
+      expect: "`page 200` و `api 500`، والسبب `unable to open database file` في الـ Log."
+    - do: وقع الـ Backend كله.
+      cmd: |
+        pkill -f server.py; sleep 0.5
+        curl -s -o /dev/null -w '%{http_code}\n' localhost:8000/; echo "curl exit $?"
+      explain: "000 يعني مفيش رد أصلًا. ده شكل مختلف تمامًا عن 500."
+      expect: "`000` و `curl exit 7`."
+  verify: "اعمل جدول: اللي وقع، وشكله عند المستخدم، وشكله في curl، وأول مكان تبص فيه."
+  troubleshooting:
+    - p: "`Address already in use`"
+      s: "`pkill -f server.py` وشغله تاني."
+    - p: "عدلت `app.js` والمتصفح لسه بيعرض القديم."
+      s: "ده Cache. اعمل Ctrl+Shift+R."
+  extra: "ضيف `POST /api/products` بيضيف منتج، وراجع إن السعر رقم في الـ Backend."
+  cleanup: |
+    ```Ubuntu
+    pkill -f server.py; rm -r ~/web/shop
+    ```
+mistakes:
+  - m: "تحط مفتاح API في JavaScript بتاع الصفحة."
+    fix: "أي حد هيشوفه من DevTools. المفتاح في الـ Backend، والصفحة تكلم الـ Backend."
+  - m: "ترجع رسالة قاعدة البيانات للمستخدم."
+    fix: "بتوصف نظامك للمهاجم. رسالة عامة بره، والتفاصيل في الـ Log."
+summary:
+  - الـ Frontend عند المستخدم، والـ Backend عندك.
+  - الصفحة الواحدة طلبات كتير.
+  - "شكل العطل بيقول الطبقة: 000 غير 500."
+  - Network tab أول أداة في أي عطل.
+terms:
+  - { t: Frontend, ar: "الجزء اللي بيشتغل في متصفح المستخدم." }
+  - { t: Backend, ar: "الجزء اللي بيشتغل على السيرفر." }
+  - { t: Static, ar: "ملفات بتتبعت زي ما هي." }
+  - { t: SPA, ar: "صفحة واحدة، وJavaScript بيغير المحتوى." }
+  - { t: DevTools, ar: "أدوات المطور جوه المتصفح." }
+quiz:
+  - kind: order
+    level: 1
+    ref: 0
+    q: رتب خطوات فتح موقع.
+    items: [DNS, TCP و TLS, طلب GET, رد فيه HTML, طلبات CSS و JS]
+    explain: كل خطوة مستنية اللي قبلها.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: الصفحة بتفتح بشكلها والأسعار مش بتظهر. تبص فين الأول؟
+    options: [طلب الـ API في Network tab, الـ DNS, شاشة المستخدم, شهادة HTTPS]
+    explain: الصفحة وصلت، فاللي قبلها سليم.
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: كود JavaScript بتاع الصفحة بيشتغل فين؟
+    options: [متصفح المستخدم, السيرفر, قاعدة البيانات, الـ DNS]
+    explain: وعشان كده مفيش أسرار فيه.
+  - kind: tf
+    level: 2
+    ref: 2
+    q: لو الـ Frontend بيراجع البيانات، الـ Backend مش محتاج يراجعها.
+    answer: false
+    explain: أي حد يقدر يكلم الـ API بـ curl.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: موقع توثيق مفيهوش حسابات ولا بيانات متغيرة. الأنسب؟
+    options: [Static, SSR بـ 5 سيرفرات, SPA بقاعدة بيانات, VM كبيرة]
+    explain: أرخص وأسرع وأأمن.
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: "`curl` رجع 000 و exit 7. معناها؟"
+    options: [مفيش حاجة بتسمع على الـ Port, السيرفر رد بخطأ, الصفحة مش موجودة, محتاج تسجيل دخول]
+    explain: الاتصال نفسه اترفض.
+  - kind: bug
+    level: 2
+    ref: 1
+    q: الغلطة الأخطر؟
+    code: |
+      // app.js served to every visitor
+      const key = 'sk_live_51H...'
+      fetch('https://pay.example.com/charge', { headers: { Authorization: key } })
+    options: [مفتاح سري في كود بيوصل لكل زائر, "`const` بدل `let`", ناقص CSS, fetch بطيئة]
+    explain: المفتاح يتلغي فورًا ويتنقل للـ Backend.
+  - kind: fill
+    level: 1
+    ref: 0
+    q: "تبويب DevTools اللي بيعرض كل طلب وحالته؟"
+    accept: ["Network", "network tab"]
+    explain: ومنه بتشوف الوقت والـ Headers كمان.
+exercise:
+  q: "افتح أي موقع كبير وشوف في Network: كام طلب؟ حجم كام؟ وأبطأ طلب إيه؟ واكتب تخمينك ليه."
+  answer: |
+    مفيش رقم واحد صح. رتب بعمود Time، وبص على Waiting (TTFB) للطلب الأبطأ: لو كبير فالسيرفر هو البطيء، ولو Content Download كبير فالملف حجمه كبير أو النت بطيء. دي نفس الخطوة الأولى في أي شكوى "الموقع تقيل".
+sources:
+  - { t: "MDN: How the web works", url: "https://developer.mozilla.org/en-US/docs/Learn_web_development/Getting_started/Web_standards/How_the_web_works" }
+  - { t: "Chrome DevTools: Network", url: "https://developer.chrome.com/docs/devtools/network" }

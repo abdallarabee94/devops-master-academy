@@ -1,0 +1,237 @@
+id: lx-08
+title: صلاحيات الملفات، مين يعمل إيه
+en: File permissions
+level: beginner
+minutes: 30
+topics: [File Permissions]
+objectives:
+  - تقرا صلاحيات أي ملف من `ls -l`
+  - تستخدم chmod بالأرقام والحروف و chown
+  - تفهم فرق الصلاحيات بين الملف والمجلد
+  - تعرف setgid و sticky bit و umask وخطر 777
+simple: |
+  كل ملف عليه 3 أسئلة لـ 3 أنواع من الناس.
+
+  الناس: **صاحبه**، و**مجموعته**، و**الباقي**. والأسئلة: يقدر يقراه **r**؟ يعدله **w**؟ يشغله **x**؟
+
+  يعني 9 إجابات بنعم أو لأ، وده بالظبط اللي مكتوب في `rwxr-xr--`.
+why: |
+  "Permission denied" من أكتر الرسايل اللي هتشوفها في حياتك. فيه ناس بتحلها بـ `chmod 777`، يعني تشيل القفل من الباب عشان المفتاح ضايع. الدرس ده بيعلمك تلاقي المفتاح.
+where: |
+  - مفتاح SSH: لو أي حد غيرك يقدر يقراه، SSH بيرفض يستخدمه.
+  - ملفات فيها باسوردات زي `.env`.
+  - مجلد مشترك لفريق.
+  - Docker Volumes، وده من أشهر مشاكلها.
+example: |
+  موقع كان بيرجع 403. المطور كتب `chmod -R 777 /var/www` والموقع اشتغل. بعد أسبوعين حد رفع ملف خبيث من صفحة الصور واتنفذ، لأن أي حد كان يقدر يكتب ويشغل. الحل الأصلي كان سطر واحد: المجلد يبقى ملك المستخدم اللي بيشغل Nginx.
+sections:
+  - h: قراية السطر
+    md: |
+      `-rwxr-x--- 1 sami devteam 120 Dec 20 app.sh`
+
+      - أول حرف النوع: `-` ملف، و `d` مجلد، و `l` رابط.
+      - `rwx` صاحب الملف: كل حاجة.
+      - `r-x` المجموعة: قراية وتشغيل.
+      - `---` الباقي: ولا حاجة.
+      - `sami` صاحبه، و `devteam` مجموعته.
+
+      النظام بيشوف أنت مين بالترتيب: صاحب الملف؟ يطبق أول تلاتة ويقف. لو لأ، في المجموعة؟ يطبق التانية ويقف. غير كده، التالتة.
+  - h: الأرقام
+    md: |
+      كل حرف ليه رقم: **r=4** و **w=2** و **x=1**. اجمعهم لكل نوع من الناس.
+    diagram:
+      type: table
+      head: [الرقم, الصلاحيات, بنستخدمه في]
+      rows:
+        - ["644", "rw-r--r--", ملف عادي أو صفحة موقع]
+        - ["600", "rw-------", مفتاح SSH أو ملف باسوردات]
+        - ["755", "rwxr-xr-x", مجلد أو برنامج]
+        - ["750", "rwxr-x---", مجلد لفريق]
+        - ["777", "rwxrwxrwx", غلط في أغلب الأوقات]
+  - h: chmod و chown
+    md: |
+      بالحروف لما تعوز تغير حاجة واحدة:
+
+      - `chmod u+x script.sh` ضيف تشغيل لصاحبه.
+      - `chmod g-w file` شيل الكتابة من المجموعة.
+      - `chmod o= file` صفر الباقي.
+
+      بالأرقام لما تعوز تحدد كل حاجة: `chmod 640 config.yml`.
+
+      - `sudo chown sara file` غير الصاحب.
+      - `sudo chown sara:devteam file` الصاحب والمجموعة.
+      - `-R` على المجلد بكل اللي جواه. خد بالك.
+
+      > `chmod -R 644` على مجلد بيشيل الـ x من المجلدات نفسها ومحدش هيقدر يدخلها. استخدم `X` الكبيرة: `chmod -R u=rwX,go=rX dir`، بتدي x للمجلدات بس وللملفات اللي كان عندها x.
+  - h: على المجلد المعنى مختلف
+    md: |
+      - **r** تعرض أسماء الملفات.
+      - **x** تدخل المجلد وتوصل للي جواه.
+      - **w** تعمل وتمسح ملفات جواه. ومعاها x.
+
+      النقطة اللي بتفاجئ الناس: مسح ملف بيعتمد على صلاحية **المجلد** مش الملف، لأن المسح تعديل في قايمة المجلد.
+
+      ولو وصلت لملف في مسار طويل، لازم x على **كل** مجلد في الطريق. الأمر `namei -l /path/to/file` بيعرضهم كلهم، وهو أسرع طريقة تلاقي مين قافل عليك.
+  - h: حاجات إضافية مهمة
+    md: |
+      - **setgid على مجلد** (`chmod g+s` أو الرقم 2 في الأول): الملفات الجديدة تاخد مجموعة المجلد. مثالي للمجلد المشترك.
+      - **sticky bit** (الرقم 1، وحرف `t`): كل واحد يمسح ملفاته هو بس، زي `/tmp`.
+      - **umask:** بيحدد الصلاحيات الافتراضية للملفات الجديدة. مع 0022 الملف بيطلع 644 والمجلد 755. ومع 0002 بيطلعوا 664 و 775.
+commands:
+  - c: chmod
+    ex: chmod 600 ~/.ssh/id_ed25519
+    d: "بيغير الصلاحيات. 600 يعني صاحبه بس يقرا ويكتب."
+  - c: chown
+    ex: sudo chown -R www-data:www-data /var/www/site
+    d: "بيغير الصاحب والمجموعة. `-R` لكل اللي جوه."
+  - c: namei -l
+    ex: namei -l /var/www/site/index.html
+    d: بيعرض صلاحيات كل مجلد في المسار لحد الملف.
+  - c: stat -c
+    ex: "stat -c '%a %U:%G %n' app.sh"
+    d: بيطبع الصلاحيات كرقم ومعاها الصاحب والمجموعة.
+  - c: umask
+    d: بيعرض القناع الافتراضي للملفات الجديدة.
+lab:
+  title: من Permission denied للحل الصح
+  goal: هتقفل وتفتح ملفات ومجلدات، وتكتشف مجلد في النص قافل الطريق، من غير ما تستخدم 777 ولا مرة.
+  tools: [WSL Ubuntu]
+  minutes: 25
+  steps:
+    - do: اعمل سكريبت وجرب تشغله.
+      cmd: |
+        mkdir -p ~/perm-lab && cd ~/perm-lab
+        printf '#!/bin/bash\necho "I am running"\n' > run.sh
+        stat -c '%a %n' run.sh
+        ./run.sh
+      explain: "`./` معناها شغل الملف من المجلد الحالي. الملفات الجديدة مبتاخدش x لوحدها."
+      expect: "644 أو 664، وبعدها `Permission denied`."
+    - do: ضيف التشغيل لصاحبه بس.
+      cmd: |
+        chmod u+x run.sh
+        ls -l run.sh
+        ./run.sh
+      explain: "`u+x`: الـ u صاحب الملف."
+      expect: "`-rwxr--r--` أو شبهها، وبعدها `I am running`."
+    - do: اقفل ملف أسرار.
+      cmd: |
+        echo "DB_PASS=example" > .env
+        chmod 600 .env
+        stat -c '%a %U %n' .env
+        sudo -u nobody cat ~/perm-lab/.env || echo "nobody: DENIED"
+      explain: "`nobody` مستخدم موجود في كل نظام ومعندوش صلاحيات، بنجرب بيه."
+      expect: "`600`، وبعدها `nobody: DENIED`."
+    - do: اعمل مسار فيه مجلد قافل الطريق.
+      cmd: |
+        sudo mkdir -p /srv/site/private/pages
+        echo "hello" | sudo tee /srv/site/private/pages/index.html
+        sudo chmod 700 /srv/site/private
+        sudo chmod 644 /srv/site/private/pages/index.html
+        cat /srv/site/private/pages/index.html
+      explain: الملف نفسه 644، يعني أي حد يقراه، ومع ذلك مش هتقدر.
+      expect: "`Permission denied`"
+    - do: اكتشف مين السبب.
+      cmd: sudo namei -l /srv/site/private/pages/index.html
+      explain: كل سطر جزء من المسار بصلاحياته. دور على أول واحد مفيهوش x للباقي.
+      expect: "سطر `drwx------ root root private`."
+    - do: صلح المجلد ده بس، بأقل صلاحية كفاية.
+      cmd: |
+        sudo chmod 711 /srv/site/private
+        cat /srv/site/private/pages/index.html
+        ls /srv/site/private || echo "cannot list, but can pass"
+      explain: "711: الباقي ليهم x بس. يقدروا يعدوا لو عارفين الاسم، ومش يعرضوا القايمة."
+      expect: "`hello`، وبعدها رفض لـ ls."
+    - do: أثبت إن المسح بيعتمد على المجلد.
+      cmd: |
+        touch locked.txt && chmod 000 locked.txt
+        cat locked.txt || echo "cannot read"
+        rm -f locked.txt && echo "but deleted!"
+      explain: الملف من غير أي صلاحية، بس المجلد ملكك.
+      expect: "`cannot read` وبعدها `but deleted!`"
+  verify: "حليت كل حالات الرفض من غير 777. اشرح: ليه المسح نجح مع إن الملف 000؟"
+  troubleshooting:
+    - p: "الـ `chmod` مش بيغير حاجة."
+      s: "أنت غالبًا في `/mnt/c`. ملفات Windows مبتحفظش صلاحيات Linux من غير إعداد خاص. اشتغل في `~`."
+    - p: "`cat` نجح مع إن الملف 000."
+      s: أنت شغال كـ root، و root بيتجاوز صلاحيات القراية والكتابة.
+  cleanup: "`rm -r ~/perm-lab && sudo rm -r /srv/site`"
+  extra: "اعمل مجلد عليه sticky bit بـ `chmod 1777`، واعمل فيه ملف بمستخدم وحاول تمسحه بمستخدم تاني."
+mistakes:
+  - m: "`chmod 777` كحل سريع."
+    fix: "اسأل: مين المستخدم اللي محتاج يوصل؟ وبعدها `chown` أو مجموعة، وأقل رقم يكفي."
+  - m: تصلح صلاحيات الملف والمشكلة في مجلد فوقيه.
+    fix: "`namei -l` على المسار كله."
+summary:
+  - "صاحب، ومجموعة، وباقي. وكل واحد ليه r و w و x."
+  - "r=4 و w=2 و x=1، والمجموع هو الرقم."
+  - المسح والإنشاء بيعتمدوا على صلاحية المجلد.
+  - "`namei -l` بيوريك مين قافل الطريق، و 777 مش حل."
+terms:
+  - { t: Owner, ar: "المستخدم صاحب الملف." }
+  - { t: setgid, ar: "على مجلد، بيخلي الملفات الجديدة تاخد مجموعته." }
+  - { t: Sticky Bit, ar: "على مجلد، كل واحد يمسح ملفاته بس." }
+  - { t: umask, ar: "الصلاحيات اللي بتتشال من الملفات الجديدة." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: "`rw-r-----` يساوي كام؟"
+    options: ["640", "644", "750", "460"]
+    explain: "4+2=6 لصاحبه، و 4 للمجموعة، و 0 للباقي."
+  - kind: command
+    level: 1
+    ref: 2
+    q: "اكتب أمر يخلي `key.pem` صاحبه بس يقدر يقراه ويكتبه، بالأرقام."
+    accept: ["chmod 600 key.pem", "chmod 0600 key.pem"]
+    explain: ده الرقم اللي SSH بيطلبه للمفاتيح الخاصة.
+  - kind: mcq
+    level: 1
+    ref: 3
+    q: "صلاحية `x` على مجلد معناها إيه؟"
+    options: [تقدر تدخله وتوصل للي جواه, تقدر تشغله كبرنامج, تقدر تمسحه, تقدر تعرض أسماء ملفاته]
+    explain: عرض الأسماء محتاج r.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: "ملف `-rw-r-----  root devteam`. أنت مش root بس عضو في devteam. تقدر تعمل إيه؟"
+    options: [تقراه بس, تقراه وتعدله, ولا حاجة, تشغله]
+    explain: المجموعة ليها r بس.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: "ملف 644 ومع ذلك `Permission denied`. إيه أول أمر؟"
+    options: ["`namei -l` على المسار", "`chmod 777`", "`rm` وتعمله من جديد", "`reboot`"]
+    explain: غالبًا مجلد في الطريق من غير x.
+  - kind: tf
+    level: 2
+    ref: 3
+    q: ملف صلاحياته 000 صاحب المجلد اللي هو فيه يقدر يمسحه.
+    answer: true
+    explain: المسح تعديل في المجلد مش في الملف.
+  - kind: bug
+    level: 3
+    ref: 2
+    q: "بعد الأمر ده محدش بقى يقدر يدخل المجلدات الفرعية. ليه؟"
+    code: chmod -R 644 /var/www/site
+    options: [شال x من المجلدات, الملفات اتمسحت, 644 رقم غلط, لازم 777]
+    explain: "المجلد محتاج 755. استخدم `u=rwX,go=rX`."
+  - kind: mcq
+    level: 3
+    ref: 4
+    q: مجلد فريق، وكل ما حد يعمل ملف باقي الفريق ميقدرش يعدله لأن مجموعته مختلفة. الحل؟
+    options: [setgid على المجلد مع umask مناسب, sticky bit, 777 على المجلد, chmod 600]
+    explain: setgid بتوحد المجموعة، و umask 0002 بتدي المجموعة صلاحية كتابة.
+exercise:
+  q: "اعمل مجلد `/srv/shared` لمجموعة `devteam`: الفريق يقرا ويكتب، والملفات الجديدة تاخد نفس المجموعة، ومحدش يمسح ملف غيره، والباقي ممنوعين تمامًا."
+  hint: محتاج setgid و sticky مع بعض. 2 + 1 = 3.
+  answer: |
+    ```bash
+    sudo mkdir /srv/shared
+    sudo chown root:devteam /srv/shared
+    sudo chmod 3770 /srv/shared
+    ls -ld /srv/shared    # drwxrws--T
+    ```
+
+    الـ 3 في الأول جمع setgid (2) و sticky (1). الـ `T` كبيرة لأن الباقي معندهمش x.
+sources:
+  - { t: "chmod (Ubuntu Manpages)", url: "https://manpages.ubuntu.com/manpages/noble/en/man1/chmod.1.html" }

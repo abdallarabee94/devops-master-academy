@@ -1,0 +1,193 @@
+id: dk-06
+title: الإعدادات والأسرار مع Docker
+en: Environment variables in Docker
+level: intermediate
+minutes: 20
+topics: [Environment Variables]
+objectives:
+  - تبعت إعدادات بـ -e و --env-file
+  - تفرق بين ENV و ARG
+  - تعرف مين يقدر يشوف متغيراتك
+  - تبعت سر وقت البناء من غير ما يفضل في الـ Image
+simple: |
+  الـ Image زي تليفزيون واحد بيتباع في كل الدول. أنت بتختار اللغة والفولت بعد ما تشتريه. المتغيرات هي شاشة الإعدادات دي: نفس الـ Image، وإعدادات مختلفة لكل بيئة.
+why: |
+  لو بنيت Image للتطوير وواحدة للإنتاج، يبقى اللي اختبرته مش هو اللي نشرته. القاعدة: ابني مرة واحدة، وشغلها في كل مكان بإعدادات مختلفة.
+where: |
+  - عنوان قاعدة البيانات ومستوى الـ Log.
+  - صور جاهزة زي PostgreSQL بتتظبط كلها بمتغيرات.
+example: |
+  مطور كتب توكن خاص في `ARG` عشان ينزل مكتبة من مستودع الشركة. بعد شهر حد كتب `docker history` على الـ Image المنشورة ولقى التوكن مكتوب. الحل Build Secrets، ومعاه إلغاء التوكن القديم.
+sections:
+  - h: وقت التشغيل
+    md: |
+      - `docker run -e LOG_LEVEL=debug app` قيمة واحدة.
+      - `docker run -e LOG_LEVEL app` من غير قيمة بياخدها من الـ Shell بتاعك.
+      - `docker run --env-file prod.env app` ملف كامل، سطر لكل متغير `KEY=value`.
+
+      > في `--env-file` التنصيص بيتحسب جزء من القيمة. اكتب `NAME=shop` مش `NAME="shop"`.
+  - h: ENV و ARG
+    md: |
+      الاتنين في الـ Dockerfile بس لكل واحد وقته.
+    diagram:
+      type: table
+      head: [النقطة, ARG, ENV]
+      rows:
+        - [موجود وقت البناء, أيوه, أيوه]
+        - [موجود وقت التشغيل, لأ, أيوه]
+        - [بيتغير بـ, "--build-arg", "-e"]
+        - [مناسب لـ, رقم إصدار أو Base Image, قيمة افتراضية للتطبيق]
+        - [مناسب للأسرار, لأ, لأ]
+  - h: مين شايف المتغيرات؟
+    md: |
+      أي حد يقدر يشغل `docker inspect` على الجهاز بيشوف كل المتغيرات بقيمها. وأي قيمة ENV في الـ Dockerfile بتبان لأي حد معاه الـ Image. و ARG بيبان في `docker image history` لو استخدمته في RUN.
+
+      عشان كده: المتغير مقبول لسر على سيرفر واحد متأمن. وللحساس أكتر استخدم ملف سر متركب، زي Compose secrets في `/run/secrets`، أو خدمة Secrets.
+  - h: سر وقت البناء
+    md: |
+      ```dockerfile
+      RUN --mount=type=secret,id=token sh -c 'use "$(cat /run/secrets/token)"'
+      ```
+
+      `docker build --secret id=token,src=token.txt .`
+
+      الملف بيبقى موجود خلال السطر ده بس، ومش بيتحفظ في أي طبقة ولا في الـ history.
+commands:
+  - c: docker run -e
+    ex: docker run --rm -e APP_ENV=staging alpine:3.23 env
+    d: "بيبعت متغير. `env` جوه بتطبع اللي وصل."
+  - c: docker run --env-file
+    ex: docker run --rm --env-file prod.env alpine:3.23 env
+    d: بيقرا متغيرات من ملف على جهازك.
+  - c: docker build --build-arg
+    ex: docker build --build-arg PY_VERSION=3.13 -t app .
+    d: بيغير قيمة ARG وقت البناء.
+lab:
+  title: صورة واحدة وبيئتين، وسر مش بيتسرب
+  goal: هتشغل نفس الـ Image بإعدادات مختلفة، وتكتشف تسريب ARG بنفسك، وتصلحه.
+  tools: [Docker]
+  minutes: 20
+  steps:
+    - do: Image صغيرة بتطبع إعداداتها.
+      cmd: |
+        mkdir -p ~/env-docker && cd ~/env-docker
+        cat > Dockerfile <<'EOF'
+        FROM alpine:3.23
+        ENV APP_ENV=development LOG_LEVEL=info
+        CMD ["sh", "-c", "echo env=$APP_ENV log=$LOG_LEVEL db=${DB_HOST:-not-set}"]
+        EOF
+        docker build -q -t envdemo .
+        docker run --rm envdemo
+      explain: ENV قيم افتراضية معقولة.
+      expect: "`env=development log=info db=not-set`"
+    - do: نفس الـ Image كأنها إنتاج.
+      cmd: |
+        printf 'APP_ENV=production\nLOG_LEVEL=warning\nDB_HOST=db.internal\n' > prod.env
+        docker run --rm --env-file prod.env envdemo
+        docker run --rm --env-file prod.env -e LOG_LEVEL=debug envdemo
+      explain: "`-e` بتكسب الملف لو نفس الاسم."
+      expect: "`log=warning`، وبعدها `log=debug`."
+    - do: شوف مين يقدر يقرا القيم.
+      cmd: |
+        docker run -d --name leak -e DB_PASS=s3cret envdemo sleep 60
+        docker inspect leak --format '{{json .Config.Env}}'
+        docker rm -f leak
+      explain: مش محتاج تدخل الـ Container أصلًا.
+      expect: "`DB_PASS=s3cret` مكتوبة صريحة."
+    - do: سرب توكن بـ ARG واكتشفه.
+      cmd: |
+        printf 'FROM alpine:3.23\nARG TOKEN\nRUN echo "downloading with $TOKEN" > /dev/null\n' > Dockerfile.bad
+        docker build -q -t bad --build-arg TOKEN=abc123 -f Dockerfile.bad .
+        docker image history --no-trunc bad | grep -o "TOKEN=abc123" | head -n 1
+      explain: القيمة محفوظة في تاريخ الـ Image للأبد. Docker نفسه بيحذرك وقت البناء.
+      expect: "`TOKEN=abc123`"
+    - do: الطريقة الصح بـ Build Secret.
+      cmd: |
+        echo "abc123" > token.txt
+        printf 'FROM alpine:3.23\nRUN --mount=type=secret,id=token echo "token length $(wc -c < /run/secrets/token)" > /result\nCMD ["cat", "/result"]\n' > Dockerfile.good
+        docker build -q -t good --secret id=token,src=token.txt -f Dockerfile.good .
+        docker run --rm good
+        docker image history --no-trunc good | grep -c abc123
+        docker run --rm good ls /run/secrets || echo "secret is not in the image"
+      explain: استخدمنا السر وقت البناء، ومفيش ليه أثر بعدها.
+      expect: "`token length 7`، وبعدها `0`، وبعدها `secret is not in the image`."
+  verify: "تقدر تقول ليه نفس الـ Image في كل البيئات أأمن من Image لكل بيئة."
+  troubleshooting:
+    - p: "المتغير واصل ومعاه علامات تنصيص."
+      s: "شيل التنصيص من ملف `--env-file`."
+  cleanup: "`docker image rm envdemo bad good && rm -r ~/env-docker`"
+  extra: "شغل PostgreSQL بـ `-e POSTGRES_PASSWORD_FILE=/run/secrets/pw` وركب ملف فيه الباسورد. كتير من الصور الرسمية بتدعم `_FILE`."
+mistakes:
+  - m: Image لكل بيئة.
+    fix: Image واحدة، والإعدادات وقت التشغيل.
+  - m: سر في ARG أو ENV.
+    fix: "وقت البناء `--secret`، ووقت التشغيل ملف متركب أو خدمة أسرار."
+summary:
+  - "`-e` و `--env-file` وقت التشغيل."
+  - ARG للبناء، و ENV للتشغيل، ولا واحد فيهم للأسرار.
+  - "`docker inspect` بيوري كل المتغيرات."
+  - "`--mount=type=secret` للسر وقت البناء."
+terms:
+  - { t: ARG, ar: "متغير موجود وقت بناء الـ Image بس." }
+  - { t: env-file, ar: "ملف متغيرات بيتقري وقت التشغيل." }
+  - { t: Build Secret, ar: "سر متاح لسطر واحد في البناء من غير ما يتحفظ." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: "عاوز تغير إصدار الـ Base Image وقت البناء. تستخدم إيه؟"
+    options: [ARG, ENV, CMD, EXPOSE]
+    explain: "`ARG` قبل `FROM` مسموح."
+  - kind: tf
+    level: 1
+    ref: 2
+    q: "المتغيرات اللي بـ `-e` مخفية عن `docker inspect`."
+    answer: false
+    explain: بتظهر كاملة.
+  - kind: code
+    level: 2
+    q: "القيمة النهائية لـ LOG_LEVEL؟"
+    code: |
+      # Dockerfile: ENV LOG_LEVEL=info
+      # prod.env:   LOG_LEVEL=warning
+      docker run --env-file prod.env -e LOG_LEVEL=error app
+    options: [error, warning, info, فاضية]
+    explain: "الترتيب: `-e`، وبعده الملف، وبعده ENV."
+  - kind: bug
+    level: 2
+    ref: 0
+    q: "التطبيق بيقول الاسم `\"shop\"` بعلامات تنصيص. ليه؟"
+    code: 'NAME="shop"   # in prod.env used with --env-file'
+    options: [--env-file مش بيشيل التنصيص, Docker بيضيفه, لازم export, الملف محتاج chmod]
+    explain: "اكتبها `NAME=shop`."
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: محتاج توكن عشان pip ينزل مكتبة خاصة وقت البناء.
+    options: ["`RUN --mount=type=secret`", "`ARG TOKEN`", "`ENV TOKEN`", "`COPY token.txt` وبعدها rm"]
+    explain: التلاتة التانيين بيسيبوا أثر في الـ Image.
+  - kind: mcq
+    level: 1
+    q: ليه "ابني مرة وشغل في كل مكان"؟
+    options: [اللي اتختبر هو اللي بيتنشر بالظبط, أرخص في الترخيص, Docker بيمنع غير كده, عشان الـ Tag]
+    explain: لو بنيت من جديد ممكن مكتبة تتغير في النص.
+  - kind: command
+    level: 1
+    ref: 0
+    q: "اكتب أمر يشغل `app` ويقرا المتغيرات من `dev.env` ويمسح الـ Container بعد ما يخلص."
+    accept: ["docker run --rm --env-file dev.env app", "docker run --env-file dev.env --rm app", "docker run --rm --env-file=dev.env app"]
+    explain: الخيارات دايمًا قبل اسم الـ Image.
+  - kind: scenario
+    level: 2
+    q: اكتشفت توكن في Image منشورة من شهر. تعمل إيه الأول؟
+    options: [تلغي التوكن, تمسح الـ Tag, تعمل Image جديدة بس, تستنى]
+    explain: حد ممكن يكون نزلها بالفعل.
+exercise:
+  q: "صمم إعدادات تطبيق فيه: LOG_LEVEL، و DB_HOST، و DB_PASSWORD، و PYTHON_VERSION. كل واحد تحطه فين وليه؟"
+  answer: |
+    - **PYTHON_VERSION:** ARG، بيتحدد وقت البناء.
+    - **LOG_LEVEL:** ENV بقيمة افتراضية `info`، وتتغير بـ `-e`.
+    - **DB_HOST:** وقت التشغيل من غير قيمة افتراضية، والتطبيق يقف برسالة واضحة لو ناقصة.
+    - **DB_PASSWORD:** ملف سر متركب، والتطبيق يقرا `DB_PASSWORD_FILE`. مش في الـ Dockerfile ولا في Git.
+sources:
+  - { t: "Build secrets (Docker Docs)", url: "https://docs.docker.com/build/building/secrets/" }

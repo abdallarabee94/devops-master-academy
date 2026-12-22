@@ -1,0 +1,341 @@
+id: prog-15
+course: python
+title: الـ Functions والـ Modules والـ Packages
+en: Functions, modules and packages in Python
+level: beginner
+minutes: 25
+topics: [Functions, Modules, Packages]
+prereqs: [prog-14]
+objectives:
+  - تكتب Functions بمدخلات افتراضية ومسماة وأنواع
+  - تقسم الكود على Modules و Package
+  - تعمل أداة Terminal محترمة بـ argparse
+  - تختبر الكود بـ pytest
+simple: |
+  Function وصفة. Module كتاب فيه وصفات من نوع واحد. Package رف فيه الكتب دي مرتبة. ولما حد يسألك عن وصفة، بتقوله الرف والكتاب.
+why: |
+  ملف واحد 900 سطر محدش بيقرب منه. لما الكود يتقسم، كل جزء يتقري ويتختبر لوحده، وتستخدمه في الأداة اللي بعدها.
+where: |
+  - أدوات الفريق المشتركة.
+  - Lambda Functions على AWS.
+  - اختبارات بتشتغل في الـ CI.
+example: |
+  4 أدوات في الفريق، وكل واحدة فيها نسخة من كود الاتصال بالـ API. الـ Token اتغير شكله، فاتعدلت 3 ونسيوا الرابعة. لما الكود اتنقل لـ Module واحد، التعديل بقى مرة واحدة.
+sections:
+  - h: Function كاملة
+    md: |
+      ```python
+      def check(host: str, port: int = 443, *, timeout: float = 3) -> bool:
+          """Return True when the port answers."""
+          ...
+
+      check("web01")
+      check("web01", 80, timeout=1)
+      ```
+
+      - `port: int = 443` نوع وقيمة افتراضية. النوع للتوضيح والأدوات، و Python مش بترفض غيره.
+      - اللي بعد `*` لازم يتكتب باسمه. أوضح من `check("web01", 80, 1)`.
+      - بيرجع بـ `return`، وتقدر ترجع كذا قيمة: `return ok, ms`.
+  - h: فخ القيمة الافتراضية
+    md: |
+      ```python
+      def add(item, bag=[]):      # the same list in every call!
+          bag.append(item)
+          return bag
+      ```
+
+      القايمة بتتعمل مرة واحدة وقت التعريف. الصح:
+
+      ```python
+      def add(item, bag=None):
+          bag = [] if bag is None else bag
+      ```
+  - h: Modules
+    md: |
+      أي ملف `.py` هو Module:
+
+      ```python
+      import checks
+      from checks import check
+      from pathlib import Path
+      ```
+
+      ولما تعمله import، الكود اللي بره الـ Functions **بيتنفذ**. عشان كده بنحط التشغيل تحت:
+
+      ```python
+      if __name__ == "__main__":
+          main()
+      ```
+  - h: Packages
+    md: |
+      فولدر فيه Modules:
+    diagram:
+      type: tree
+      title: مشروع Python صغير
+      text: |
+        hostcheck/
+        ├── pyproject.toml        <- name, version, dependencies
+        ├── hostcheck/
+        │   ├── __init__.py
+        │   ├── checks.py         <- the logic
+        │   └── cli.py            <- the command line
+        └── tests/
+            └── test_checks.py
+  - h: argparse
+    md: |
+      بيقرا المدخلات ويراجع الأنواع ويعمل `--help` لوحده:
+
+      ```python
+      p = argparse.ArgumentParser(description="Check open ports")
+      p.add_argument("target", nargs="+", help="HOST:PORT")
+      p.add_argument("--timeout", type=float, default=2)
+      args = p.parse_args()
+      ```
+commands:
+  - c: python3 -m PACKAGE.MODULE
+    ex: python3 -m hostcheck.cli --help
+    d: بيشغل Module جوه Package من فولدر المشروع.
+  - c: pip install -e .
+    d: بيسطب مشروعك نفسه كأداة، وأي تعديل في الكود بيبان فورًا.
+  - c: pytest -q
+    d: "بيلاقي كل `test_*.py` ويشغل كل Function اسمها `test_...`."
+  - c: help()
+    ex: "python3 -c 'import shutil; help(shutil.which)'"
+    d: بيطبع شرح أي Function من الـ docstring.
+lab:
+  title: ابني hostcheck
+  goal: "Package فيه منطق وواجهة Terminal واختبارات، ويتسطب كأمر اسمه `hostcheck`."
+  tools: [WSL Ubuntu, Python 3]
+  minutes: 30
+  steps:
+    - do: شوف فخ القيمة الافتراضية.
+      cmd: |
+        python3 -c '
+        def add(x, bag=[]):
+            bag.append(x); return bag
+        print(add(1), add(2))'
+      explain: المتوقع قايمتين منفصلين.
+      expect: "`[1, 2] [1, 2]`"
+    - do: اعمل المشروع.
+      cmd: |
+        mkdir -p ~/py/hostcheck/hostcheck ~/py/hostcheck/tests && cd ~/py/hostcheck
+        python3 -m venv .venv && source .venv/bin/activate
+        cat > hostcheck/__init__.py <<'EOF'
+        """Small port checker."""
+        EOF
+        cat > hostcheck/checks.py <<'EOF'
+        import socket
+        import time
+
+
+        def parse_target(text: str) -> tuple[str, int]:
+            """'web01:80' -> ('web01', 80). The port defaults to 443."""
+            host, _, port = text.partition(":")
+            if not host:
+                raise ValueError(f"no host in {text!r}")
+            number = int(port) if port else 443
+            if not 1 <= number <= 65535:
+                raise ValueError(f"bad port {number}")
+            return host, number
+
+
+        def check_port(host: str, port: int, *, timeout: float = 2) -> float | None:
+            """Milliseconds to connect, or None when the port is closed."""
+            start = time.perf_counter()
+            try:
+                with socket.create_connection((host, port), timeout=timeout):
+                    return (time.perf_counter() - start) * 1000
+            except OSError:
+                return None
+        EOF
+        cat > hostcheck/cli.py <<'EOF'
+        import argparse
+        import sys
+
+        from hostcheck.checks import check_port, parse_target
+
+
+        def main() -> int:
+            p = argparse.ArgumentParser(prog="hostcheck", description="Check that TCP ports answer.")
+            p.add_argument("target", nargs="+", type=parse_target, help="HOST or HOST:PORT")
+            p.add_argument("--timeout", type=float, default=2, help="seconds (default 2)")
+            args = p.parse_args()
+            down = 0
+            for host, port in args.target:
+                ms = check_port(host, port, timeout=args.timeout)
+                print(f"{'up  ' if ms is not None else 'DOWN'} {host}:{port}" + (f"  {ms:.1f} ms" if ms is not None else ""))
+                down += ms is None
+            return 1 if down else 0
+
+
+        if __name__ == "__main__":
+            sys.exit(main())
+        EOF
+        python -m hostcheck.cli --help
+      explain: "المنطق في `checks.py` من غير أي print، عشان يتختبر ويتستخدم من أي مكان. الطباعة في `cli.py` بس."
+      expect: طريقة الاستخدام من غير ما تكتبها بإيدك.
+    - do: شغله على Port مفتوح وواحد مقفول.
+      cmd: |
+        python -m http.server 8123 >/dev/null 2>&1 & srv=$!
+        sleep 1
+        python -m hostcheck.cli localhost:8123 localhost:8199; echo "exit $?"
+        python -m hostcheck.cli localhost:99999; echo "exit $?"
+        kill $srv
+      explain: "argparse حول الـ ValueError لرسالة و exit 2 لوحده."
+      expect: "`up localhost:8123` و `DOWN localhost:8199` و `exit 1`، وبعدها error و `exit 2`."
+    - do: اكتب اختبارات.
+      cmd: |
+        pip install -q pytest
+        cat > tests/test_checks.py <<'EOF'
+        import socket
+
+        import pytest
+
+        from hostcheck.checks import check_port, parse_target
+
+
+        @pytest.mark.parametrize("text, want", [
+            ("web01:80", ("web01", 80)),
+            ("web01", ("web01", 443)),
+        ])
+        def test_parse_target(text, want):
+            assert parse_target(text) == want
+
+
+        @pytest.mark.parametrize("bad", ["", ":80", "web01:0", "web01:abc"])
+        def test_bad_targets(bad):
+            with pytest.raises(ValueError):
+                parse_target(bad)
+
+
+        def test_open_then_closed_port():
+            with socket.create_server(("127.0.0.1", 0)) as server:
+                port = server.getsockname()[1]
+                assert check_port("127.0.0.1", port) is not None
+            assert check_port("127.0.0.1", port, timeout=0.5) is None
+        EOF
+        python -m pytest -q
+      explain: "`parametrize` بيشغل نفس الاختبار بقيم مختلفة. و Port 0 يعني \"أي Port فاضي\"."
+      expect: "`7 passed`"
+    - do: سطبه كأمر.
+      cmd: |
+        cat > pyproject.toml <<'EOF'
+        [project]
+        name = "hostcheck"
+        version = "0.1.0"
+        requires-python = ">=3.10"
+
+        [project.scripts]
+        hostcheck = "hostcheck.cli:main"
+
+        [build-system]
+        requires = ["setuptools>=64"]
+        build-backend = "setuptools.build_meta"
+
+        [tool.setuptools]
+        packages = ["hostcheck"]
+        EOF
+        pip install -q -e . && which hostcheck && hostcheck localhost:1
+      explain: "`project.scripts` بيربط اسم أمر بـ Function. دي نفس طريقة ansible و aws."
+      expect: "مسار `.venv/bin/hostcheck` وبعدها `DOWN localhost:1`."
+  verify: "ضيف اختبار لـ `parse_target(\"web01:70000\")`. وبعدها غير 65535 في الكود لـ 99999 وشوف الاختبار بيمسكها."
+  troubleshooting:
+    - p: "`ModuleNotFoundError: No module named 'hostcheck'`"
+      s: "شغل من فولدر المشروع اللي بره، بـ `python -m`، مش من جوه الـ Package."
+    - p: "`ImportError: circular import`"
+      s: "ملفين كل واحد بيستورد التاني. انقل المشترك لملف تالت."
+  extra: "ضيف `--json` يطبع النتايج JSON."
+  cleanup: |
+    ```Ubuntu
+    rm -r ~/py/hostcheck
+    ```
+mistakes:
+  - m: "`from module import *`"
+    fix: "محدش هيعرف الاسم جه منين، وممكن يغطي على اسم عندك. استورد بالاسم."
+  - m: Function بتحسب وتطبع وتكتب ملف.
+    fix: خليها ترجع النتيجة، والطباعة في مكان تاني.
+summary:
+  - "`def` بأنواع وقيم افتراضية، ومتحطش `[]` كافتراضي."
+  - ملف Module، وفولدر Package.
+  - "argparse بيديك help ومراجعة ببلاش."
+  - منطق من غير print يتختبر بسهولة.
+terms:
+  - { t: Module, ar: "ملف .py بتستورد منه." }
+  - { t: Package, ar: "فولدر Modules." }
+  - { t: Docstring, ar: "شرح في أول الـ Function بيظهر في help." }
+  - { t: Keyword Argument, ar: "مدخل بيتكتب باسمه." }
+  - { t: Type Hint, ar: "كتابة النوع المتوقع للتوضيح." }
+quiz:
+  - kind: code
+    level: 2
+    ref: 1
+    q: هيطبع إيه؟
+    code: |
+      def f(x, acc=[]):
+          acc.append(x)
+          return len(acc)
+      f(1)
+      print(f(2))
+    options: ["2", "1", "0", Error]
+    explain: نفس القايمة بين النداءات.
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: "`if __name__ == \"__main__\":` فايدتها؟"
+    options: [الكود تحتها ميتنفذش وقت import, بتسرع البرنامج, إجباري في كل ملف, بتحدد اسم الملف]
+    explain: الملف ينفع أداة ومكتبة.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: نفس الـ Function منسوخة في 4 أدوات. تعمل إيه؟
+    options: [Module أو Package مشترك, تنسخها خامس مرة, تحولها Bash, تكتب تعليق]
+    explain: تعديل واحد بدل 4.
+  - kind: tf
+    level: 2
+    ref: 0
+    q: "Python بترفض تشغل `check(\"a\", port=\"x\")` لأن النوع `int`."
+    answer: false
+    explain: "الأنواع للتوضيح. أدوات زي mypy هي اللي بتراجعها."
+  - kind: command
+    level: 1
+    ref: 4
+    q: شغل كل الاختبارات بمخرج مختصر.
+    accept: ["pytest -q", "python -m pytest -q", "python3 -m pytest -q"]
+    explain: q من quiet.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: "`def run(cmd, *, dry=False)`. أنهي نداء غلط؟"
+    options: ["`run(\"ls\", True)`", "`run(\"ls\")`", "`run(\"ls\", dry=True)`", "`run(cmd=\"ls\")`"]
+    explain: dry بعد * فلازم باسمه.
+  - kind: bug
+    level: 2
+    ref: 2
+    q: "أول ما تعمل `import tool` السيرفرات بتتعمل لها restart. ليه؟"
+    options: [الكود مكتوب بره أي Function ومن غير main, import خطير, الملف محتاج sudo, اسم الملف غلط]
+    explain: الاستيراد بينفذ الملف.
+  - kind: fill
+    level: 1
+    ref: 4
+    q: "الـ Module الجاهز في Python لقراية مدخلات الـ Terminal وعمل `--help`؟"
+    accept: ["argparse"]
+    explain: من غير تسطيب.
+exercise:
+  q: "اكتب `human(size)` بتحول بايت لنص زي `1.5 GB`، ومعاها 3 اختبارات منهم الصفر."
+  answer: |
+    ```python
+    def human(size: float) -> str:
+        for unit in ("B", "KB", "MB", "GB", "TB"):
+            if size < 1024 or unit == "TB":
+                return f"{size:.0f} B" if unit == "B" else f"{size:.1f} {unit}"
+            size /= 1024
+
+    def test_human():
+        assert human(0) == "0 B"
+        assert human(1024) == "1.0 KB"
+        assert human(1.5 * 1024 ** 3) == "1.5 GB"
+    ```
+sources:
+  - { t: "Python: Modules", url: "https://docs.python.org/3/tutorial/modules.html" }
+  - { t: "argparse tutorial", url: "https://docs.python.org/3/howto/argparse.html" }
+  - { t: "pytest: Get started", url: "https://docs.pytest.org/en/stable/getting-started.html" }

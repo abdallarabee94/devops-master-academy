@@ -1,0 +1,333 @@
+id: web-06
+course: main
+title: صمم وشغل REST API
+en: REST APIs
+level: intermediate
+minutes: 25
+topics: [REST APIs]
+prereqs: [web-05]
+objectives:
+  - تقرا وتصمم Endpoints واضحة
+  - ترجع الكود والشكل الصح للأخطاء
+  - تفهم Versioning و Pagination و Idempotency
+  - تجهز API للتشغيل بـ health و docs
+simple: |
+  الـ API عقد بين اتنين. لو الشباك كل يوم بيغير شكل الاستمارة، محدش هيعرف يتعامل معاه. الـ API الكويس ممل: كله بيمشي على نفس النظام.
+why: |
+  أنت مش هتكتب الـ API كل يوم، بس هتشغله وتراقبه وتحط قدامه Gateway. ولما تعرف شكله الصح، هتعرف تقول الخطأ من مين قبل ما تصحي فريق الـ Backend.
+where: |
+  - أي تطبيق موبايل أو SPA.
+  - الربط بين الخدمات.
+  - أدواتك الداخلية.
+example: |
+  API دفع من غير Idempotency Key. تطبيق الموبايل بعت الطلب، والنت قطع قبل الرد، فبعته تاني. العميل اتخصم مرتين. الحل Header واحد: نفس الرقم، نفس العملية.
+sections:
+  - h: أسماء حاجات، مش أفعال
+    md: |
+      العنوان اسم جمع، والفعل في الـ Method:
+    diagram:
+      type: table
+      title: بدل ده اكتب ده
+      head: [مش كده, كده]
+      rows:
+        - ["GET /getOrders", "GET /orders"]
+        - ["POST /createOrder", "POST /orders"]
+        - ["GET /deleteOrder?id=7", "DELETE /orders/7"]
+        - ["GET /orders/7/getItems", "GET /orders/7/items"]
+        - ["GET /ordersPage2", "GET /orders?page=2&status=paid"]
+  - h: الأخطاء جزء من العقد
+    md: |
+      ```json
+      {
+        "error": {
+          "code": "invalid_quantity",
+          "message": "quantity must be 1 or more",
+          "field": "quantity"
+        }
+      }
+      ```
+
+      - الـ `code` ثابت للبرامج، و `message` للناس.
+      - نفس الشكل في كل الـ API.
+      - 400 أو 422 بيانات غلط، 404 مش موجود، 409 تعارض، 500 مشكلتنا.
+      - متسربش الـ Traceback بره.
+  - h: Versioning
+    md: |
+      `/v1/orders`. ضيف حقول زي ما تحب، ده مش بيكسر حد. لكن حذف حقل أو تغيير نوعه أو معناه: v2، والقديم يفضل شغال فترة معلنة.
+  - h: Idempotency والصفحات
+    md: |
+      - GET و PUT و DELETE: تكرارهم نفس النتيجة. POST لأ.
+      - `Idempotency-Key: <uuid>` من العميل، والسيرفر لو شافه قبل كده يرجع نفس الرد من غير ما ينفذ.
+      - أي قايمة ليها حد أقصى. `?limit=50&after=1042` أثبت من رقم الصفحة لو البيانات بتتغير.
+  - h: اللي بيهم DevOps
+    md: |
+      - `/healthz` الـ Process عايشة، من غير ما يلمس قاعدة البيانات.
+      - `/readyz` جاهز يستقبل: قاعدة البيانات واصلة.
+      - رقم طلب `X-Request-ID` بيتسجل في كل خدمة عشان تتبع طلب واحد.
+      - ملف **OpenAPI** بيوصف كل الـ Endpoints، ومنه توثيق واختبارات.
+commands:
+  - c: curl -X
+    ex: curl -X DELETE localhost:8000/v1/orders/7
+    d: "Method معينة. مش محتاجها مع `-d`، هي POST لوحدها."
+  - c: curl --fail-with-body
+    ex: curl -sS --fail-with-body URL
+    d: "بيفشل على 4xx و 5xx وبيوريك الرد. الأنسب في الـ Pipelines."
+  - c: jq -e
+    ex: "curl -s URL | jq -e '.status == \"ok\"'"
+    d: بيرجع Exit Code حسب النتيجة.
+  - c: uuidgen
+    ex: "curl -H \"Idempotency-Key: $(uuidgen)\" ..."
+    d: "رقم فريد. ولو مش متسطب: `cat /proc/sys/kernel/random/uuid`."
+lab:
+  title: Orders API
+  goal: "هتشغل API بـ Flask و SQLite بيطبق القواعد دي، وتكتب اختبار من الخارج بـ curl و jq ينفع في أي Pipeline."
+  tools: [WSL Ubuntu, Python 3, curl, jq]
+  minutes: 30
+  steps:
+    - do: اكتب الـ API.
+      cmd: |
+        sudo apt install -y python3-flask gunicorn jq >/dev/null 2>&1
+        mkdir -p ~/web/api && cd ~/web/api
+        cat > app.py <<'EOF'
+        import sqlite3
+        import uuid
+
+        from flask import Flask, g, jsonify, request
+
+        app = Flask(__name__)
+        DB = "orders.db"
+
+
+        def db():
+            if "db" not in g:
+                g.db = sqlite3.connect(DB)
+                g.db.row_factory = sqlite3.Row
+            return g.db
+
+
+        with sqlite3.connect(DB) as c:
+            c.execute("CREATE TABLE IF NOT EXISTS orders (id INTEGER PRIMARY KEY, item TEXT, quantity INTEGER, key TEXT UNIQUE)")
+
+
+        def fail(status, code, message, field=None):
+            return jsonify(error={"code": code, "message": message, "field": field}), status
+
+
+        @app.before_request
+        def start():
+            g.rid = request.headers.get("X-Request-ID", uuid.uuid4().hex[:12])
+
+
+        @app.after_request
+        def finish(r):
+            r.headers["X-Request-ID"] = g.rid
+            print(f"rid={g.rid} {request.method} {request.path} {r.status_code}", flush=True)
+            return r
+
+
+        @app.teardown_appcontext
+        def close(_):
+            if "db" in g:
+                g.db.close()
+
+
+        @app.get("/healthz")
+        def healthz():
+            return {"status": "ok"}
+
+
+        @app.get("/readyz")
+        def readyz():
+            try:
+                db().execute("SELECT 1 FROM orders LIMIT 1")
+                return {"status": "ok"}
+            except sqlite3.Error:
+                return {"status": "no database"}, 503
+
+
+        @app.get("/v1/orders")
+        def list_orders():
+            limit = min(request.args.get("limit", 20, int), 100)
+            after = request.args.get("after", 0, int)
+            rows = [dict(r) for r in db().execute("SELECT id, item, quantity FROM orders WHERE id > ? ORDER BY id LIMIT ?", (after, limit))]
+            return {"items": rows, "next": rows[-1]["id"] if len(rows) == limit else None}
+
+
+        @app.post("/v1/orders")
+        def create_order():
+            body = request.get_json(silent=True)
+            if not isinstance(body, dict) or not body.get("item"):
+                return fail(422, "missing_item", "item is required", "item")
+            qty = body.get("quantity", 1)
+            if type(qty) is not int or qty < 1:
+                return fail(422, "invalid_quantity", "quantity must be 1 or more", "quantity")
+            key = request.headers.get("Idempotency-Key")
+            try:
+                cur = db().execute("INSERT INTO orders (item, quantity, key) VALUES (?, ?, ?)", (body["item"], qty, key))
+                db().commit()
+                return {"id": cur.lastrowid, "item": body["item"], "quantity": qty}, 201, {"Location": f"/v1/orders/{cur.lastrowid}"}
+            except sqlite3.IntegrityError:
+                old = db().execute("SELECT id, item, quantity FROM orders WHERE key = ?", (key,)).fetchone()
+                return dict(old), 200
+
+
+        @app.get("/v1/orders/<int:oid>")
+        def get_order(oid):
+            row = db().execute("SELECT id, item, quantity FROM orders WHERE id = ?", (oid,)).fetchone()
+            return dict(row) if row else fail(404, "not_found", f"no order {oid}")
+
+
+        @app.delete("/v1/orders/<int:oid>")
+        def delete_order(oid):
+            db().execute("DELETE FROM orders WHERE id = ?", (oid,))
+            db().commit()
+            return "", 204
+
+
+        @app.errorhandler(404)
+        def no_route(_):
+            return fail(404, "no_such_endpoint", request.path)
+        EOF
+        gunicorn -w 2 -b 127.0.0.1:8000 app:app > api.log 2>&1 & sleep 2
+        curl -s localhost:8000/readyz
+      explain: "لاحظ `?` في الـ SQL بدل دمج النص. ده اللي بيمنع SQL Injection."
+      expect: "`{\"status\":\"ok\"}`"
+    - do: استخدمه.
+      cmd: |
+        B=localhost:8000/v1/orders
+        curl -si -H 'Content-Type: application/json' -d '{"item":"mouse","quantity":2}' $B | grep -E "HTTP|Location|id"
+        curl -s -w '%{http_code}\n' -H 'Content-Type: application/json' -d '{"item":"mouse","quantity":-1}' $B
+        curl -s -o /dev/null -w '%{http_code}\n' $B/99
+        curl -s -o /dev/null -w '%{http_code}\n' -X DELETE $B/99
+      explain: "الرد على الخطأ بيقول الحقل بالظبط. وحذف حاجة مش موجودة 204، لأن النتيجة المطلوبة متحققة."
+      expect: "`201 CREATED` و `Location: /v1/orders/1`، وبعدها `422` و `404` و `204`."
+    - do: جرب الـ Idempotency.
+      cmd: |
+        K=$(cat /proc/sys/kernel/random/uuid)
+        for i in 1 2 3; do curl -s -w '%{http_code}\n' -H "Idempotency-Key: $K" -H 'Content-Type: application/json' -d '{"item":"laptop"}' $B; done
+        curl -s $B | jq -c '.items[]'
+      explain: "3 طلبات، وطلب شراء واحد. ده اللي كان ناقص في مثال الدفع."
+      expect: "`201` وبعدها `200` مرتين بنفس الـ id، والقايمة فيها laptop واحد."
+    - do: تتبع طلب برقمه، ولف على الصفحات.
+      cmd: |
+        curl -s -o /dev/null -H 'X-Request-ID: trace-42' $B/1; grep trace-42 api.log
+        for i in $(seq 7); do curl -s -o /dev/null -H 'Content-Type: application/json' -d "{\"item\":\"n$i\"}" $B; done
+        after=0; while [ "$after" != null ]; do page=$(curl -s "$B?limit=4&after=$after"); echo "$page" | jq -c '[.items[].id]'; after=$(echo "$page" | jq .next); done
+      explain: "لو الطلب عدى على 5 خدمات، نفس الرقم بيجمع سطورهم كلها."
+      expect: "`rid=trace-42 GET /v1/orders/1 200`، وبعدها 3 صفحات."
+    - do: اكتب اختبار من بره ينفع بعد كل نشر.
+      cmd: |
+        cat > smoke.sh <<'EOF'
+        #!/usr/bin/env bash
+        # smoke.sh BASE_URL: is the deployed API alive and keeping its contract?
+        set -euo pipefail
+        base="$1"; ok() { echo "ok   $1"; }
+        curl -sSf -m 5 "$base/readyz" | jq -e '.status == "ok"' >/dev/null; ok ready
+        id=$(curl -sS --fail-with-body -m 5 -H 'Content-Type: application/json' -d '{"item":"smoke-test"}' "$base/v1/orders" | jq -e .id); ok "created $id"
+        curl -sSf "$base/v1/orders/$id" | jq -e '.item == "smoke-test"' >/dev/null; ok read
+        curl -sSf -X DELETE "$base/v1/orders/$id"; ok deleted
+        [ "$(curl -s -o /dev/null -w '%{http_code}' "$base/v1/orders/$id")" = 404 ]; ok gone
+        EOF
+        bash smoke.sh http://localhost:8000; echo "exit $?"
+        pkill gunicorn; sleep 0.5; bash smoke.sh http://localhost:8000; echo "exit $?"
+      explain: "بيعمل حاجة وبيقراها وبيمسحها. لو أي خطوة فشلت الـ Pipeline يقف."
+      expect: "5 سطور ok و `exit 0`، وبعدها `Failed to connect` أو ما يشبهها و exit غير صفر."
+  verify: "ضيف `PATCH /v1/orders/7` بيغير الكمية بس، بنفس شكل الأخطاء، ومعاه سطر في smoke.sh."
+  troubleshooting:
+    - p: "`415 Unsupported Media Type` أو الـ Body فاضي."
+      s: "ناقص `-H 'Content-Type: application/json'`."
+    - p: "بيشتغل في curl ومش شغال من المتصفح: CORS error."
+      s: "الصفحة من Domain تاني. يا الـ API يسمح بيه في `Access-Control-Allow-Origin`، يا تحطهم ورا نفس الـ Nginx."
+  extra: "حط قدامه Nginx بـ `limit_req` وشوف 429."
+  cleanup: |
+    ```Ubuntu
+    pkill gunicorn; rm -r ~/web/api
+    ```
+mistakes:
+  - m: "الـ Health check بيعمل استعلام تقيل."
+    fix: "بيتنادى كل كام ثانية من كل Load balancer. خليه خفيف."
+  - m: "GET بيغير بيانات."
+    fix: "المتصفح أو Bot ممكن يفتح اللينك لوحده. التغيير بـ POST أو DELETE."
+  - m: "SQL بتجميع نص مع بيانات المستخدم."
+    fix: "Parameters دايمًا."
+summary:
+  - أسماء جمع، والفعل في الـ Method.
+  - شكل واحد للأخطاء بكود ثابت.
+  - "Idempotency-Key لأي POST مهم."
+  - "healthz و readyz و Request ID للتشغيل."
+terms:
+  - { t: Resource, ar: "الحاجة اللي العنوان بيمثلها." }
+  - { t: Idempotency Key, ar: "رقم بيمنع تنفيذ نفس الطلب مرتين." }
+  - { t: OpenAPI, ar: "ملف بيوصف الـ API بشكل قياسي." }
+  - { t: Smoke Test, ar: "اختبار سريع بعد النشر إن الأساسيات شغالة." }
+  - { t: CORS, ar: "إذن المتصفح لصفحة من Domain إنها تقرا من Domain تاني." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: أنسب عنوان لجلب طلبات عميل 5؟
+    options: ["`GET /customers/5/orders`", "`GET /getCustomerOrders?id=5`", "`POST /orders/get`", "`GET /customer5`"]
+    explain: أسماء متداخلة من غير أفعال.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: عميل موبايل بيعيد طلب الدفع لو النت قطع. تمنع الخصم المزدوج إزاي؟
+    options: [Idempotency-Key, Timeout أطول, GET بدل POST, تمنع الإعادة]
+    explain: السيرفر يرجع نفس الرد من غير تنفيذ تاني.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: أنهي تغيير محتاج v2؟
+    options: [تغيير price من رقم لنص, إضافة حقل جديد, إضافة Endpoint جديد, تسريع الاستعلام]
+    explain: العملاء الحاليين هيتكسروا.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: "العميل بعت quantity = -1. ترد بإيه؟"
+    options: ["422 ومعاها اسم الحقل", "200 ومعاها error", "500", "404"]
+    explain: الغلط في البيانات مش في السيرفر.
+  - kind: tf
+    level: 2
+    ref: 4
+    q: "لو قاعدة البيانات وقعت، `/healthz` لازم يفشل عشان الـ Container يتعمله restart."
+    answer: false
+    explain: الـ restart مش هيرجع قاعدة البيانات. اللي يفشل هو readyz.
+  - kind: code
+    level: 2
+    ref: 3
+    q: "الأنسب لقايمة بتزيد كل ثانية؟"
+    code: |
+      A) GET /events?page=3
+      B) GET /events?after=90412&limit=50
+    options: [B, A, الاتنين زي بعض, ولا واحد]
+    explain: الصفحات بتتزحلق مع كل إضافة.
+  - kind: bug
+    level: 3
+    ref: 1
+    q: الخطر هنا؟
+    code: |
+      q = request.args["name"]
+      db.execute(f"SELECT * FROM users WHERE name = '{q}'")
+    options: [SQL Injection, بطيء بس, ناقص LIMIT, الاسم لازم رقم]
+    explain: "`execute(\"... WHERE name = ?\", (q,))`."
+  - kind: fill
+    level: 1
+    ref: 1
+    q: "الكود المناسب لـ POST نجح وعمل حاجة جديدة؟"
+    accept: ["201", "201 Created"]
+    explain: ومعاه Header اسمه Location.
+exercise:
+  q: "صمم Endpoints لنظام تذاكر دعم: تذاكر، وتعليقات، وإقفال، وبحث بالحالة. جدول فيه Method والمسار والكود."
+  answer: |
+    - `GET /v1/tickets?status=open&after=120&limit=50` ← 200
+    - `POST /v1/tickets` ← 201
+    - `GET /v1/tickets/7` ← 200 أو 404
+    - `PATCH /v1/tickets/7` بـ `{"status":"closed"}` ← 200، أو 409 لو مقفولة أصلًا
+    - `GET /v1/tickets/7/comments` ← 200
+    - `POST /v1/tickets/7/comments` ← 201
+
+    الإقفال تغيير في حقل، فمحتجناش `/closeTicket`.
+sources:
+  - { t: "Microsoft: Web API design best practices", url: "https://learn.microsoft.com/en-us/azure/architecture/best-practices/api-design" }
+  - { t: "OpenAPI Specification", url: "https://spec.openapis.org/oas/latest.html" }
+  - { t: "MDN: CORS", url: "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS" }

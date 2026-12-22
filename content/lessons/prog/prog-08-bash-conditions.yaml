@@ -1,0 +1,262 @@
+id: prog-08
+course: bash
+title: المتغيرات والشروط في Bash
+en: Variables and conditions in Bash
+level: beginner
+minutes: 25
+topics: [Variables, Conditions]
+prereqs: [prog-07]
+objectives:
+  - تتعامل مع المتغيرات والحساب والنصوص
+  - "تكتب شروط بـ [[ ]] للنص والرقم والملف"
+  - تستخدم case لأوامر start و stop
+  - تفرق بين متغير عادي و export
+simple: |
+  الشرط في Bash سؤال: الملف موجود؟ الرقم أكبر؟ الكلمة دي prod؟ والإجابة Exit Code. صفر يعني أيوه.
+why: |
+  سكريبت بيمسح من غير ما يسأل "ده prod؟" خطر. الشروط هي الفرامل. ومعظم أخطاء Bash بتيجي من خلط بين مقارنة رقم ومقارنة نص.
+where: |
+  - entrypoint في الـ Containers.
+  - فحوصات قبل النشر.
+  - سكريبتات بتقبل start و stop و status.
+example: |
+  سكريبت بيقارن إصدارين بـ `>` جوه `[ ]`. الأمر مقارنش، ده **عمل ملف** اسمه `9` وكتب فيه. المقارنة كانت ناجحة كل مرة، والتحديث بيتعمل كل ساعة.
+sections:
+  - h: المتغيرات
+    md: |
+      ```bash
+      env="staging"
+      readonly APP="shop"            # cannot change later
+      count=$(ls | wc -l)            # output of a command
+      next=$(( count + 1 ))          # whole numbers only
+      ```
+
+      الحساب بأرقام صحيحة بس. للكسور استخدم `awk` أو Python.
+
+      المتغير العادي بيعيش في السكريبت ده. `export VERSION=2` بيوصله لأي برنامج بتشغله منه.
+  - h: قص ولزق النصوص
+    md: |
+      من غير أي أداة بره:
+
+      ```bash
+      f="/var/log/app-2026.log.gz"
+      echo "${f##*/}"        # app-2026.log.gz   (file name)
+      echo "${f%/*}"         # /var/log          (folder)
+      echo "${f%.gz}"        # drops .gz
+      echo "${f/2026/2027}"  # replace first match
+      echo "${#f}"           # length
+      echo "${env^^}"        # STAGING
+      ```
+
+      `#` بتشيل من الأول، و `%` بتشيل من الآخر.
+  - h: "الشروط بـ [[ ]]"
+    md: |
+      استخدم `[[ ]]` دايمًا في Bash. أأمن من `[ ]`.
+    diagram:
+      type: table
+      title: الشروط اللي هتحتاجها
+      head: [السؤال, الكتابة]
+      rows:
+        - ["نص زي نص", "`[[ \"$env\" == \"prod\" ]]`"]
+        - ["نص بيبدأ بـ", "`[[ \"$b\" == release/* ]]`"]
+        - ["فاضي / مش فاضي", "`[[ -z \"$x\" ]]` / `[[ -n \"$x\" ]]`"]
+        - ["رقم", "`-eq -ne -lt -le -gt -ge`"]
+        - ["ملف / فولدر", "`[[ -f f ]]` / `[[ -d d ]]`"]
+        - ["Regex", "`[[ \"$v\" =~ ^v[0-9]+$ ]]`"]
+  - h: رقم ولا نص؟
+    md: |
+      `[[ "9" > "10" ]]` صح، لأنها مقارنة **حروف** و 9 بعد 1. للأرقام `-gt` أو `(( 9 > 10 ))`.
+
+      ولمقارنة الإصدارات زي 1.9 و 1.10 استخدم `sort -V`.
+  - h: case
+    md: |
+      أنضف من 6 `elif`:
+
+      ```bash
+      case "${1:-}" in
+        start)          echo starting ;;
+        stop|down)      echo stopping ;;
+        v[0-9]*)        echo "version $1" ;;
+        *)              echo "usage: $0 start|stop" >&2; exit 2 ;;
+      esac
+      ```
+commands:
+  - c: export
+    ex: export APP_ENV=staging
+    d: بيخلي المتغير يوصل للبرامج اللي السكريبت بيشغلها.
+  - c: "[[ ]]"
+    ex: "[[ -f /etc/hosts ]] && echo exists"
+    d: اختبار شرط. لازم مسافة بعد القوس وقبله.
+  - c: sort -V
+    ex: "printf '1.10\\n1.9\\n' | sort -V"
+    d: بيرتب الإصدارات صح.
+  - c: read -rp
+    ex: "read -rp 'Type the name to continue: ' answer"
+    d: بيسأل المستخدم ويحط الإجابة في متغير.
+lab:
+  title: سكريبت نشر بفرامل
+  goal: هتكتب deploy.sh بيرفض البيئة الغلط والإصدار الغلط، وبيطلب تأكيد للـ prod.
+  tools: [WSL Ubuntu]
+  minutes: 25
+  steps:
+    - do: جرب قص النصوص.
+      cmd: |
+        mkdir -p ~/sh && cd ~/sh
+        img="ghcr.io/acme/shop:1.4.2"
+        echo "name: ${img%:*}"
+        echo "tag: ${img##*:}"
+        echo "short: $(basename "${img%:*}")"
+      explain: "`%:*` شالت من آخر نقطتين للآخر. و `##*:` شالت كل اللي قبلهم."
+      expect: "`ghcr.io/acme/shop` و `1.4.2` و `shop`"
+    - do: شوف فخ المقارنة.
+      cmd: |
+        [[ "9" > "10" ]] && echo "text: 9 is bigger"
+        [[ 9 -gt 10 ]] || echo "number: 9 is smaller"
+        [ 9 > 10 ] && echo "single bracket said yes, and made a file:" && ls -l 10 && rm 10
+        printf '1.10\n1.9\n1.2\n' | sort -V | tail -1
+      explain: "الـ `[ ]` القديمة شافت `>` كتوجيه لملف. وآخر سطر بيدي أحدث إصدار."
+      expect: "3 رسايل، وملف اسمه `10`، وبعدها `1.10`."
+    - do: اكتب سكريبت النشر.
+      cmd: |
+        cat > deploy.sh <<'EOF'
+        #!/usr/bin/env bash
+        # deploy.sh ENV VERSION: pretends to deploy, with checks first
+        set -euo pipefail
+        env="${1:-}" version="${2:-}"
+
+        case "$env" in
+          dev|staging) ;;
+          prod)
+            if [[ "${CONFIRM:-}" != "prod" ]]; then
+              echo "prod needs CONFIRM=prod" >&2
+              exit 3
+            fi ;;
+          "") echo "usage: $0 dev|staging|prod VERSION" >&2; exit 2 ;;
+          *)  echo "unknown environment: $env" >&2; exit 2 ;;
+        esac
+
+        if [[ ! "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "version must look like v1.2.3, got '$version'" >&2
+          exit 2
+        fi
+        major="${version#v}"; major="${major%%.*}"
+        if (( major == 0 )) && [[ "$env" == "prod" ]]; then
+          echo "v0 is not allowed in prod" >&2
+          exit 4
+        fi
+        echo "deploying $version to ${env^^}"
+        EOF
+        chmod +x deploy.sh; bash -n deploy.sh && echo "syntax ok"
+      explain: "المراجعة كلها فوق، والشغل الحقيقي سطر واحد في الآخر. ده الشكل اللي تمشي عليه."
+      expect: "`syntax ok`"
+    - do: جرب كل الطرق.
+      cmd: |
+        t() { echo "\$ $*"; "$@" && s=0 || s=$?; echo "   exit $s"; }
+        t ./deploy.sh
+        t ./deploy.sh test v1.0.0
+        t ./deploy.sh dev 1.0
+        t ./deploy.sh dev v1.0.0
+        t ./deploy.sh prod v1.0.0
+        t env CONFIRM=prod ./deploy.sh prod v1.0.0
+        t env CONFIRM=prod ./deploy.sh prod v0.9.0
+      explain: "`t` Function صغيرة بتطبع الأمر ونتيجته. ده شكل اختبار بسيط."
+      expect: "2 و 2 و 2 و 0 و 3 و 0 و 4 بالترتيب."
+    - do: شوف الفرق بين متغير عادي و export.
+      cmd: |
+        color=blue
+        bash -c 'echo "child sees: [${color:-nothing}]"'
+        export color
+        bash -c 'echo "child sees: [${color:-nothing}]"'
+      explain: البرنامج الابن بياخد نسخة من اللي معموله export بس.
+      expect: "`[nothing]` وبعدها `[blue]`"
+  verify: "ضيف بيئة `qa` في مكان واحد بس، واختبرها. وقول ليه `CONFIRM` أأمن من سؤال `y/n` في الـ CI."
+  troubleshooting:
+    - p: "`[[: command not found`"
+      s: "شغلته بـ sh. استخدم bash. أو نسيت المسافة بعد القوس."
+    - p: "`value too great for base`"
+      s: "رقم بيبدأ بصفر زي 08 بيتقرا Octal. اكتب `10#$n` جوه الحساب."
+  extra: "ضيف `--dry-run` يقدر يتكتب في أي مكان، ويطبع اللي هيحصل بس."
+mistakes:
+  - m: "`if [ $x == \"prod\" ]` والمتغير فاضي."
+    fix: "هتاخد `unary operator expected`. استخدم `[[ \"$x\" == ... ]]`."
+  - m: "`>` لمقارنة أرقام."
+    fix: "`-gt` أو `(( ))`."
+summary:
+  - "`[[ ]]` للشروط و `(( ))` للحساب."
+  - "`%` من الآخر و `#` من الأول."
+  - المراجعة فوق، والشغل تحت.
+  - export بيوصل المتغير للبرامج الابن.
+terms:
+  - { t: Parameter expansion, ar: "تعديل المتغير وقت قرايته زي ${f%.gz}." }
+  - { t: export, ar: "إتاحة المتغير للبرامج اللي بتشتغل من هنا." }
+  - { t: case, ar: "اختيار بين أشكال كتير للقيمة." }
+  - { t: Regex, ar: "نمط بيوصف شكل النص." }
+quiz:
+  - kind: code
+    level: 2
+    ref: 1
+    q: "`f=\"/opt/app/config.yaml\"`. `${f##*/}` بتدي إيه؟"
+    options: ["config.yaml", "/opt/app", "opt", "yaml"]
+    explain: شالت كل حاجة لحد آخر شرطة.
+  - kind: bug
+    level: 2
+    ref: 3
+    q: "الشرط ده غلط ليه مع `used=9`؟"
+    code: |
+      if [[ "$used" > "80" ]]; then
+        echo "disk is full"
+      fi
+    options: [بيقارن حروف مش أرقام, ناقص fi, "`[[` مش بتقبل متغير", 80 لازم من غير تنصيص]
+    explain: "حرف 9 أكبر من 8. استخدم `-gt`."
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: "`[[ -z \"$TOKEN\" ]]` بتسأل عن إيه؟"
+    options: [المتغير فاضي؟, الملف موجود؟, المتغير رقم؟, الفولدر فاضي؟]
+    explain: z من zero length.
+  - kind: tf
+    level: 1
+    ref: 0
+    q: "`$(( 5 / 2 ))` بترجع 2.5."
+    answer: false
+    explain: بترجع 2. أرقام صحيحة بس.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: "حطيت `VERSION=2` في السكريبت وشغلت برنامج Python منه ومش شايفها. الحل؟"
+    options: ["`export VERSION=2`", "`$VERSION=2`", "sudo", "اكتبها مرتين"]
+    explain: "أو لبرنامج واحد: `VERSION=2 python3 app.py`."
+  - kind: command
+    level: 2
+    ref: 2
+    q: "اكتب شرط كامل بـ [[ ]] بيتأكد إن الملف `/etc/hosts` موجود."
+    accept: ["[[ -f /etc/hosts ]]", "[[ -e /etc/hosts ]]", "[[ -f \"/etc/hosts\" ]]"]
+    explain: "`-f` لملف عادي و `-e` لأي حاجة."
+  - kind: mcq
+    level: 2
+    ref: 4
+    q: "في `case`، السطر `*)` بيعمل إيه؟"
+    options: [بيمسك أي قيمة ما انطبقتش, بيكرر, بيمسح, بينفذ الأول دايمًا]
+    explain: زي else.
+  - kind: fill
+    level: 2
+    ref: 3
+    q: "خيار `sort` اللي بيرتب 1.9 قبل 1.10؟"
+    accept: ["-V", "sort -V", "V", "--version-sort"]
+    explain: Version sort.
+exercise:
+  q: "اكتب سطور بتاخد `BRANCH` وتقرر الـ Tag: `main` بـ `latest`، و `release/1.4` بـ `1.4`، وأي حاجة تانية بـ `dev-` واسم الفرع والـ `/` متحولة `-`."
+  answer: |
+    ```bash
+    case "$BRANCH" in
+      main)      tag=latest ;;
+      release/*) tag="${BRANCH#release/}" ;;
+      *)         tag="dev-${BRANCH//\//-}" ;;
+    esac
+    echo "$tag"
+    ```
+
+    `//` بتبدل كل المرات، مش أول واحدة بس.
+sources:
+  - { t: "Bash: Conditional Expressions", url: "https://www.gnu.org/software/bash/manual/bash.html#Bash-Conditional-Expressions" }
+  - { t: "Bash: Parameter Expansion", url: "https://www.gnu.org/software/bash/manual/bash.html#Shell-Parameter-Expansion" }

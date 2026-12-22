@@ -1,0 +1,283 @@
+id: cloud-18
+course: azure
+title: "Azure Monitor ولغة KQL"
+en: Azure Monitor and KQL
+level: intermediate
+minutes: 30
+topics: [Azure Monitor]
+prereqs: [cloud-16, cloud-12]
+objectives:
+  - تعرف أجزاء Azure Monitor
+  - تكتب KQL يلاقي سبب عطل
+  - تعمل Alert على استعلام
+  - تتحكم في تكلفة الـ Logs
+simple: |
+  عندك دفتر فيه مليون سطر، وموظف ذكي جنبك. تقوله: "هات سطور النهاردة، اللي فيها غلط بس، عدهم حسب الصفحة، والأكبر الأول". الـ KQL هي الكلام اللي بتقوله للموظف ده، وبيتقري من فوق لتحت.
+why: |
+  كل حاجة في Azure بتصب في Log Analytics. اللي بيعرف KQL بيلاقي السبب في دقيقة، واللي ميعرفش بيقلب في الشاشات.
+where: |
+  - أعطال التطبيقات والـ VMs والـ AKS.
+  - Microsoft Sentinel للأمن.
+  - تقارير لوحات المراقبة.
+example: |
+  الموقع بطيء "أحيانًا". استعلام من 4 سطور بيّن إن كل الطلبات البطيئة رايحة لسيرفر واحد من ستة. اتشال من التوزيع، والمشكلة اختفت، وبعدها دوروا فيه براحتهم.
+sections:
+  - h: الأجزاء
+    md: |
+      كلهم تحت اسم Azure Monitor:
+    diagram:
+      type: table
+      title: مين بيعمل إيه؟
+      head: [الجزء, الشغل]
+      rows:
+        - ["Metrics", "أرقام سريعة من كل مورد لوحدها"]
+        - ["Log Analytics workspace", "مخزن الـ Logs وبتسأله بـ KQL"]
+        - ["Diagnostic settings", "بتقول لكل مورد يبعت Logs فين. **مقفولة افتراضيًا**"]
+        - ["Azure Monitor Agent", "من جوه الـ VM: ذاكرة، Disk، syslog"]
+        - ["Application Insights", "من جوه التطبيق: طلبات وأخطاء وتتبع"]
+        - ["Alerts و Action groups", "امتى أنبه، ومين يوصله"]
+        - ["Activity log", "مين عمل إيه على الموارد. زي CloudTrail"]
+  - h: KQL
+    md: |
+      بتبدأ بالجدول، وكل `|` خطوة على ناتج اللي قبلها، زي الـ Pipe في Bash:
+
+      ```text
+      requests
+      | where timestamp > ago(1h) and status >= 500
+      | summarize errors = count() by path
+      | top 5 by errors
+      ```
+
+      أهم الكلمات: `where` و `extend` (عمود جديد) و `project` (اختار أعمدة) و `summarize ... by` و `bin(t, 5m)` و `join` و `top`.
+  - h: استعلامات هتستخدمها
+    md: |
+      - **p95 كل 5 دقايق:** `summarize percentile(ms, 95) by bin(timestamp, 5m)`
+      - **نسبة الأخطاء:** `summarize 100.0 * countif(status >= 500) / count()`
+      - **آخر حالة لكل سيرفر:** `summarize arg_max(timestamp, *) by host`
+      - **VM ساكتة:** ‏Heartbeat آخر مرة من أكتر من 5 دقايق.
+  - h: Alerts
+    md: |
+      **Metric alert** سريع ورخيص. **Log alert** بيشغل KQL كل فترة، أبطأ وأغلى، بس يقدر يسأل أي حاجة. والاتنين بينادوا **Action group**: إيميل، أو Webhook، أو Function.
+  - h: التكلفة
+    md: |
+      بتدفع على كل جيجا داخلة. قللها كده:
+
+      1. متبعتش Debug logs من الإنتاج.
+      2. **Data collection rules** بتفلتر قبل التخزين.
+      3. جداول كبيرة ونادر ما بتتسأل: خطة Basic أو Auxiliary أرخص.
+      4. حد يومي (Daily cap) في التجارب.
+commands:
+  - c: az monitor log-analytics query
+    ex: "az monitor log-analytics query -w WORKSPACE_ID --analytics-query 'Heartbeat | summarize arg_max(TimeGenerated, *) by Computer'"
+    d: KQL من الـ Terminal.
+  - c: az monitor diagnostic-settings create
+    d: يبعت Logs مورد للـ Workspace. اعملها بسياسة لكل الموارد.
+  - c: az monitor activity-log list
+    ex: az monitor activity-log list -g rg-shop-prod --offset 24h -o table
+    d: مين غير إيه في آخر يوم.
+lab:
+  title: تحقيق بـ KQL على جهازك
+  goal: "هتشغل محرك KQL الرسمي في Docker، وتملاه 5000 طلب فيهم مشكلتين مستخبيتين، وتلاقيهم."
+  tools: [Docker, WSL Ubuntu, Python 3]
+  minutes: 35
+  steps:
+    - do: شغل الـ Kusto emulator.
+      cmd: |
+        mkdir -p ~/cloud/kql && cd ~/cloud/kql
+        docker run -d --name kusto -e ACCEPT_EULA=Y -m 4g -p 127.0.0.1:8088:8080 mcr.microsoft.com/azuredataexplorer/kustainer-linux:latest >/dev/null
+        cat > kql.py <<'EOF'
+        import json
+        import sys
+        import urllib.error
+        import urllib.request
+
+
+        def run(text):
+            kind = "mgmt" if text.lstrip().startswith(".") else "query"
+            req = urllib.request.Request(f"http://127.0.0.1:8088/v1/rest/{kind}", json.dumps({"db": "NetDefaultDB", "csl": text}).encode(), {"Content-Type": "application/json"})
+            try:
+                return json.load(urllib.request.urlopen(req))["Tables"][0]
+            except urllib.error.HTTPError as e:
+                sys.exit("KQL error: " + e.read().decode()[:300])
+
+
+        if __name__ == "__main__":
+            t = run(sys.stdin.read())
+            rows = [[c["ColumnName"] for c in t["Columns"]], *[[f"{v:.1f}" if isinstance(v, float) else str(v) for v in r] for r in t["Rows"]]]
+            wide = [max(len(r[i]) for r in rows) for i in range(len(rows[0]))]
+            for r in rows:
+                print("  ".join(v.ljust(w) for v, w in zip(r, wide)).rstrip())
+        EOF
+        until echo 'print ready = "yes"' | python3 kql.py 2>/dev/null; do sleep 2; done
+      explain: "الصورة كبيرة (حوالي 1.2 جيجا تنزيل، ومحتاجة 4 جيجا ذاكرة)، وبتشغيلها بتوافق على رخصة Microsoft للمحاكي (`ACCEPT_EULA`). لو جهازك ضعيف، اقرا الاستعلامات والنواتج بس."
+      expect: "`ready` وتحتها `yes`."
+    - do: املا البيانات.
+      cmd: |
+        cat > seed.py <<'EOF'
+        import datetime
+        import random
+
+        import kql
+
+        random.seed(4)
+        start = datetime.datetime(2026, 12, 20, 9)
+        kql.run(".create-merge table requests (ts: datetime, host: string, path: string, status: int, ms: real, user: string)")
+        kql.run(".clear table requests data")
+        lines = []
+        for i in range(5000):
+            ts = start + datetime.timedelta(seconds=i * 1.44)
+            host, path = f"web{random.randint(1, 6):02}", random.choice(["/", "/", "/products", "/cart", "/checkout"])
+            ms, status = random.uniform(30, 140), 200
+            if host == "web04":
+                ms += 1800
+            if path == "/checkout" and 40 <= (ts - start).seconds // 60 < 55 and random.random() < 0.6:
+                status = 502
+            lines.append(f"{ts.isoformat()},{host},{path},{status},{ms:.1f},u{random.randint(1, 300)}")
+        for n in range(0, 5000, 1000):
+            kql.run(".ingest inline into table requests <|\n" + "\n".join(lines[n:n + 1000]))
+        EOF
+        python3 seed.py
+        echo 'requests | summarize total = count(), errors = countif(status >= 500), avg_ms = avg(ms), p95 = percentile(ms, 95)' | python3 kql.py
+      explain: "المتوسط حوالي 390. p95 أكتر من 1800. فيه حاجة."
+      expect: "5000 طلب، وعشرات الأخطاء، و p95 عالي."
+    - do: "التحقيق الأول: مين بطيء؟"
+      cmd: |
+        cat <<'EOF' | python3 kql.py
+        requests
+        | summarize requests = count(), p50 = percentile(ms, 50), p95 = percentile(ms, 95) by host
+        | order by p95 desc
+        EOF
+        echo 'requests | where host != "web04" | summarize p95 = percentile(ms, 95)' | python3 kql.py
+      explain: "قسم على كل صفة (host, path, version) لحد ما واحدة تطلع مختلفة. الطريقة دي بتحل نص الأعطال."
+      expect: "`web04` لوحده حوالي 1900، ومن غيره الـ p95 بيرجع حوالي 134."
+    - do: "التحقيق التاني: الأخطاء إمتى وفين؟"
+      cmd: |
+        cat <<'EOF' | python3 kql.py
+        requests
+        | summarize errors = countif(status >= 500), rate = 100.0 * countif(status >= 500) / count() by path, window = bin(ts, 15m)
+        | where errors > 0
+        | order by window asc
+        EOF
+        cat <<'EOF' | python3 kql.py
+        let bad = requests | where status == 502;
+        bad | summarize started = min(ts), ended = max(ts), users = dcount(user), hosts = dcount(host)
+        EOF
+      explain: "صفحة واحدة، وربع ساعة، وكل السيرفرات. يبقى مش سيرفر، غالبًا خدمة الدفع اللي وراها. والرقمين دول هما أول سطرين في تقرير العطل."
+      expect: "`/checkout` بس، بدأت 9:40 وخلصت 9:55، على 6 hosts."
+    - do: "اكتب استعلام ينفع Alert."
+      cmd: |
+        cat > alert.kql <<'EOF'
+        requests
+        | where path == "/checkout"
+        | summarize total = count(), errors = countif(status >= 500) by window = bin(ts, 5m)
+        | extend rate = 100.0 * errors / total
+        | where total >= 20 and rate > 5
+        | project window, total, errors, rate
+        | order by window asc
+        EOF
+        python3 kql.py < alert.kql
+        echo 'requests | summarize seen = max(ts) by host | where seen < datetime(2026-12-20 10:59) | count' | python3 kql.py
+      explain: "`total >= 20` بتمنع تنبيه على 1 من 2. لو فيه صفوف يبقى فيه مشكلة. ده شكل Log alert في Azure: شغل كل 5 دقايق ونبه لو النتيجة أكبر من صفر."
+      expect: "3 شبابيك: 9:40 و 9:45 و 9:50، والعدد الأخير 0 يعني مفيش سيرفر سكت."
+  verify: "اكتب استعلام: أكتر 5 مستخدمين اتأثروا بالـ 502، وكل واحد كام مرة."
+  troubleshooting:
+    - p: "الـ Container بيقفل على طول."
+      s: "الذاكرة. ادي Docker Desktop ‏4 جيجا على الأقل، وشوف `docker logs kusto`."
+    - p: "على الحقيقي الجدول فاضي."
+      s: "Diagnostic settings مش متفعلة، أو استنى: أول Logs بتاخد دقايق."
+  extra: "ارسم بالحروف: `| extend bar = strrep('#', toint(rate / 5))`."
+  cleanup: |
+    ```Ubuntu
+    docker rm -f kusto; docker rmi mcr.microsoft.com/azuredataexplorer/kustainer-linux; rm -r ~/cloud/kql
+    ```
+  cost: |
+    على الحقيقي الدفع على الجيجا الداخلة لـ Log Analytics، وفيه جزء مجاني شهري (راجع صفحة الأسعار). حط Daily cap من أول يوم في أي Workspace تجربة، وامسح الـ Resource group بعد ما تخلص.
+mistakes:
+  - m: "Workspace لكل تطبيق."
+    fix: "واحد أو اتنين للشركة غالبًا، عشان تقدر تربط الأحداث ببعض."
+  - m: "`search \"error\"` على كل الجداول."
+    fix: "ابدأ بجدول ووقت. أسرع وأرخص."
+  - m: "Alert على خطأ واحد."
+    fix: "نسبة وعدد أدنى."
+summary:
+  - Metrics سريعة، و Logs عميقة بـ KQL.
+  - Diagnostic settings مقفولة لحد ما تفتحها.
+  - قسم بـ `by` لحد ما حاجة تطلع مختلفة.
+  - الدفع على الجيجا الداخلة.
+terms:
+  - { t: Log Analytics, ar: "مخزن الـ Logs في Azure." }
+  - { t: KQL, ar: "لغة سؤال الـ Logs، خطوة ورا خطوة." }
+  - { t: Action Group, ar: "مين يوصله التنبيه وإزاي." }
+  - { t: Application Insights, ar: "مراقبة من جوه التطبيق." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: "`summarize count() by path` زي إيه في SQL؟"
+    options: [GROUP BY path, ORDER BY, WHERE, JOIN]
+    explain: تجميع وعد.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: عملت Key Vault ومش لاقي Logs الدخول عليه. أول حاجة تشوفها؟
+    options: [Diagnostic settings, الـ NSG, الـ Tier, الـ Zone]
+    explain: مقفولة افتراضيًا.
+  - kind: fill
+    level: 2
+    ref: 1
+    q: "كمل: عاوز الأرقام كل 5 دقايق: `summarize count() by ____(timestamp, 5m)`"
+    accept: ["bin"]
+    explain: بيقرب الوقت لأقرب شباك.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: الـ p95 عالي. قسمت بالـ host وطلع واحد بس. السبب غالبًا؟
+    options: [مشكلة في السيرفر ده, قاعدة البيانات, الـ DNS, كل المستخدمين]
+    explain: لو القاعدة كانت كلهم هيتأثروا.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: مين مسح الـ VM امبارح؟
+    options: [Activity log, Application Insights, Metrics, Heartbeat]
+    explain: سجل العمليات على الموارد.
+  - kind: mcq
+    level: 2
+    ref: 4
+    q: الفاتورة بتكبر من الـ Logs. أول خطوة؟
+    options: [توقف أو تفلتر Debug قبل التخزين, تزود الـ VMs, تمسح الـ Alerts, تغير الـ Region]
+    explain: الدفع على الداخل.
+  - kind: tf
+    level: 1
+    ref: 0
+    q: Azure Monitor بيجيب ذاكرة الـ VM من غير Agent دايمًا زي ما بيجيب كل Logs النظام.
+    answer: false
+    explain: تفاصيل جوه النظام محتاجة Agent.
+  - kind: bug
+    level: 3
+    ref: 3
+    q: "الـ Alert ده بيصحيك كل ليلة على ولا حاجة. ليه؟"
+    code: |
+      requests
+      | summarize rate = 100.0 * countif(status >= 500) / count() by bin(ts, 5m)
+      | where rate > 5
+    options: [بالليل طلب واحد فاشل من 3 يبقى 33%, الـ bin غلط, ناقص join, المفروض avg]
+    explain: "ضيف حد أدنى لعدد الطلبات."
+exercise:
+  q: "اكتب KQL: قارن p95 لكل path بين آخر ساعة والساعة اللي قبلها، واعرض اللي زاد أكتر من 50%."
+  answer: |
+    ```text
+    let t = datetime(2026-12-20 11:00);
+    requests
+    | where ts > t - 2h
+    | extend period = iff(ts > t - 1h, "now", "before")
+    | summarize p95 = percentile(ms, 95) by path, period
+    | summarize now = maxif(p95, period == "now"), before = maxif(p95, period == "before") by path
+    | extend change = 100.0 * (now - before) / before
+    | where change > 50
+    ```
+
+    على الحقيقي بدل `t` بـ `now()`.
+sources:
+  - { t: "Azure Monitor overview", url: "https://learn.microsoft.com/azure/azure-monitor/overview" }
+  - { t: "KQL quick reference", url: "https://learn.microsoft.com/kusto/query/kql-quick-reference" }
+  - { t: "Kusto emulator", url: "https://learn.microsoft.com/azure/data-explorer/kusto-emulator-overview" }

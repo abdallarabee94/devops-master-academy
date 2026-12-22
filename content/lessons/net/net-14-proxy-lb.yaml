@@ -1,0 +1,281 @@
+id: net-14
+title: الـ Proxy والـ Reverse Proxy والـ Load Balancer
+en: Proxies and load balancing
+level: intermediate
+minutes: 30
+topics: [Proxy, Reverse Proxy, Load Balancing]
+prereqs: [net-11, net-12]
+objectives:
+  - تفرق بين Forward Proxy و Reverse Proxy
+  - توزع الطلبات على كذا سيرفر بـ Nginx
+  - تختار طريقة التوزيع المناسبة
+  - تعرف إيه اللي بيحصل لما سيرفر يقع
+simple: |
+  **الـ Proxy** سكرتير بتاعك أنت: بيطلب المكالمات بدالك، واللي بيرد شايف رقمه هو.
+
+  **الـ Reverse Proxy** سكرتير الشركة: الناس كلها بتكلمه، وهو يحول كل مكالمة للموظف المناسب.
+
+  ولو عنده 3 موظفين بيعملوا نفس الشغل وبيوزع عليهم بالدور، يبقى اسمه **Load Balancer**.
+why: |
+  سيرفر واحد يعني أي عطل بيوقف الموقع. مع Load Balancer تقدر توقف سيرفر وتحدثه وتشغله تاني والمستخدم مش حاسس. وده أساس أي نشر من غير توقف.
+where: |
+  - Nginx أو HAProxy قدام التطبيق.
+  - ALB و NLB على AWS.
+  - Ingress في Kubernetes هو Reverse Proxy.
+  - Proxy الشركات اللي بيراقب خروج الموظفين.
+example: |
+  موقع بـ 4 سيرفرات، والمستخدمين كل شوية يتسجل خروجهم. كل سيرفر كان حافظ الجلسات في الـ RAM بتاعته، والطلب الجاي بيروح لسيرفر ميعرفهمش. نقلوا الجلسات لـ Redis مشترك، وبقى أي سيرفر ينفع لأي مستخدم.
+sections:
+  - h: Forward و Reverse
+    md: |
+      الفرق: الـ Proxy واقف في صف مين؟
+    diagram:
+      type: table
+      title: المقارنة
+      head: [المقارنة, Forward Proxy, Reverse Proxy]
+      rows:
+        - [شغال لصالح, العميل, السيرفر]
+        - [مين عارف بوجوده, العميل, محدش غالبًا]
+        - [بيخبي, عنوان العميل, السيرفرات اللي ورا]
+        - [أمثلة, "Squid، و Proxy الشركات", "Nginx و HAProxy و Cloudflare"]
+  - h: الـ Reverse Proxy بيعمل إيه؟
+    md: |
+      - **بينهي TLS:** الشهادة في مكان واحد، واللي ورا يتكلم HTTP عادي.
+      - **بيوجه:** `/api` لخدمة، و `/` لخدمة تانية.
+      - **بيخزن ويضغط** الملفات الثابتة.
+      - **بيحمي:** التطبيق مش مفتوح على الإنترنت مباشرة، وتقدر تحدد عدد الطلبات.
+
+      لازم يقول للتطبيق مين العميل الحقيقي:
+
+      ```nginx
+      proxy_set_header Host $host;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      proxy_set_header X-Forwarded-Proto $scheme;
+      ```
+
+      من غيرها كل الطلبات في الـ Log هتبان جاية من عنوان الـ Proxy.
+  - h: طرق التوزيع
+    md: |
+      - **Round Robin:** بالدور. الافتراضي في Nginx.
+      - **Least Connections:** للي عنده اتصالات أقل. مناسب لو الطلبات مدتها مختلفة.
+      - **IP Hash:** نفس العميل لنفس السيرفر. بيحل الجلسات بس التوزيع مش عادل.
+      - **Weighted:** سيرفر أقوى ياخد نصيب أكبر.
+  - h: لما سيرفر يقع
+    md: |
+      الـ Load Balancer لازم يعرف. فيه طريقتين:
+
+      - **Passive:** يلاحظ إن الطلبات بتفشل ويوقف يبعت له شوية. Nginx المجاني كده، بـ `max_fails` و `fail_timeout`.
+      - **Active Health Check:** يسأل `/health` كل كام ثانية. موجود في HAProxy و ALB.
+
+      ميزة Nginx إنه لو سيرفر مردش بيجرب اللي بعده في نفس الطلب، فالمستخدم مبيحسش.
+
+      > الـ Load Balancer نفسه ممكن يقع. على الـ Cloud بيبقى متوزع لوحده، ولو أنت اللي مشغله محتاج اتنين بعنوان مشترك.
+    diagram:
+      type: flow
+      title: طلب والسيرفر الأول واقع
+      items:
+        - { t: العميل, s: "طلب واحد" }
+        - { t: Nginx, s: "جرب app1، مردش" }
+        - { t: app2, s: "رد بـ 200" }
+        - { t: العميل, s: "شاف 200 وخلاص" }
+  - h: L4 ولا L7؟
+    md: |
+      - **L4 (زي NLB):** بيمرر الاتصال من غير ما يفهمه. مناسب لقواعد بيانات وسرعة عالية وأي بروتوكول.
+      - **L7 (زي ALB و Nginx):** بيفهم HTTP، فيقدر يوجه بالمسار، ويشوف الـ Headers، ويحول لـ HTTPS.
+
+      للمواقع والـ APIs ابدأ بـ L7.
+commands:
+  - c: curl -x
+    ex: curl -x http://127.0.0.1:8888 http://example.com
+    d: بيبعت الطلب عن طريق Forward Proxy.
+  - c: nginx -t
+    ex: sudo nginx -t
+    d: بيراجع الإعدادات قبل ما تطبقها.
+  - c: nginx -s reload
+    ex: sudo nginx -s reload
+    d: بيحمل الإعدادات الجديدة من غير ما يقطع حد.
+lab:
+  title: Load Balancer وسيرفر بيقع والموقع شغال
+  goal: "هتشغل 3 نسخ من تطبيق ورا Nginx، وتوزع عليهم، وتقفل واحد وتعد كام طلب فشل."
+  tools: [WSL Ubuntu]
+  minutes: 30
+  steps:
+    - do: اكتب التطبيق وشغل 3 نسخ.
+      cmd: |
+        sudo apt install -y nginx curl > /dev/null 2>&1
+        mkdir -p ~/lb-lab/logs && cd ~/lb-lab
+        cat > app.py <<'EOF'
+        import sys
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        port = int(sys.argv[1])
+        class App(BaseHTTPRequestHandler):
+            def do_GET(self):
+                body = f"app {port} | client {self.headers.get('X-Forwarded-For', '-')} | host {self.headers['Host']}\n".encode()
+                self.send_response(200); self.send_header("Content-Length", str(len(body))); self.end_headers()
+                self.wfile.write(body)
+            def log_message(self, *a): pass
+        ThreadingHTTPServer(("127.0.0.1", port), App).serve_forever()
+        EOF
+        for p in 9001 9002 9003; do python3 app.py $p & done
+        sleep 1; curl -s http://127.0.0.1:9002/
+      explain: "نفس الكود 3 مرات على 3 بورتات. كل نسخة بتقول رقمها."
+      expect: "`app 9002 | client - | host 127.0.0.1:9002`"
+    - do: اكتب إعداد Nginx.
+      cmd: |
+        cat > nginx.conf <<'EOF'
+        pid logs/nginx.pid;
+        error_log logs/error.log;
+        events {}
+        http {
+          access_log logs/access.log;
+          upstream academy {
+            server 127.0.0.1:9001;
+            server 127.0.0.1:9002;
+            server 127.0.0.1:9003;
+          }
+          server {
+            listen 127.0.0.1:8080;
+            location / {
+              proxy_pass http://academy;
+              proxy_set_header Host $host;
+              proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            }
+          }
+        }
+        EOF
+        nginx -p $PWD -c nginx.conf -t && nginx -p $PWD -c nginx.conf
+      explain: "`-p` بيقول Nginx يشتغل من الفولدر ده بس، من غير ما نلمس الإعداد الأساسي للجهاز."
+      expect: "`syntax is ok` و `test is successful`."
+    - do: ابعت 6 طلبات وشوف التوزيع.
+      cmd: for i in 1 2 3 4 5 6; do curl -s http://127.0.0.1:8080/; done
+      explain: "Round Robin، كل طلب للي عليه الدور. وخد بالك إن client و host بقوا مظبوطين."
+      expect: كل app بيظهر مرتين تقريبًا.
+    - do: اقفل نسخة وابعت 60 طلب وعد الفاشل.
+      cmd: |
+        pkill -f "app.py 9002"; sleep 0.5
+        for i in $(seq 60); do curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8080/; done | sort | uniq -c
+        grep -c "9002" logs/error.log
+      explain: "الـ error.log فيه محاولات فاشلة، بس المستخدم خد 200 كل مرة لأن Nginx جرب اللي بعده."
+      expect: "`60 200`، وعدد أخطاء قليل في الـ Log."
+    - do: اعمل صيانة من غير توقف، وخلي 9001 ياخد نصيب أكبر.
+      cmd: |
+        python3 app.py 9002 &
+        sed -i 's/127.0.0.1:9001;/127.0.0.1:9001 weight=3;/; s/127.0.0.1:9003;/127.0.0.1:9003 down;/' nginx.conf
+        nginx -p $PWD -c nginx.conf -s reload; sleep 1
+        for i in $(seq 8); do curl -s http://127.0.0.1:8080/ | cut -d' ' -f1,2; done | sort | uniq -c
+      explain: "`down` بيشيل السيرفر من الدور، و `weight=3` بيدي 3 طلبات مقابل واحد."
+      expect: "`6 app 9001` و `2 app 9002`، ومفيش 9003."
+    - do: اقفل الكل وشوف الرقم المشهور.
+      cmd: |
+        pkill -f "app.py"; sleep 0.5
+        curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8080/
+      explain: Nginx شغال ومفيش حد وراه.
+      expect: "`502`"
+  verify: "لو الـ Monitoring قالك 502 على الموقع، قول أول 3 حاجات تتأكد منها بالترتيب."
+  troubleshooting:
+    - p: "`bind() to 127.0.0.1:8080 failed`"
+      s: "البورت محجوز. غيره في `nginx.conf` لـ 8089 وكمل بيه."
+    - p: "`could not open error log file: open() \"/var/log/nginx/error.log\" failed`"
+      s: "تحذير عادي عشان بتشغله كمستخدم عادي. الإعداد بتاعنا بيستخدم فولدر logs."
+  extra: "غير التوزيع لـ `least_conn;` أول سطر جوه upstream وجرب تاني."
+  cleanup: |
+    ```Ubuntu
+    cd ~/lb-lab && nginx -p $PWD -c nginx.conf -s stop
+    pkill -f app.py
+    rm -r ~/lb-lab
+    ```
+mistakes:
+  - m: تحفظ الجلسات أو الملفات المرفوعة على كل سيرفر لوحده.
+    fix: "خليها في مكان مشترك زي Redis أو Object Storage، والسيرفرات تبقى زي بعض."
+  - m: "تثق في `X-Forwarded-For` من أي حد."
+    fix: "العميل يقدر يكتبه بنفسه. اقبله من عنوان الـ Proxy بتاعك بس."
+summary:
+  - الـ Forward Proxy للعميل، والـ Reverse Proxy للسيرفر.
+  - الـ Load Balancer بيوزع وبيتخطى اللي واقع.
+  - التطبيقات لازم تبقى Stateless عشان التوزيع ينفع.
+  - 502 يعني الـ Proxy شغال ومفيش رد من وراه.
+terms:
+  - { t: Upstream, ar: "السيرفرات اللي ورا الـ Proxy." }
+  - { t: Round Robin, ar: "التوزيع بالدور." }
+  - { t: TLS Termination, ar: "فك التشفير عند الـ Proxy." }
+  - { t: Sticky Session, ar: "نفس العميل يفضل على نفس السيرفر." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: شركة عاوزة تمنع موظفيها من مواقع معينة. محتاجة إيه؟
+    options: [Forward Proxy, Reverse Proxy, Load Balancer, DHCP]
+    explain: واقف في ناحية العملاء وبيتحكم في خروجهم.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: "كل زوار الموقع باينين في الـ Log بعنوان واحد هو عنوان Nginx. الحل؟"
+    options: ["`X-Forwarded-For` ويقراه التطبيق", تغير الـ DNS, تلغي Nginx, تزود السيرفرات]
+    explain: التطبيق شايف اللي كلمه، وهو الـ Proxy.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: "المستخدم بيتسجل خروجه كل شوية بعد ما ضفتوا سيرفر تاني. أحسن حل دايم؟"
+    options: [تخزين الجلسات في مكان مشترك زي Redis, سيرفر تالت, تغيير الباسوردات, زيادة الـ TTL]
+    explain: IP Hash بيخبي المشكلة، ولو السيرفر وقع الجلسات بتضيع.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: طلبات مدتها من ثانية لدقيقتين. أنهي توزيع أعدل؟
+    options: [Least Connections, Round Robin, IP Hash, عشوائي]
+    explain: بالدور ممكن سيرفر ياخد كل الطلبات الطويلة.
+  - kind: tf
+    level: 1
+    ref: 3
+    q: "Nginx بيجرب سيرفر تاني لو الأول مردش على الاتصال."
+    answer: true
+    explain: ده الافتراضي مع أخطاء الاتصال والـ timeout.
+  - kind: command
+    level: 1
+    ref: 1
+    q: اكتب الأمر اللي يراجع إعدادات Nginx من غير ما يطبقها.
+    accept: ["nginx -t", "sudo nginx -t"]
+    explain: خليه عادة قبل أي reload.
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: "محتاج توزع اتصالات PostgreSQL (مش HTTP). أنهي نوع؟"
+    options: [L4, L7 بالمسار, CDN, Forward Proxy]
+    explain: L7 بتاع HTTP مش هيفهم البروتوكول ده.
+  - kind: code
+    level: 2
+    ref: 3
+    q: "الإعداد ده، كام طلب من كل 5 هيروح لـ app2؟"
+    code: |
+      upstream web {
+        server app1:80 weight=4;
+        server app2:80;
+        server app3:80 down;
+      }
+    options: ["1", "2", "4", "0"]
+    explain: الوزن الافتراضي 1، و app3 بره الدور.
+exercise:
+  q: "اكتب إعداد Nginx فيه `/api/` لسيرفرين على 7001 و 7002 بأقل اتصالات، و `/` لملفات ثابتة من `/var/www/site`، ومسار `/health` بيرد 200 من Nginx نفسه."
+  answer: |
+    ```nginx
+    upstream api {
+      least_conn;
+      server 127.0.0.1:7001;
+      server 127.0.0.1:7002;
+    }
+    server {
+      listen 80;
+      location = /health { access_log off; return 200 "ok\n"; }
+      location /api/ {
+        proxy_pass http://api;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+      }
+      location / { root /var/www/site; try_files $uri $uri/ =404; }
+    }
+    ```
+
+    `location =` يعني المسار ده بالظبط، وبيتفحص الأول. ولو كتبت `proxy_pass http://api/;` بشرطة في الآخر، Nginx هيشيل `/api/` من المسار قبل ما يبعته.
+sources:
+  - { t: "Nginx: HTTP Load Balancing", url: "https://nginx.org/en/docs/http/load_balancing.html" }
+  - { t: "Nginx: proxy module", url: "https://nginx.org/en/docs/http/ngx_http_proxy_module.html" }

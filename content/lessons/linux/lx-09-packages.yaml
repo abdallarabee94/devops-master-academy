@@ -1,0 +1,220 @@
+id: lx-09
+title: تسطيب البرامج بـ APT
+en: Package management with APT
+level: beginner
+minutes: 25
+topics: [Package Management, APT]
+objectives:
+  - تفهم الـ Package والـ Repository والـ Dependencies
+  - تدور وتسطب وتحدث وتمسح بـ apt
+  - تضيف مستودع خارجي بأمان
+  - تحل مشاكل القفل والحزم المكسورة
+simple: |
+  الـ **Repository** متجر تطبيقات مضمون. و **apt** البياع: تقوله عاوز nginx، يجيبه ومعاه كل الحاجات اللي محتاجها، ويتأكد إنه أصلي بالتوقيع.
+
+  ولما تعوز تحدث كل البرامج، سطرين وخلاص. مفيش تنزيل ملفات من مواقع مختلفة.
+why: |
+  أغلب الاختراقات بتستغل ثغرات اتصلحت من شهور بس السيرفر متحدثش. ومهندس عارف apt كويس يقدر يجهز سيرفر كامل بسكريبت، ويعرف بالظبط أنهي إصدار شغال.
+where: |
+  - تجهيز السيرفرات بسكريبت أو Ansible.
+  - أول سطور في أي Dockerfile مبني على Ubuntu أو Debian.
+  - تحديثات الأمان الأسبوعية.
+example: |
+  سيرفرين نفس الإعداد وواحد فيهم بيقع. الأمر `apt list --installed | grep openssl` ورّى إن الإصدارين مختلفين، لأن واحد اتحدث والتاني لأ. من بعدها بقى التحديث أوتوماتيك وفي نفس الوقت على الاتنين.
+sections:
+  - h: إيه اللي بيحصل ورا apt install؟
+    md: |
+      1. يقرا قايمة الحزم المحفوظة على جهازك. القايمة دي بتتحدث بـ `apt update`.
+      2. يحسب الـ **Dependencies**: nginx محتاج مكتبات معينة.
+      3. ينزل ملفات `.deb` ويتأكد من التوقيع.
+      4. يسلمهم لـ **dpkg**، وهو اللي بيفك الملفات في أماكنها.
+      5. يشغل سكريبت الإعداد. في Ubuntu لو البرنامج خدمة، غالبًا بيشغلها فورًا.
+    diagram:
+      type: flow
+      items:
+        - { t: apt update, s: تحديث القايمة }
+        - { t: apt install, s: حساب الاعتماديات والتنزيل }
+        - { t: dpkg, s: فك الملفات في النظام }
+        - { t: الخدمة شغالة, s: systemd }
+  - h: الأوامر اليومية
+    md: |
+      - `sudo apt update` حدث **القايمة** بس، مش البرامج.
+      - `sudo apt upgrade` حدث البرامج من غير ما يمسح حزم موجودة.
+      - `sudo apt full-upgrade` نفس الشيء، وممكن يشيل حزم لو لازم. راجع القايمة قبل ما توافق.
+      - `apt search word` بحث، و `apt show pkg` تفاصيل.
+      - `sudo apt remove pkg` يمسح البرنامج ويسيب الإعدادات.
+      - `sudo apt purge pkg` يمسح الاتنين.
+      - `sudo apt autoremove` يشيل اعتماديات محدش محتاجها. اقرا القايمة قبل ما توافق.
+
+      > في السكريبتات استخدم `apt-get` بدل `apt`، لأن شكل مخرج `apt` ممكن يتغير. وضيف `-y`.
+  - h: مستودع خارجي
+    md: |
+      إصدار Ubuntu ممكن يبقى أقدم من اللي محتاجه. شركات زي Docker عندها مستودع خاص. الخطوات دايمًا: تضيف **مفتاح التوقيع**، وبعدها سطر المستودع مربوط بالمفتاح ده، وبعدها `apt update`.
+
+      أماكن الملفات:
+
+      - `/etc/apt/sources.list.d/` ملفات المستودعات. في 24.04 مستودعات Ubuntu نفسها في `ubuntu.sources`.
+      - `/etc/apt/keyrings/` مفاتيح المستودعات الخارجية.
+
+      > أي مستودع بتضيفه بيقدر يسطب حاجة بصلاحية root. ضيف من الموقع الرسمي بس، وراجع أي سكريبت `curl ... | sudo bash` قبل ما تشغله.
+  - h: لما apt يزعل
+    md: |
+      - **`Could not get lock`:** فيه عملية apt تانية شغالة، غالبًا التحديث الأوتوماتيك. استناها، ومتمسحش ملف القفل بإيدك.
+      - **`Unable to locate package`:** نسيت `apt update`، أو الاسم غلط، أو المستودع مش مضاف.
+      - **`dpkg was interrupted`:** شغل `sudo dpkg --configure -a`.
+      - **اعتماديات مكسورة:** `sudo apt --fix-broken install`.
+
+      عاوز تثبت إصدار ومتحدثوش؟ `sudo apt-mark hold pkg`، والرجوع `unhold`.
+commands:
+  - c: apt update
+    ex: sudo apt update
+    d: بيجدد قايمة الإصدارات المتاحة. مش بيحدث أي برنامج.
+  - c: apt install
+    ex: sudo apt install -y nginx
+    d: "بيسطب حزمة واعتمادياتها. تقدر تحدد إصدار بـ `nginx=1.24.0-2ubuntu7`."
+  - c: apt list --upgradable
+    d: بيعرض إيه اللي ليه تحديث.
+  - c: apt-cache policy
+    ex: apt-cache policy nginx
+    d: بيعرض الإصدار المتسطب والمتاح ومن أنهي مستودع.
+  - c: dpkg -L
+    ex: dpkg -L nginx-common | head
+    d: بيعرض الملفات اللي الحزمة حطتها على الجهاز.
+  - c: apt-mark hold
+    ex: sudo apt-mark hold docker-ce
+    d: بيثبت إصدار حزمة عشان متتحدثش مع الباقي.
+lab:
+  title: دورة حياة برنامج كاملة
+  goal: هتدور على Nginx وتسطبه وتعرف حط ملفاته فين، وبعدها تمسحه مسح كامل وتتأكد.
+  tools: [WSL Ubuntu]
+  minutes: 20
+  steps:
+    - do: حدث القايمة وشوف اللي محتاج تحديث.
+      cmd: |
+        sudo apt update
+        apt list --upgradable 2>/dev/null | head
+      explain: "`2>/dev/null` بتخفي تحذير إن apt مش للسكريبتات."
+    - do: اعرف عن Nginx قبل ما تسطبه.
+      cmd: |
+        apt-cache policy nginx
+        apt show nginx 2>/dev/null | head -n 12
+      explain: "`Candidate` هو الإصدار اللي هيتسطب، و `Installed: (none)` يعني لسه."
+      expect: "إصدار 1.24 من مستودع noble."
+    - do: جرب التسطيب من غير ما ينفذ.
+      cmd: apt-get install --simulate nginx | grep ^Inst
+      explain: "`--simulate` بيقولك هيعمل إيه من غير ما يعمله. كل سطر Inst حزمة هتتسطب."
+      expect: "`nginx` و `nginx-common`، وممكن حاجة زيادة."
+    - do: سطبه وشوف حط إيه.
+      cmd: |
+        sudo apt install -y nginx
+        dpkg -L nginx-common | grep -E "^/etc/nginx/(nginx.conf|sites)|systemd/system"
+      explain: "`dpkg -L` قايمة ملفات الحزمة، و `grep -E` بتختار الإعدادات وملف الخدمة."
+      expect: "`/etc/nginx/nginx.conf` و `sites-available` و `sites-enabled` وملف الخدمة."
+    - do: اتأكد إنه شغال.
+      cmd: |
+        systemctl is-active nginx
+        curl -sI http://localhost | head -n 1
+      explain: Ubuntu شغلت الخدمة لوحدها بعد التسطيب.
+      expect: "`active`، وبعدها `HTTP/1.1 200 OK`."
+    - do: امسح البرنامج وسيب الإعدادات، وبعدها امسح كله.
+      cmd: |
+        sudo apt remove -y nginx nginx-common
+        ls -d /etc/nginx
+        sudo apt purge -y nginx-common
+        ls -d /etc/nginx || echo "config is gone"
+      explain: "بعد `remove` المجلد لسه موجود، وبعد `purge` اختفى."
+      expect: "`/etc/nginx`، وبعدها `config is gone`."
+    - do: اقرا سجل اللي حصل.
+      cmd: tail -n 12 /var/log/apt/history.log
+      explain: كل عملية متسجلة بالوقت والأمر. ممتاز لسؤال "مين سطب ده وإمتى".
+      expect: سطور Install و Remove و Purge.
+  verify: "`apt-cache policy nginx` رجع يقول `Installed: (none)`. والفرق بين remove و purge واضح عندك."
+  troubleshooting:
+    - p: "Nginx متسطب بس مش `active`، والسجل فيه `Address already in use`."
+      s: "فيه حاجة على بورت 80. شوفها بـ `sudo ss -tlnp | grep :80`. في WSL ممكن تبقى خدمة Windows."
+    - p: "`Could not get lock /var/lib/dpkg/lock-frontend`"
+      s: "استنى دقيقة وجرب تاني. شوف مين شغال بـ `ps aux | grep -i apt`."
+    - p: "`socket() [::]:80 failed ... Address family not supported`"
+      s: "IPv6 مقفول عندك. احذف سطر `listen [::]:80` من `/etc/nginx/sites-available/default`، وبعدها `sudo dpkg --configure -a`."
+  extra: "ثبت حزمة `curl` بـ `apt-mark hold`، وشوف القايمة بـ `apt-mark showhold`، وبعدها فك التثبيت."
+mistakes:
+  - m: "تفتكر إن `apt update` بيحدث البرامج."
+    fix: "ده القايمة بس. البرامج بـ `apt upgrade`."
+  - m: تنزل ملف .deb من موقع عشوائي.
+    fix: من المستودعات أو الموقع الرسمي، عشان يتحدث وتوقيعه متراجع.
+summary:
+  - "`update` القايمة، و `upgrade` البرامج، و `purge` مسح بالإعدادات."
+  - apt بيحسب الاعتماديات، و dpkg بيفك الملفات.
+  - "المستودع الخارجي محتاج مفتاح توقيع في `/etc/apt/keyrings`."
+  - "`/var/log/apt/history.log` فيه كل اللي اتسطب."
+terms:
+  - { t: Package, ar: "برنامج مجهز للتسطيب مع معلوماته." }
+  - { t: Repository, ar: "مخزن حزم على الإنترنت." }
+  - { t: Dependency, ar: "حزمة تانية البرنامج محتاجها." }
+  - { t: GPG Key, ar: "مفتاح بيتأكد إن الحزم من مصدرها." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: "`sudo apt update` بيعمل إيه؟"
+    options: [يجدد قايمة الحزم المتاحة, يحدث كل البرامج, يحدث الـ Kernel, يمسح الحزم القديمة]
+    explain: التحديث الفعلي بـ upgrade.
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: عاوز تمسح برنامج بكل إعداداته.
+    options: ["`sudo apt purge`", "`sudo apt remove`", "`sudo rm -rf /usr/bin/app`", "`sudo apt update`"]
+    explain: remove بيسيب ملفات الإعدادات.
+  - kind: command
+    level: 1
+    q: "اكتب الأمر اللي يسطب `htop` من غير ما يسأل."
+    accept: ["sudo apt install -y htop", "sudo apt install htop -y", "sudo apt-get install -y htop", "sudo apt -y install htop", "sudo apt-get -y install htop", "sudo apt-get install htop -y"]
+    explain: "`-y` بتجاوب نعم على السؤال."
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: "رسالة `Could not get lock`. تعمل إيه؟"
+    options: [تستنى العملية التانية تخلص, تمسح ملف القفل فورًا, تعيد تسطيب Ubuntu, "`chmod 777` على الملف"]
+    explain: مسح القفل وعملية شغالة ممكن يكسر قاعدة بيانات الحزم.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: "Dockerfile فيه `RUN apt-get install -y curl` بس، ورد `Unable to locate package curl`. ليه؟"
+    options: ["مفيش `apt-get update` قبله والقايمة فاضية", curl مش موجود في Ubuntu, لازم sudo, Docker مش بيدعم apt]
+    explain: الـ Images الرسمية بتيجي من غير قوايم عشان الحجم.
+  - kind: tf
+    level: 2
+    ref: 2
+    q: المستودع الخارجي بيقدر ينفذ حاجات بصلاحية root وقت التسطيب.
+    answer: true
+    explain: سكريبتات الحزم بتشتغل كـ root، فالثقة في المصدر أساسية.
+  - kind: order
+    level: 2
+    ref: 2
+    q: رتب خطوات إضافة مستودع شركة وتسطيب منه.
+    items: ["تنزيل مفتاح التوقيع في `/etc/apt/keyrings`", "إضافة ملف المستودع في `sources.list.d`", "`apt update`", "`apt install`"]
+    explain: من غير المفتاح apt هيرفض المستودع.
+  - kind: mcq
+    level: 3
+    ref: 3
+    q: مش عاوز إصدار Docker يتغير مع التحديث الأسبوعي.
+    options: ["`apt-mark hold`", "`apt purge`", تشيل النت, "`apt autoremove`"]
+    explain: ومتنساش تفكه لما تجهز للتحديث، عشان ثغرات الأمان.
+exercise:
+  q: "اكتب سكريبت `setup.sh` يجهز سيرفر Ubuntu جديد: يحدث النظام، ويسطب git و curl و ufw، وينضف، ويوقف لو أي خطوة فشلت، وميسألش أي سؤال."
+  answer: |
+    ```bash
+    #!/bin/bash
+    set -euo pipefail
+    export DEBIAN_FRONTEND=noninteractive
+
+    apt-get update
+    apt-get upgrade -y
+    apt-get install -y git curl ufw
+    apt-get autoremove -y
+    echo "server ready"
+    ```
+
+    شغله بـ `sudo bash setup.sh`. المتغير `DEBIAN_FRONTEND` بيمنع شاشات الأسئلة.
+sources:
+  - { t: "Package management (Ubuntu Server docs)", url: "https://documentation.ubuntu.com/server/how-to/software/package-management/" }

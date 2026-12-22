@@ -1,0 +1,330 @@
+id: dk-14
+title: مشاريع Docker للـ Portfolio
+en: Practical Docker projects
+level: intermediate
+minutes: 90
+topics: [Practical Docker Projects]
+objectives:
+  - تبني مشروع كامل من 4 خدمات من غير نسخ من درس
+  - توثقه بشكل يتعرض في مقابلة
+  - تختبره وتكسره وتصلحه
+simple: |
+  ده تسليم المفتاح. مش هنشرح أداة جديدة. هتاخد كل اللي اتعلمته وتعمل منه حاجة تفتحها قدام حد وتقول "أنا عملت دي".
+why: |
+  الشركات بتسأل عن مشاريعك قبل شهاداتك. مشروع واحد شغال ومتوثق، وتعرف تشرح كل سطر فيه وليه، أقوى من 10 كورسات متشافة.
+where: |
+  - GitHub و CV.
+  - أساس لمرحلة CI/CD: نفس المشروع هيبقى ليه Pipeline.
+  - أساس لمرحلة Kubernetes: نفس الخدمات هتتنقل هناك.
+example: |
+  واحد قدم بمشروع "منصة اختصار روابط": 4 خدمات، و README فيه رسمة وأمر تشغيل واحد وجزء اسمه "حاجات كسرتها واتعلمت منها". المقابلة كلها كانت على الجزء ده، وخرج منها بعرض.
+sections:
+  - h: سلم المشاريع
+    md: |
+      لو حاسس إن المشروع الكبير تقيل، اطلع السلم درجة درجة. كل واحد يتعمل من الذاكرة، وارجع للدرس لما تتعطل بس.
+    diagram:
+      type: table
+      head: [المشروع, بيثبت إيه]
+      rows:
+        - [1. موقع ثابت على Nginx, Dockerfile و .dockerignore]
+        - [2. Python API بمستخدم عادي, Cache وأمان]
+        - [3. API مع PostgreSQL, Compose و healthcheck و Volume]
+        - [4. المشروع الكامل اللي تحت, كله مع بعض]
+        - [5. رفع Image برقم إصدار, Registry و Tags]
+  - h: المشروع الكامل، اختصار روابط
+    md: |
+      **المطلوب:**
+
+      - `POST /links` بياخد رابط ويرجع كود قصير.
+      - `GET /<code>` بيحول للرابط ويعد الزيارة.
+      - `GET /stats/<code>` عدد الزيارات.
+
+      **الخدمات:** Nginx، و API بنسختين، و PostgreSQL للروابط، و Redis للعداد.
+
+      **الشروط:** بورت واحد منشور، وشبكتين، ومفيش root في الـ API، و healthcheck للكل، والبيانات تعيش بعد down.
+  - h: بتفكر إزاي قبل ما تكتب؟
+    md: |
+      1. ارسم الخدمات والسهام. مين بيكلم مين وبأنهي بورت؟
+      2. مين عنده بيانات محتاجة Volume؟
+      3. إيه الإعدادات؟ وإيه منها سر؟
+      4. إيه اللي هيحصل لو Redis وقع؟ التحويل لازم يفضل شغال حتى لو العد وقف.
+
+      النقطة الأخيرة هي الفرق بين مشروع تعليمي ومشروع حقيقي.
+  - h: الـ README اللي بيتقري
+    md: |
+      - جملة: المشروع بيعمل إيه.
+      - رسمة الخدمات.
+      - `docker compose up -d --build` وبعدها أمر curl للتجربة.
+      - جدول قرارات: ليه Redis؟ ليه شبكتين؟ ليه slim؟
+      - حاجات كسرتها واتعلمت منها.
+      - اللي ناقص لو هيروح إنتاج: HTTPS و Backup و مراقبة.
+commands:
+  - c: docker compose up -d --build --scale api=2
+    d: تشغيل المشروع كامل بنسختين من الـ API.
+  - c: docker compose logs -f
+    d: سجل كل الخدمات مع بعض وأنت بتختبر.
+  - c: docker compose kill
+    ex: docker compose kill cache
+    d: "بيقتل خدمة فجأة عشان تختبر التطبيق بيتصرف إزاي."
+lab:
+  title: منصة اختصار روابط من 4 خدمات
+  goal: مشروع كامل شغال ومختبر ضد وقوع خدمة، وجاهز تكتب له README وترفعه.
+  tools: [Docker مع Compose]
+  needs: [دروس Docker من 1 لـ 13]
+  minutes: 90
+  steps:
+    - do: الـ API.
+      cmd: |
+        mkdir -p ~/shortlink/api && cd ~/shortlink
+        cat > api/app.py <<'EOF'
+        import os, secrets, socket
+        import psycopg, redis
+        from flask import Flask, abort, jsonify, redirect, request
+
+        app = Flask(__name__)
+        password = open("/run/secrets/db_password").read().strip()
+        DSN = f"host=db user=postgres dbname=postgres password={password}"
+        cache = redis.Redis(host="cache", socket_timeout=1, socket_connect_timeout=1)
+
+        with psycopg.connect(DSN) as c:
+            c.execute("select pg_advisory_xact_lock(1)")
+            c.execute("create table if not exists links(code text primary key, url text not null)")
+
+        def find(code):
+            with psycopg.connect(DSN) as c:
+                row = c.execute("select url from links where code=%s", (code,)).fetchone()
+            return row[0] if row else abort(404)
+
+        @app.post("/links")
+        def create():
+            url = (request.get_json(silent=True) or {}).get("url", "")
+            if not url.startswith(("http://", "https://")):
+                return jsonify(error="url must start with http:// or https://"), 400
+            code = secrets.token_urlsafe(4)
+            with psycopg.connect(DSN) as c:
+                c.execute("insert into links values (%s, %s)", (code, url))
+            return jsonify(code=code), 201
+
+        @app.get("/stats/<code>")
+        def stats(code):
+            return jsonify(url=find(code), hits=int(cache.get(f"hits:{code}") or 0))
+
+        @app.get("/health")
+        def health():
+            with psycopg.connect(DSN, connect_timeout=2) as c:
+                c.execute("select 1")
+            return jsonify(status="ok", host=socket.gethostname())
+
+        @app.get("/<code>")
+        def go(code):
+            url = find(code)
+            try:
+                cache.incr(f"hits:{code}")
+            except redis.RedisError as e:
+                app.logger.warning("counter down: %s", e)
+            return redirect(url)
+        EOF
+        printf 'flask==3.1.*\ngunicorn==23.*\npsycopg[binary]==3.*\nredis\n' > api/requirements.txt
+      explain: "`try` حوالين Redis بس، عشان التحويل يفضل شغال من غير عداد. والـ lock عشان النسختين ميعملوش الجدول في نفس اللحظة."
+    - do: الـ Dockerfile بمرحلتين.
+      cmd: |
+        cat > api/Dockerfile <<'EOF'
+        FROM python:3.14-slim AS build
+        RUN python -m venv /venv
+        COPY requirements.txt .
+        RUN /venv/bin/pip install --no-cache-dir -r requirements.txt
+
+        FROM python:3.14-slim
+        WORKDIR /app
+        COPY --from=build /venv /venv
+        COPY app.py .
+        RUN useradd --create-home app
+        USER app
+        ENV PATH="/venv/bin:$PATH"
+        HEALTHCHECK --interval=3s --timeout=3s --retries=10 CMD python -c "import urllib.request as u; u.urlopen('http://localhost:8000/health')"
+        CMD ["gunicorn", "--bind", "0.0.0.0:8000", "--workers", "2", "app:app"]
+        EOF
+      explain: الـ health بيفحص القاعدة فعلًا، عكس اللي عملناه في درس Compose.
+    - do: Nginx و Compose والسر.
+      cmd: |
+        cat > nginx.conf <<'EOF'
+        server {
+          listen 80;
+          resolver 127.0.0.11 valid=5s;
+          location / {
+            set $up http://api:8000;
+            proxy_pass $up;
+            proxy_set_header Host $host;
+          }
+        }
+        EOF
+        openssl rand -hex 16 > db_password.txt && chmod 644 db_password.txt
+        printf 'db_password.txt\n' > .gitignore
+        cat > compose.yaml <<'EOF'
+        services:
+          proxy:
+            image: nginx:1.30-alpine
+            ports: ["8080:80"]
+            volumes: ["./nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
+            networks: [front]
+            depends_on: { api: { condition: service_healthy } }
+          api:
+            build: ./api
+            image: shortlink-api:1.0
+            deploy: { replicas: 2 }
+            secrets: [db_password]
+            networks: [front, back]
+            depends_on:
+              db: { condition: service_healthy }
+              cache: { condition: service_healthy }
+          db:
+            image: postgres:18-alpine
+            environment: { POSTGRES_PASSWORD_FILE: /run/secrets/db_password }
+            secrets: [db_password]
+            volumes: ["dbdata:/var/lib/postgresql"]
+            networks: [back]
+            healthcheck: { test: ["CMD-SHELL", "pg_isready -U postgres -h 127.0.0.1"], interval: 2s, retries: 20 }
+          cache:
+            image: redis:8-alpine
+            command: ["redis-server", "--appendonly", "yes"]
+            volumes: ["cachedata:/data"]
+            networks: [back]
+            healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 2s, retries: 20 }
+        networks:
+          front:
+          back: { internal: true }
+        volumes: { dbdata: , cachedata: }
+        secrets:
+          db_password: { file: ./db_password.txt }
+        EOF
+        docker compose config --quiet && echo valid
+      explain: "ملف السر 644 عشان مستخدم app جوه الـ Container يقراه، لأن Compose بيركبه بنفس صلاحياته. على سيرفر مشترك خلي المجلد نفسه 700."
+      expect: "`valid`"
+    - do: شغله وجربه زي مستخدم.
+      cmd: |
+        docker compose up -d --build --wait 2>&1 | tail -n 2
+        CODE=$(curl -s -X POST localhost:8080/links -H 'Content-Type: application/json' -d '{"url":"https://example.com"}' | python3 -c "import sys,json; print(json.load(sys.stdin)['code'])")
+        for i in 1 2 3; do curl -s -o /dev/null -w "%{http_code} -> %{redirect_url}\n" "localhost:8080/$CODE"; done
+        curl -s "localhost:8080/stats/$CODE"
+      explain: بنحفظ الكود في متغير ونستخدمه.
+      expect: "`302 -> https://example.com/` تلات مرات، و `hits` 3."
+    - do: اختبر المدخلات الغلط.
+      cmd: |
+        curl -s -X POST localhost:8080/links -H 'Content-Type: application/json' -d '{"url":"javascript:alert(1)"}'
+        curl -s -o /dev/null -w "%{http_code}\n" localhost:8080/nope
+      explain: تطبيق كويس بيرفض الغلط برسالة واضحة.
+      expect: "رسالة error، وبعدها `404`."
+    - do: اقتل Redis وشوف هل التحويل لسه شغال.
+      cmd: |
+        docker compose kill cache 2>/dev/null
+        curl -s -o /dev/null -w "redirect without redis: %{http_code}\n" "localhost:8080/$CODE"
+        docker compose logs api 2>&1 | grep -m 1 -o "counter down"
+        docker compose up -d --wait cache 2>&1 | tail -n 1
+      explain: ده اسمه Graceful Degradation. الميزة الثانوية وقعت والأساسية شغالة.
+      expect: "`302` مع إن Redis واقع."
+    - do: امسح كل الـ Containers وتأكد إن البيانات عاشت.
+      cmd: |
+        docker compose down 2>&1 | tail -n 1
+        docker compose up -d --wait 2>&1 | tail -n 1
+        curl -s "localhost:8080/stats/$CODE"
+      explain: الرابط في PostgreSQL والعداد في Redis، والاتنين ليهم Volume.
+      expect: نفس الرابط ونفس العدد.
+  verify: |
+    قايمة التسليم:
+
+    - أمر واحد بيشغل كل حاجة.
+    - بورت واحد منشور: شوف `docker compose ps`.
+    - `docker compose exec api id` مش root.
+    - شغال من غير Redis.
+    - البيانات عاشت بعد down.
+    - README فيه رسمة وقرارات.
+  troubleshooting:
+    - p: "api بيقع بـ `Permission denied: '/run/secrets/db_password'`"
+      s: "صلاحيات الملف على جهازك. `chmod 644 db_password.txt`."
+    - p: "`password authentication failed`"
+      s: "غيرت ملف السر بعد ما القاعدة اتعملت. في التجربة: `docker compose down -v` وابدأ من جديد."
+  cleanup: "`cd ~/shortlink && docker compose down -v && docker image rm shortlink-api:1.0`"
+  extra: "ارفع `shortlink-api:1.0` على Docker Hub بحسابك، وغير compose يستخدمها بدل build، وجرب تشغل المشروع من مجلد فيه compose.yaml و nginx.conf بس."
+mistakes:
+  - m: مشروع منسوخ ومتعرفش تشرح سطر فيه.
+    fix: امسح ملف وارجع اكتبه من الذاكرة. لو معرفتش، ارجع لدرسه.
+  - m: README بيقول "سطب وشغل" وبس.
+    fix: قرارات ومشاكل ورسمة. ده اللي بيتسأل عنه.
+summary:
+  - ابدأ بالرسمة مش بالكود.
+  - اختبر وقوع كل خدمة.
+  - الأسرار في ملف بره Git.
+  - المشروع ده هيكمل معاك في CI/CD و Kubernetes.
+terms:
+  - { t: Graceful Degradation, ar: "ميزة ثانوية تقع والأساسية تفضل شغالة." }
+  - { t: Portfolio, ar: "مجموعة مشاريع بتثبت مهارتك." }
+quiz:
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: في مشروع الروابط، Redis وقع. إيه السلوك الصح؟
+    options: [التحويل يفضل شغال والعد يقف, كله يرجع 500, المشروع يقفل نفسه, يمسح الروابط]
+    explain: العداد ميزة ثانوية.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: ليه الـ API في الشبكتين والـ Nginx في واحدة؟
+    options: [عشان Nginx ميوصلش للقاعدة مباشرة, عشان السرعة, لأن Nginx مش بيدعم شبكتين, صدفة]
+    explain: الـ API هو الوسيط الوحيد.
+  - kind: scenario
+    level: 2
+    q: "نسختين من API بيعملوا `create table` في نفس اللحظة عند البداية. إيه الخطر؟"
+    options: [تعارض وواحدة تقع, الجدول يتعمل مرتين, القاعدة تتمسح, ولا حاجة أبدًا]
+    explain: عشان كده استخدمنا Lock. وفي المشاريع الكبيرة بيبقى فيه خطوة Migration منفصلة.
+  - kind: mcq
+    level: 1
+    ref: 3
+    q: أقوى جزء في README للمقابلة؟
+    options: [القرارات والمشاكل اللي حليتها, صورة الشعار, قايمة أسماء الأدوات, عدد السطور]
+    explain: بيوري طريقة تفكيرك.
+  - kind: bug
+    level: 2
+    q: "الـ health ده بيقول ok والقاعدة واقعة. إيه المشكلة؟"
+    code: |
+      @app.get("/health")
+      def health():
+          return {"status": "ok"}
+    options: [مش بيفحص اللي التطبيق محتاجه, لازم POST, الاسم غلط, لازم HTML]
+    explain: "بس خد بالك: لو فحصت كل حاجة، وقوع خدمة ثانوية هيوقع التطبيق كله. افحص الأساسي."
+  - kind: order
+    level: 2
+    ref: 2
+    q: رتب بناء مشروع جديد.
+    items: [رسمة الخدمات, API لوحده شغال, إضافة القاعدة, إضافة الـ Cache والـ Proxy, اختبار الأعطال, README]
+    explain: كل خطوة شغالة قبل اللي بعدها.
+  - kind: tf
+    level: 1
+    q: رفع `db_password.txt` على Git مقبول لأنه مشروع تعليمي.
+    answer: false
+    explain: العادة دي هتتنقل معاك للشغل. وفيه ناس بتدور على ده في الـ Repos.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: المحاور سألك "ليه استخدمت slim مش alpine؟". أحسن إجابة؟
+    options:
+      - عشان psycopg ليه ملفات جاهزة لـ glibc، والفرق في الحجم مقبول
+      - لقيتها في مثال
+      - أصغر من أي حاجة تانية
+      - alpine مدفوعة
+    explain: سبب تقني مرتبط بمشروعك.
+exercise:
+  q: "زود على المشروع انتهاء صلاحية للرابط (`expires_in` بالساعات) من غير ما تكسر الروابط القديمة. إيه اللي هيتغير في القاعدة والـ API؟"
+  hint: عمود جديد يقبل NULL.
+  answer: |
+    ```sql
+    alter table links add column if not exists expires_at timestamptz;
+    ```
+
+    - القديم قيمته NULL يعني ملوش نهاية، فمفيش حاجة اتكسرت.
+    - في الإنشاء: `insert into links values (%s, %s, now() + make_interval(hours => %s))`.
+    - في `find`: `where code=%s and (expires_at is null or expires_at > now())`.
+
+    ولأن التغيير بيضيف بس، تقدر ترجع للإصدار القديم من غير مشكلة. ده تطبيق درس الـ Migration.
+sources:
+  - { t: "Secrets in Compose (Docker Docs)", url: "https://docs.docker.com/compose/how-tos/use-secrets/" }
+  - { t: "Networking in Compose (Docker Docs)", url: "https://docs.docker.com/compose/how-tos/networking/" }

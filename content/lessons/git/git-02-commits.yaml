@@ -1,0 +1,238 @@
+id: git-02
+title: الـ Commit، نقطة حفظ ليها معنى
+en: Repositories and commits
+level: beginner
+minutes: 25
+topics: [Git Commands, Repositories, Local Repositories, Commits]
+prereqs: [git-01]
+objectives:
+  - تفهم المناطق التلاتة وتنقل بينهم
+  - تعمل Commit صغير برسالة مفيدة
+  - تقرا التاريخ والفروق
+  - تمنع ملفات من الدخول بـ .gitignore
+simple: |
+  بتصور عيلة. ناس كتير في الأوضة (**Working Directory**)، بتنادي على اللي عاوزهم في الصورة يقفوا قدام الكاميرا (**Staging**)، وبعدها تدوس (**Commit**).
+
+  الصورة اتحفظت للأبد باللي كانوا واقفين. واللي مكانش واقف مش فيها.
+why: |
+  الـ Commit هو وحدة الشغل في أي فريق. لما يحصل عطل الساعة 2 الفجر، هتدور في التاريخ على التغيير اللي عمله. لو الرسايل كلها `update` و `fix`، هتقرا 40 تغيير واحد واحد.
+where: |
+  - كل يوم شغل على أي كود.
+  - مراجعة إيه اللي اتغير بين إصدارين.
+  - رجوع إعداد لشكله القديم.
+example: |
+  مهندس عمل Commit واحد فيه 60 ملف بعنوان `changes`. فيه Bug ظهر، والرجوع معناه يرجع كل حاجة مع بعض، حتى الحاجات الشغالة. لو كانوا 6 تغييرات صغيرة كان رجع واحد بس.
+sections:
+  - h: المناطق التلاتة
+    md: |
+      أي ملف بيمشي في الطريق ده.
+    diagram:
+      type: flow
+      title: من التعديل للتاريخ
+      items:
+        - { t: "Working Directory", s: "بتعدل هنا" }
+        - { t: "Staging Area", s: "git add، اللي هيدخل في الصورة" }
+        - { t: Repository, s: "git commit، اتحفظ في التاريخ" }
+  - h: ليه فيه Staging أصلًا؟
+    md: |
+      عشان تختار. ممكن تكون صلحت Bug وفي نفس الوقت عدلت التوثيق. تحط الأول في Commit والتاني في Commit لوحده.
+
+      - `git add file` ملف معين.
+      - `git add -p` بيوريك كل تعديل ويسألك. أحسن عادة، لأنك بتراجع شغلك وأنت بتحفظه.
+      - `git add .` كل حاجة. مريح وخطير لو فيه ملف سري.
+  - h: رسالة تفيد اللي بعدك
+    md: |
+      سطر أول قصير بصيغة أمر، ولو محتاج تشرح سيب سطر فاضي واكتب **ليه**.
+
+      ```
+      Raise nginx client_max_body_size to 20m
+
+      Uploads above 1 MB failed with 413 after the new
+      profile photo feature.
+      ```
+
+      الـ "إيه" باين من الفرق، والـ "ليه" محدش هيعرفه غير منك.
+
+      فرق كتير بتبدأ بنوع: `feat:` و `fix:` و `docs:` و `chore:`. اسمها **Conventional Commits**، وأدوات كتير بتطلع منها رقم الإصدار لوحدها.
+  - h: قراية التاريخ
+    md: |
+      - `git log --oneline` سطر لكل Commit.
+      - `git show ID` تفاصيل واحد.
+      - `git diff` اللي عدلته ولسه مدخلش الـ Staging.
+      - `git diff --staged` اللي هيدخل في الـ Commit الجاي.
+      - `git blame file` مين كتب كل سطر.
+
+      الرقم الطويل زي `9fceb02` اسمه **Hash**، بصمة محسوبة من المحتوى. تكفي أول 7 حروف منه.
+  - h: ملف .gitignore
+    md: |
+      بيقول لـ Git سيب الملفات دي:
+
+      ```
+      node_modules/
+      *.log
+      .env
+      !important.log
+      ```
+
+      بيشتغل على الملفات اللي **لسه متسجلتش**. لو الملف دخل قبل كده: `git rm --cached .env` وبعدها Commit.
+
+      > باسورد دخل Commit يبقى اتسرب حتى لو مسحته بعدها، لأنه في التاريخ. غير الباسورد نفسه الأول.
+commands:
+  - c: git status
+    ex: git status -s
+    d: "حالة الملفات. في الشكل القصير: `??` جديد، و `M` متعدل، و `A` في الـ Staging."
+  - c: git add
+    ex: git add app.py
+    d: بيحط التعديل في الـ Staging.
+  - c: git commit
+    ex: git commit -m "Add health check endpoint"
+    d: بيحفظ اللي في الـ Staging برسالة.
+  - c: git log
+    ex: git log --oneline --graph --all
+    d: التاريخ مختصر ومعاه شكل الفروع.
+  - c: git diff
+    ex: git diff --staged
+    d: الفروق بالسطر، والأحمر اتشال والأخضر اتضاف.
+lab:
+  title: 3 نقط حفظ لمشروع حقيقي
+  goal: هتعمل مشروع صغير بتاريخ نضيف، وتفصل تعديلين في Commits مختلفة، وتمنع ملف سري.
+  tools: [WSL Ubuntu]
+  minutes: 25
+  steps:
+    - do: اعمل المشروع وأول ملف.
+      cmd: |
+        mkdir -p ~/shop && cd ~/shop && git init -q
+        printf 'server {\n  listen 80;\n  root /var/www/shop;\n}\n' > nginx.conf
+        git status -s
+      explain: "`??` معناها Git شايف الملف بس مش متابعه."
+      expect: "`?? nginx.conf`"
+    - do: حطه في الـ Staging واعمل أول Commit.
+      cmd: |
+        git add nginx.conf
+        git status -s
+        git commit -m "Add nginx config for the shop"
+      explain: "بعد `add` العلامة بقت `A`، يعني جاهز للحفظ."
+      expect: "`A  nginx.conf`، وبعدها `1 file changed, 4 insertions(+)`."
+    - do: اعمل ملف سري وامنعه قبل ما يدخل.
+      cmd: |
+        echo "DB_PASSWORD=not-a-real-one" > .env
+        printf '.env\n*.log\n' > .gitignore
+        touch debug.log
+        git status -s
+        git check-ignore -v .env debug.log
+      explain: "`check-ignore -v` بيقولك أنهي سطر في الملف هو اللي منع."
+      expect: "`?? .gitignore` بس. ملف `.env` مش ظاهر."
+    - do: عدل ملفين لسببين مختلفين.
+      cmd: |
+        git add .gitignore && git commit -qm "Ignore secrets and logs"
+        sed -i 's/listen 80;/listen 8080;/' nginx.conf
+        echo "# Shop" > README.md
+        git status -s
+        git diff
+      explain: "`git diff` بيعرض الملفات المتابعة بس، فالـ README مش هيظهر."
+      expect: "`M nginx.conf` و `?? README.md`، وفرق فيه سطر أحمر وسطر أخضر."
+    - do: احفظ كل سبب لوحده.
+      cmd: |
+        git add nginx.conf && git commit -qm "Move the shop to port 8080"
+        git add README.md && git commit -qm "Add a README"
+        git log --oneline
+      explain: كل Commit فكرة واحدة، تقدر ترجعها من غير ما تلمس الباقي.
+      expect: 4 سطور، الأحدث فوق.
+    - do: اسأل التاريخ.
+      cmd: |
+        git log --oneline -- nginx.conf
+        git show HEAD~1 --stat | tail -n 2
+        git blame -s nginx.conf
+      explain: "`HEAD~1` يعني اللي قبل الأخير. و `--` بتفصل اسم الملف."
+      expect: "2 Commits لملف nginx، و `git blame` بيوريك إن سطر listen جه من Commit مختلف."
+  verify: "`git status` بيقول `nothing to commit, working tree clean`، و `git log --stat` مفيهوش `.env` في أي مكان."
+  troubleshooting:
+    - p: "`Author identity unknown`"
+      s: "ارجع للدرس اللي فات وظبط `user.name` و `user.email`."
+    - p: "`git commit` فتح محرر غريب."
+      s: "نسيت `-m`. اكتب الرسالة، وفي nano احفظ بـ Ctrl+O و Enter واخرج بـ Ctrl+X."
+  extra: "عدل سطرين بعاد عن بعض في ملف طويل وجرب `git add -p`، واقبل واحد وارفض التاني."
+  cleanup: |
+    ```Ubuntu
+    rm -rf ~/shop
+    ```
+mistakes:
+  - m: "`git add .` من غير ما تبص."
+    fix: "`git status` قبلها و `git diff --staged` بعدها. 5 ثواني بيمنعوا تسريب."
+  - m: رسايل زي "update" و "fix".
+    fix: "كمل الجملة: لو اتطبق، الـ Commit ده هـ ... واكتب اللي بعدها."
+summary:
+  - "تعديل، وبعده `add`، وبعده `commit`."
+  - كل Commit فكرة واحدة ورسالته بتقول ليه.
+  - "`diff` للي لسه، و `diff --staged` للي هيتحفظ."
+  - "`.gitignore` قبل أول `add` مش بعده."
+terms:
+  - { t: Staging, ar: "المكان اللي بتجهز فيه اللي هيدخل الـ Commit." }
+  - { t: Commit, ar: "نقطة حفظ ليها رسالة ورقم." }
+  - { t: Hash, ar: "بصمة فريدة لكل Commit." }
+  - { t: Diff, ar: "الفرق بين نسختين بالسطر." }
+quiz:
+  - kind: order
+    level: 1
+    ref: 0
+    q: رتب رحلة التعديل.
+    items: [عدل الملف, git add, git commit]
+    explain: اللي متضافش بـ add مش هيدخل الـ Commit.
+  - kind: scenario
+    level: 1
+    ref: 0
+    q: "عدلت ملف وعملت `git commit -m \"fix\"` والرد `no changes added to commit`. ناقص إيه؟"
+    options: ["`git add`", "`git push`", "`git init`", "`git log`"]
+    explain: الـ Staging كان فاضي.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: أحسن رسالة Commit؟
+    options: ["Fix login timeout by raising the DB pool to 20", "fix", "updated files", "final version 2"]
+    explain: بتقول اللي حصل والسبب.
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: "ضفت `.env` في `.gitignore` بس Git لسه متابعه. ليه؟"
+    options: [الملف كان دخل Commit قبل كده, الملف فاضي, اسم الملف غلط لازم يبقى كبير, لازم إنترنت]
+    explain: "`git rm --cached .env` بيوقف المتابعة ويسيب الملف عندك."
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: باسورد قاعدة البيانات دخل Commit واترفع. أول خطوة؟
+    options: [تغير الباسورد فورًا, تمسح السطر وتعمل Commit جديد, تمسح الـ Repo, تستنى]
+    explain: التاريخ عند ناس تانية خلاص. اعتبره اتسرب.
+  - kind: command
+    level: 1
+    ref: 3
+    q: اكتب أمر يعرض التاريخ، كل Commit في سطر واحد.
+    accept: ["git log --oneline", "git log --oneline --graph", "git log --oneline --all"]
+    explain: ومعاه أول حروف الـ Hash.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: "عملت `git add` وعاوز تشوف هيتحفظ إيه بالظبط قبل الـ Commit."
+    options: ["`git diff --staged`", "`git diff`", "`git log`", "`git blame`"]
+    explain: "`git diff` لوحدها بتعرض اللي بره الـ Staging."
+  - kind: tf
+    level: 1
+    ref: 1
+    q: "تقدر تحط جزء من تعديلات ملف في Commit وتسيب الباقي."
+    answer: true
+    explain: "بـ `git add -p`."
+exercise:
+  q: "عندك المشروع ده: `app.py` و `requirements.txt` و `venv/` و `.env` و `data.db` و `__pycache__/` و `README.md`. اكتب `.gitignore`، وقول إيه اللي يدخل Git وليه."
+  answer: |
+    ```
+    venv/
+    __pycache__/
+    .env
+    *.db
+    ```
+
+    **يدخل:** `app.py` و `requirements.txt` و `README.md`، دي اللي بتبني المشروع من جديد.
+
+    **ميدخلش:** `venv` و `__pycache__` بيتولدوا، و `.env` سري، و `data.db` بيانات مش كود. وحط `.env.example` فيه الأسماء من غير قيم عشان اللي ينزل المشروع يعرف المطلوب.
+sources:
+  - { t: "Pro Git: Recording Changes", url: "https://git-scm.com/book/en/v2/Git-Basics-Recording-Changes-to-the-Repository" }
+  - { t: "Conventional Commits", url: "https://www.conventionalcommits.org/" }

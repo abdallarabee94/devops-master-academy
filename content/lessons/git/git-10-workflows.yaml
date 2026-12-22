@@ -1,0 +1,227 @@
+id: git-10
+title: الفريق هيشتغل إزاي؟ Git Workflows
+en: Git workflows and releases
+level: intermediate
+minutes: 25
+topics: [Git Workflows]
+prereqs: [git-05, git-08]
+objectives:
+  - تقارن بين GitHub Flow و Git Flow و Trunk-based
+  - تختار المناسب لحجم الفريق وطريقة النشر
+  - تستخدم Tags والإصدارات بـ SemVer
+  - تعمل Hotfix لإصدار شغال
+simple: |
+  المرور في شارع هادي مش محتاج إشارات. وفي ميدان كبير من غير نظام الكل بيقف.
+
+  الـ **Workflow** هو نظام المرور للفروع: مين يدخل منين، وامتى، ومين يتنشر.
+why: |
+  من غير اتفاق كل واحد بيخترع نظامه. واحد بينشر من فرعه، والتاني من main، والتالت من نسخة على جهازه. ولما يحصل عطل محدش عارف إيه اللي شغال فعلًا في الإنتاج.
+where: |
+  - بداية أي مشروع جديد.
+  - ربط الفروع بالبيئات في CI/CD.
+  - إصدار نسخ من مكتبة أو Helm Chart.
+example: |
+  فريق ويب من 5 كان ماشي بـ Git Flow كامل لأنه شكله احترافي. كل تصليح بيعدي على 4 فروع و 3 مرات دمج. نقلوا لـ GitHub Flow، والنشر بقى 6 مرات في اليوم بدل مرة في الأسبوع.
+sections:
+  - h: 3 أنظمة مشهورة
+    md: |
+      مفيش الأحسن، فيه المناسب.
+    diagram:
+      type: table
+      title: المقارنة
+      head: [النظام, الفكرة, مناسب لـ]
+      rows:
+        - ["GitHub Flow", "main وفروع قصيرة و PR، وكل دمج ينفع يتنشر", "أغلب مواقع وخدمات الويب"]
+        - ["Trunk-based", "كله على main كل يوم، والناقص ورا Feature Flag", "فرق كبيرة و CI قوي"]
+        - ["Git Flow", "main و develop و release و hotfix", "برامج بإصدارات وبتدعم نسخ قديمة"]
+  - h: Feature Flags
+    md: |
+      إزاي تدخل كود ناقص لـ main من غير ما المستخدم يشوفه؟
+
+      ```python
+      if flags.enabled("new_checkout"):
+          return new_checkout()
+      return old_checkout()
+      ```
+
+      الكود موجود ومقفول. تفتحه لـ 5% من الناس، ولو فيه مشكلة تقفله في ثانية من غير نشر. وبعد ما يثبت، **امسح** الـ Flag القديم.
+  - h: الإصدارات بـ SemVer
+    md: |
+      `v2.4.1` يعني MAJOR.MINOR.PATCH:
+
+      - **PATCH** تصليح ومفيش حاجة هتتكسر.
+      - **MINOR** ميزة جديدة، والقديم شغال.
+      - **MAJOR** تغيير هيكسر اللي بيستخدم القديم.
+
+      الاتفاق ده هو اللي بيخليك تحدث المكتبات بثقة.
+  - h: الـ Tags
+    md: |
+      الـ Tag اسم ثابت على Commit معين. الفرع بيتحرك، والـ Tag لأ.
+
+      ```bash
+      git tag -a v1.2.0 -m "Search and dark mode"
+      git push origin v1.2.0
+      ```
+
+      النشر من Tag معناه إنك عارف بالظبط إيه اللي شغال. وعلى GitHub تقدر تعمل منه **Release** بملاحظات وملفات.
+
+      > متنقلش Tag اتبعت لمكان تاني. الناس نزلته خلاص. اعمل رقم جديد.
+  - h: Hotfix
+    md: |
+      `v1.2.0` شغال في الإنتاج، و main بقى فيه شغل جديد لسه متجربش، وظهرت مشكلة عاجلة:
+
+      1. فرع من الـ Tag: `git switch -c hotfix/1.2.1 v1.2.0`.
+      2. صلح واعمل Tag `v1.2.1` وانشر.
+      3. **رجع التصليح لـ main** بـ `git cherry-pick`، وإلا المشكلة هترجع في الإصدار الجاي.
+commands:
+  - c: git tag -a
+    ex: git tag -a v1.0.0 -m "First release"
+    d: بيعمل Tag معاه رسالة وتاريخ واسم.
+  - c: git push --tags
+    ex: git push origin v1.0.0
+    d: "الـ push العادي مش بيبعت الـ Tags. ابعت واحد بالاسم أحسن من الكل."
+  - c: git describe
+    ex: git describe --tags
+    d: أقرب Tag وكام Commit بعده، زي v1.2.0-3-gab12cd3.
+  - c: git cherry-pick
+    ex: git cherry-pick a1b2c3d
+    d: بياخد Commit واحد من فرع تاني ويطبقه هنا.
+  - c: git log TAG..TAG
+    ex: git log --oneline v1.1.0..v1.2.0
+    d: كل اللي دخل بين إصدارين. أساس ملاحظات الإصدار.
+lab:
+  title: إصدارين و Hotfix في نص الليل
+  goal: هتعمل إصدارات بـ Tags، وتصلح إصدار شغال من غير ما تنشر الشغل الناقص، وترجع التصليح لـ main.
+  tools: [WSL Ubuntu]
+  minutes: 20
+  steps:
+    - do: اعمل أول إصدار.
+      cmd: |
+        mkdir -p ~/flow && cd ~/flow && git init -q
+        printf 'price = 100\ntax = 0.41\ncurrency = "EGP"\nopen = True\n' > shop.py && git add . && git commit -qm "feat: first shop"
+        git tag -a v1.0.0 -m "First release"
+        git describe
+      explain: "فيه غلطة في الضريبة، المفروض 0.14. هتتكشف بعد النشر."
+      expect: "`v1.0.0`"
+    - do: كمل شغل على ميزة لسه ناقصة.
+      cmd: |
+        echo "coupon = 'WIP not ready'" >> shop.py && git commit -qam "feat: start coupons"
+        echo "# notes" > notes.md && git add . && git commit -qm "docs: coupon notes"
+        git describe
+      explain: "main سبق الإصدار بـ 2 Commits، ومش جاهز يتنشر."
+      expect: "`v1.0.0-2-g` وبعدها رقم."
+    - do: "بلاغ: الضريبة غلط في الإنتاج. ارجع للي شغال فعلًا وصلح منه."
+      cmd: |
+        git switch -qc hotfix/1.0.1 v1.0.0
+        cat shop.py
+        sed -i 's/0.41/0.14/' shop.py && git commit -qam "fix: correct the tax rate"
+        git tag -a v1.0.1 -m "Tax fix"
+      explain: "بدأنا من الـ Tag مش من main، فالكوبونات الناقصة مش موجودة هنا."
+      expect: 4 سطور بس من غير coupon.
+    - do: قارن الإصدارين قبل النشر.
+      cmd: |
+        git log --oneline v1.0.0..v1.0.1
+        git diff v1.0.0 v1.0.1
+      explain: ده اللي هيروح للعملاء بالظبط. سطر واحد.
+      expect: "`fix: correct the tax rate` وفرق سطر واحد."
+    - do: رجع التصليح لـ main.
+      cmd: |
+        git switch -q main
+        grep tax shop.py
+        git cherry-pick v1.0.1 > /dev/null
+        cat shop.py
+      explain: لو نسيت الخطوة دي، الضريبة الغلط هترجع مع الإصدار الجاي.
+      expect: "قبلها 0.41، وبعدها 0.14 والكوبون لسه موجود."
+    - do: اعمل الإصدار الجديد بملاحظات من التاريخ.
+      cmd: |
+        sed -i "s/WIP not ready/SAVE10/" shop.py && git commit -qam "feat: finish coupons"
+        git tag -a v1.1.0 -m "Coupons"
+        git log --format='- %s' v1.0.0..v1.1.0
+        git tag -n
+      explain: "MINOR زاد لأن فيه ميزة جديدة والقديم شغال. ورسايل الـ Commits بقت ملاحظات الإصدار."
+      expect: 4 سطور ملاحظات، و 3 Tags.
+  verify: "ارسم `git log --oneline --graph --all` وحط كل Tag مكانه. وقول ليه `v1.0.1` مش جزء من تاريخ main."
+  troubleshooting:
+    - p: "`CONFLICT` في cherry-pick."
+      s: "السطر اتغير في main كمان. حله وبعدها `git cherry-pick --continue`."
+    - p: "`tag 'v1.0.0' already exists`"
+      s: "لو لسه متبعتش: `git tag -d v1.0.0`. لو اتبعت اعمل رقم جديد."
+  extra: "ابعت المشروع لـ GitHub بـ Tags واعمل Release من الموقع بزر Generate release notes."
+  cleanup: |
+    ```Ubuntu
+    rm -rf ~/flow
+    ```
+mistakes:
+  - m: تختار Git Flow لأنه شكله كبير.
+    fix: "ابدأ بـ GitHub Flow. زود فروع بس لما يبقى عندك سبب حقيقي زي دعم إصدار قديم."
+  - m: تنشر من main من غير Tag.
+    fix: "من غير Tag مش هتعرف ترجع لإيه."
+summary:
+  - "GitHub Flow لأغلب الفرق: main وفروع قصيرة و PR."
+  - "SemVer: كسر، وميزة، وتصليح."
+  - الـ Tag ثابت، وانشر منه.
+  - الـ Hotfix من الـ Tag، وبعدها رجعه لـ main.
+terms:
+  - { t: Trunk-based, ar: "الكل بيدخل على فرع واحد كل يوم." }
+  - { t: Feature Flag, ar: "مفتاح بيقفل أو يفتح ميزة من غير نشر." }
+  - { t: SemVer, ar: "نظام أرقام الإصدارات." }
+  - { t: Cherry-pick, ar: "أخد Commit واحد من فرع لفرع." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: "ضفت ميزة جديدة والقديم كله شغال، والإصدار الحالي `1.4.2`. الجاي؟"
+    options: ["1.5.0", "2.0.0", "1.4.3", "1.4.2.1"]
+    explain: MINOR يزيد والـ PATCH يرجع صفر.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: فريق من 4 على موقع ويب وبينشروا كل يوم. أنسب نظام؟
+    options: [GitHub Flow, Git Flow, كل واحد بنظامه, من غير فروع ولا مراجعة]
+    explain: أبسط حاجة تكفي.
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: "مشكلة عاجلة في `v2.3.0` و main فيه شغل مش جاهز. تبدأ الفرع منين؟"
+    options: ["من `v2.3.0`", من main, من آخر فرع ميزة, من جهاز زميلك]
+    explain: عشان تنشر التصليح لوحده.
+  - kind: tf
+    level: 1
+    ref: 3
+    q: "الـ Tag بيتحرك لوحده مع كل Commit جديد."
+    answer: false
+    explain: الفرع هو اللي بيتحرك.
+  - kind: command
+    level: 1
+    ref: 3
+    q: "اكتب أمر يعمل Tag اسمه `v1.0.0` برسالة `First release`."
+    accept: ["git tag -a v1.0.0 -m \"First release\"", "git tag -a v1.0.0 -m 'First release'", "git tag -m \"First release\" -a v1.0.0"]
+    explain: "`-a` بتسجل مين وامتى."
+  - kind: mcq
+    level: 2
+    ref: 4
+    q: صلحت Hotfix ونشرته. إيه الخطوة اللي الناس بتنساها؟
+    options: [ترجع التصليح لـ main, تمسح الـ Tag, تعمل clone, تقفل الـ Issues]
+    explain: وإلا المشكلة هترجع في الإصدار الجاي.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: فايدة الـ Feature Flag الأساسية؟
+    options: [تدخل الكود وتفتحه وقت ما تحب من غير نشر, يخلي الكود أسرع, بديل للاختبارات, بديل لـ Git]
+    explain: وبيسهل القفل ساعة المشكلة.
+  - kind: order
+    level: 2
+    ref: 4
+    q: رتب الـ Hotfix.
+    items: [فرع من الـ Tag, تصليح واختبار, Tag جديد ونشر, cherry-pick لـ main]
+    explain: النشر الأول لأن العملاء مستنيين.
+exercise:
+  q: "اختار نظام لكل فريق وقول السبب: (أ) تطبيق موبايل بينزل على المتجر كل أسبوعين. (ب) شركة بتبيع برنامج وبتدعم إصدارين. (ج) 60 مطور على خدمة واحدة."
+  answer: |
+    - **أ:** GitHub Flow مع فرع `release/x` قصير قبل كل نزول، لأن فيه فترة مراجعة المتجر. و Feature Flags مهمة لأن رجوع نسخة من المتجر بطيء.
+    - **ب:** Git Flow أو فرع لكل إصدار مدعوم، زي `support/2.x`، لأن فيه نسختين شغالين فعلًا عند العملاء.
+    - **ج:** Trunk-based مع CI قوي و Feature Flags. فروع طويلة مع 60 شخص معناها Conflicts كل يوم.
+sources:
+  - { t: "Semantic Versioning", url: "https://semver.org/" }
+  - { t: "GitHub flow", url: "https://docs.github.com/en/get-started/using-github/github-flow" }
+  - { t: "Trunk Based Development", url: "https://trunkbaseddevelopment.com/" }

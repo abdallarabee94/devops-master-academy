@@ -1,0 +1,267 @@
+id: cloud-07
+course: aws
+title: "EC2: سيرفراتك على AWS"
+en: AWS EC2
+level: intermediate
+minutes: 30
+topics: [AWS EC2]
+prereqs: [cloud-06]
+objectives:
+  - تختار نوع الجهاز و AMI والـ Disk
+  - تجهز السيرفر لوحده بـ user data
+  - تدخل عليه من غير ما تفتح SSH
+  - تعمل Snapshot و Launch template
+simple: |
+  EC2 تأجير عربيات. بتختار المقاس، والموديل (الـ AMI)، وبتدفع بالوقت. ولو كتبت ورقة "أول ما أستلم اعمل كذا وكذا" (user data) هتستلمها جاهزة كل مرة.
+why: |
+  حتى لو شغلك كله Containers، اللي تحتها غالبًا EC2. ومهارتك في Linux كلها شغالة هنا زي ما هي.
+where: |
+  - تطبيقات محتاجة تحكم كامل.
+  - Nodes بتاعة Kubernetes.
+  - CI runners.
+example: |
+  سيرفر حد عمله بإيده من 3 سنين وسطب عليه حاجات محدش فاكرها. الجهاز اللي تحته هيخرج من الخدمة، ومحدش عارف يعمله تاني. اسمه Snowflake server. لو كان user data و Launch template، كان بديله يطلع في دقيقتين.
+sections:
+  - h: 5 قرارات
+    md: |
+      1. **AMI:** النظام. خده من مصدر رسمي، والـ ID مختلف في كل Region.
+      2. **Instance type:** المقاس.
+      3. **الشبكة:** Subnet و Security group.
+      4. **Role:** صلاحياته، بدل المفاتيح.
+      5. **Disk (EBS):** الحجم والنوع.
+  - h: اقرا الاسم
+    md: |
+      `m7g.large`: ‏**m** العيلة، و **7** الجيل، و **g** معالج Graviton (ARM)، و **large** الحجم.
+    diagram:
+      type: table
+      title: العيلة تقولك الاستخدام
+      head: [العيلة, لإيه]
+      rows:
+        - ["t (t3, t4g)", "رخيص ومتقطع، برصيد CPU"]
+        - ["m", "متوازن"]
+        - ["c", "CPU تقيل"]
+        - ["r", "ذاكرة: قواعد و Cache"]
+        - ["g / p", "GPU"]
+  - h: رصيد الـ CPU
+    md: |
+      عيلة `t` ليها نسبة أساسية، ولما بتكون هادية بتجمع رصيد تصرفه وقت الزحمة. لو الرصيد خلص يا هيبطأ جدًا، يا (وضع unlimited، وهو الافتراضي في t3) هتدفع زيادة. سيرفر `t` بيبطأ كل يوم في نفس الوقت؟ بص على `CPUCreditBalance`.
+  - h: user data
+    md: |
+      سكريبت بيشتغل **أول إقلاع بس** وبـ root:
+
+      ```bash
+      #!/bin/bash
+      set -eux
+      dnf install -y nginx
+      systemctl enable --now nginx
+      ```
+
+      الـ Log بتاعه جوه السيرفر: `/var/log/cloud-init-output.log`. أول مكان تبص فيه لو مشتغلش.
+
+      > متحطش أسرار فيه. أي حد على السيرفر يقدر يقراه.
+  - h: الدخول
+    md: |
+      الأحسن: **SSM Session Manager**. من غير Port 22 ولا مفاتيح، وكل حاجة بتتسجل:
+
+      ```bash
+      aws ssm start-session --target i-0abc123
+      ```
+
+      محتاج: Role فيها `AmazonSSMManagedInstanceCore`، و SSM Agent (موجود على Amazon Linux و Ubuntu الرسمي).
+  - h: stop و terminate و Snapshot
+    md: |
+      - `stop`: بيقف، والـ EBS لسه موجود وبيتحاسب. الـ Public IP بيتغير لما يرجع.
+      - `terminate`: بيتمسح، ومعاه الـ Disk الأساسي غالبًا.
+      - **Snapshot:** نسخة من EBS، تعمل منها Disk أو AMI جديدة.
+commands:
+  - c: aws ec2 run-instances
+    ex: "aws ec2 run-instances --launch-template LaunchTemplateName=web --count 2"
+    d: سيرفر أو أكتر.
+  - c: aws ec2 describe-instances
+    ex: "aws ec2 describe-instances --filters Name=tag:env,Values=dev Name=instance-state-name,Values=running"
+    d: بحث بـ Tag وحالة.
+  - c: aws ssm start-session
+    ex: aws ssm start-session --target i-0abc123
+    d: "دخول من غير SSH (حساب حقيقي)."
+  - c: aws ec2 get-console-output
+    ex: aws ec2 get-console-output --instance-id i-1 --latest --output text
+    d: شاشة الإقلاع، لما السيرفر ميردش.
+  - c: aws ec2 create-snapshot
+    ex: aws ec2 create-snapshot --volume-id vol-1 --description "before upgrade"
+    d: نسخة من Disk.
+lab:
+  title: سيرفر بيتجهز لوحده
+  goal: "هتكتب user data وتجربه في Container الأول، وتعمل Launch template، وتشغل منه، وتاخد Snapshot وترجع منها، وتقفل أجهزة dev بأمر."
+  tools: [WSL Ubuntu, moto, AWS CLI, Docker]
+  needs: ["المعمل من درس cloud-01"]
+  minutes: 35
+  steps:
+    - do: اختار الجهاز والـ AMI بالأوامر.
+      cmd: |
+        source ~/aws-lab/on.sh; mkdir -p ~/cloud/ec2 && cd ~/cloud/ec2
+        aws ec2 describe-instance-types --instance-types t3.micro t4g.micro m7g.large r7g.large --query 'InstanceTypes[].[InstanceType,VCpuInfo.DefaultVCpus,MemoryInfo.SizeInMiB,ProcessorInfo.SupportedArchitectures[-1]]' --output text
+        ami=$(aws ssm get-parameter --name /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64 --query Parameter.Value --output text); echo "$ami"
+      explain: "الـ AMI من SSM Parameter بيبقى دايمًا آخر نسخة رسمية، بدل ID قديم مكتوب بإيدك."
+      expect: "4 سطور بالـ vCPU والذاكرة والمعمارية، و ami-..."
+    - do: اكتب user data.
+      cmd: |
+        cat > boot.sh <<'EOF'
+        #!/bin/bash
+        set -eux
+        dnf install -y nginx
+        cat > /usr/share/nginx/html/index.html <<'HTML'
+        <h1>built by user data</h1>
+        HTML
+        systemctl enable --now nginx || nginx
+        EOF
+        bash -n boot.sh && wc -c boot.sh
+      explain: "الحد 16 كيلو. لو أكبر، خليه ينزل سكريبت من S3."
+      expect: حجم صغير ومن غير أخطاء.
+    - do: جربه على نفس النظام في Container قبل ما تدفع في سيرفر.
+      where: Ubuntu (جنب Docker)
+      cmd: |
+        cd ~/cloud/ec2 && docker run --rm -v "$PWD/boot.sh:/boot.sh:ro" amazonlinux:2023 bash -c 'bash /boot.sh >/tmp/log 2>&1; tail -2 /tmp/log; curl -s localhost'
+      explain: "`systemctl` مش موجود جوه الـ Container، فالسكريبت كمل بـ `nginx` مباشرة. التجربة دي بتوفر دورات كتير من \"شغل واستنى واقرا الـ Log\"."
+      expect: "`<h1>built by user data</h1>`"
+    - do: Launch template، وشغل منه.
+      cmd: |
+        cat > lt.json <<EOF
+        {
+          "ImageId": "$ami", "InstanceType": "t3.micro",
+          "UserData": "$(base64 -w0 boot.sh)",
+          "MetadataOptions": {"HttpTokens": "required"},
+          "BlockDeviceMappings": [{"DeviceName": "/dev/xvda", "Ebs": {"VolumeSize": 12, "VolumeType": "gp3", "Encrypted": true}}],
+          "TagSpecifications": [{"ResourceType": "instance", "Tags": [{"Key": "Name", "Value": "web"}, {"Key": "env", "Value": "dev"}]}]
+        }
+        EOF
+        aws ec2 create-launch-template --launch-template-name web --launch-template-data file://lt.json --query 'LaunchTemplate.LatestVersionNumber'
+        aws ec2 run-instances --launch-template LaunchTemplateName=web --count 2 --query 'Instances[].InstanceId' --output text
+        aws ec2 describe-instances --filters Name=tag:env,Values=dev --query 'Reservations[].Instances[].[InstanceId,InstanceType,State.Name]' --output text
+      explain: "`HttpTokens: required` معناها IMDSv2: بيمنع نوع مشهور من سرقة مفاتيح الـ Role. اطلبه دايمًا."
+      expect: "`1`، وبعدها سيرفرين running."
+    - do: Snapshot ورجوع.
+      cmd: |
+        id=$(aws ec2 describe-instances --filters Name=tag:env,Values=dev --query 'Reservations[0].Instances[0].InstanceId' --output text)
+        vol=$(aws ec2 describe-volumes --filters "Name=attachment.instance-id,Values=$id" --query 'Volumes[0].VolumeId' --output text)
+        snap=$(aws ec2 create-snapshot --volume-id "$vol" --description "before upgrade" --query SnapshotId --output text)
+        aws ec2 wait snapshot-completed --snapshot-ids "$snap"
+        aws ec2 create-volume --snapshot-id "$snap" --availability-zone eu-central-1a --volume-type gp3 --query '[VolumeId,Size,State]' --output text
+        aws ec2 create-image --instance-id "$id" --name "web-golden-1" --query ImageId
+      explain: "الـ Volume مربوط بـ AZ، والـ Snapshot بالـ Region. فالنقل بين المناطق بيبقى بـ Snapshot. و AMI من سيرفر جاهز اسمها Golden image."
+      expect: Volume جديد من الـ Snapshot، و AMI جديدة.
+    - do: قفل بيئة dev كلها.
+      cmd: |
+        ids=$(aws ec2 describe-instances --filters Name=tag:env,Values=dev Name=instance-state-name,Values=running --query 'Reservations[].Instances[].InstanceId' --output text)
+        aws ec2 stop-instances --instance-ids $ids --query 'StoppingInstances[].CurrentState.Name' --output text
+        aws ec2 describe-instances --filters Name=tag:env,Values=dev --query 'Reservations[].Instances[].[State.Name,PublicIpAddress]' --output text
+      explain: "حط السطرين دول في Timer الساعة 8 بالليل. ده توفير حقيقي."
+      expect: "`stopping` وبعدها `stopped`."
+  verify: "غير حاجة في boot.sh، واعمل نسخة 2 من الـ Launch template، وشغل منها سيرفر واحد. إزاي ترجع لنسخة 1؟"
+  troubleshooting:
+    - p: "user data مشتغلش (حساب حقيقي)."
+      s: "`/var/log/cloud-init-output.log`. وافتكر: أول إقلاع بس، ولازم أول سطر `#!/bin/bash`."
+    - p: "`InsufficientInstanceCapacity`"
+      s: "مفيش سعة للنوع ده في الـ AZ دلوقتي. جرب AZ تانية أو نوع قريب."
+  extra: "بص على `aws ec2 describe-instance-type-offerings` واعرف نوع معين موجود في أنهي AZ."
+  cleanup: |
+    ```Ubuntu
+    pkill -f moto_server; rm -r ~/cloud/ec2
+    ```
+  cost: |
+    على الحساب الحقيقي السيرفر بيتحاسب من أول ما يقوم، والـ Disk والـ Public IPv4 لوحدهم. استخدم نوع `micro`، ونفذ واقفل في نفس اليوم:
+
+    ```Ubuntu
+    aws ec2 terminate-instances --instance-ids ID
+    aws ec2 delete-snapshot --snapshot-id SNAP
+    aws ec2 deregister-image --image-id AMI
+    ```
+
+    وبعدها `describe-volumes` و `describe-addresses` لازم يطلعوا فاضيين.
+mistakes:
+  - m: تعمل السيرفر بإيدك وتعدل عليه سنين.
+    fix: "Launch template و user data. السيرفر يترمي ويتعمل تاني."
+  - m: "Port 22 مفتوح للعالم."
+    fix: "Session Manager."
+  - m: "بيانات مهمة على Disk السيرفر من غير Snapshots."
+    fix: "Data Lifecycle Manager ياخد Snapshot يومي ويمسح القديم."
+summary:
+  - "العيلة والجيل والحجم في الاسم."
+  - user data أول إقلاع بس.
+  - Session Manager بدل SSH.
+  - stop لسه بيدفع Disk، و terminate بيمسح.
+terms:
+  - { t: AMI, ar: "صورة نظام جاهزة تعمل منها سيرفر." }
+  - { t: EBS, ar: "Disk شبكة بيتربط بسيرفر، ومربوط بـ AZ." }
+  - { t: Snapshot, ar: "نسخة من EBS على مستوى الـ Region." }
+  - { t: Launch Template, ar: "وصفة السيرفر بنسخ." }
+  - { t: User Data, ar: "سكريبت أول إقلاع." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: "قاعدة بيانات محتاجة ذاكرة كبيرة. أنهي عيلة؟"
+    options: [r, c, t, g]
+    explain: r من RAM.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: "سيرفر t3 ممتاز الصبح وبطيء بعد الضهر كل يوم. تبص على؟"
+    options: [CPUCreditBalance, الـ AMI, الـ Tags, الـ Route table]
+    explain: الرصيد بيخلص. يا m يا حجم أكبر.
+  - kind: tf
+    level: 1
+    ref: 3
+    q: user data بيتنفذ مع كل reboot افتراضيًا.
+    answer: false
+    explain: أول إقلاع بس.
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: "الأمن رافض أي Port 22. تدخل على سيرفرات خاصة إزاي؟"
+    options: [SSM Session Manager, تفتح 2222, Public IP, تبعت المفتاح بالإيميل]
+    explain: الـ Agent هو اللي بيطلع لـ AWS، فمفيش باب مفتوح.
+  - kind: mcq
+    level: 2
+    ref: 5
+    q: عاوز تنقل Disk من AZ a لـ b. إزاي؟
+    options: ["Snapshot وبعدها Volume جديد", تفصله وتوصله, terminate, تغير الـ Tag]
+    explain: الـ Volume محبوس في الـ AZ بتاعته.
+  - kind: bug
+    level: 2
+    ref: 3
+    q: المشكلة الأمنية؟
+    code: |
+      #!/bin/bash
+      echo "DB_PASSWORD=S3cr3t" >> /etc/app.env
+    options: [السر مقروء من الـ metadata لأي حد على السيرفر, echo ممنوع, ناقص sudo, الملف كبير]
+    explain: "Secrets Manager أو SSM Parameter، والسيرفر يقراه بالـ Role."
+  - kind: command
+    level: 1
+    ref: 5
+    q: "امسح السيرفر `i-0abc` نهائيًا."
+    accept: ["aws ec2 terminate-instances --instance-ids i-0abc"]
+    explain: وراجع الـ Volumes بعدها.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: ليه Role بدل مفاتيح على السيرفر؟
+    options: [بتتجدد لوحدها ومفيش ملف يتسرق, أسرع, أرخص, AWS بترفض المفاتيح]
+    explain: من درس IAM.
+exercise:
+  q: "اكتب user data لـ Ubuntu: يسطب Docker، ويشغل Container ‏nginx على 80 بيرجع بعد reboot، ويكتب `READY` في ملف لما يخلص."
+  answer: |
+    ```bash
+    #!/bin/bash
+    set -eux
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update
+    apt-get install -y docker.io
+    systemctl enable --now docker
+    docker run -d --name web --restart unless-stopped -p 80:80 nginx:1.29-alpine
+    echo READY > /var/log/boot-done
+    ```
+
+    `set -e` بيضمن إن READY مش هتتكتب لو أي خطوة فشلت.
+sources:
+  - { t: "Amazon EC2 User Guide", url: "https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/" }
+  - { t: "Session Manager", url: "https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager.html" }

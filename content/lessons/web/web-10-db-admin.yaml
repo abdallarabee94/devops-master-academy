@@ -1,0 +1,246 @@
+id: web-10
+course: main
+title: إدارة قواعد البيانات لمهندس DevOps
+en: Database administration basics
+level: intermediate
+minutes: 30
+topics: [Database Administration Basics]
+prereqs: [web-09]
+objectives:
+  - تراقب الاتصالات والأقفال والاستعلامات
+  - تقرا EXPLAIN وتختار Index صح
+  - تعمل Migration من غير ما توقف الموقع
+  - تعرف امتى تكبر وامتى تعمل Replica
+simple: |
+  أنت مش الجراح، أنت الممرض الشاطر: بتقيس الضغط والحرارة طول الوقت، وتعرف الرقم اللي يخوف، وتعمل الإسعافات الأولية صح لحد ما الدكتور ييجي.
+why: |
+  في شركات كتير مفيش DBA. لما الموقع يبطأ الساعة 9 بالليل، أنت اللي هتفتح القاعدة. 4 استعلامات هتخليك تعرف السبب في دقيقة.
+where: |
+  - أي عطل أو بطء.
+  - قبل وبعد كل Migration.
+  - قرار تكبير السيرفر.
+example: |
+  Migration بيضيف Index على جدول 40 مليون صف وقت الذروة. الكتابة وقفت على الجدول 11 دقيقة، والموقع كله وقف معاه. كلمة واحدة كانت كفاية: `CONCURRENTLY`.
+sections:
+  - h: شايف إيه دلوقتي؟
+    md: |
+      ```sql
+      SELECT pid, state, now() - query_start AS runtime, wait_event_type, left(query, 60)
+      FROM pg_stat_activity
+      WHERE state <> 'idle' ORDER BY runtime DESC;
+      ```
+
+      - `active` شغال.
+      - `idle in transaction` فتح BEGIN ومشي. ده خطر: ماسك أقفال ومانع التنضيف.
+      - `wait_event_type = Lock` مستني حد تاني.
+
+      الإيقاف: `pg_cancel_backend(pid)` بيوقف الاستعلام، و `pg_terminate_backend(pid)` بيقفل الاتصال.
+  - h: EXPLAIN ANALYZE
+    md: |
+      ```sql
+      EXPLAIN (ANALYZE, BUFFERS) SELECT ...;
+      ```
+
+      بص على 3 حاجات: `Seq Scan` على جدول كبير، و `Rows Removed by Filter` رقم ضخم، والفرق بين الصفوف المتوقعة والحقيقية.
+
+      > `ANALYZE` هنا بتنفذ الاستعلام فعلًا. مع UPDATE حطه جوه BEGIN و ROLLBACK.
+  - h: Index صح
+    md: |
+      - على أعمدة WHERE و JOIN و ORDER BY اللي بتتكرر.
+      - Index على عمودين `(customer_id, created_at)` بيخدم الأول لوحده أو الاتنين، ومش بيخدم التاني لوحده.
+      - Index جزئي: `WHERE status = 'pending'` لو بتدور على 1% بس.
+      - كل Index بيبطأ الكتابة. امسح اللي `idx_scan = 0` في `pg_stat_user_indexes`.
+  - h: Migrations من غير توقف
+    md: |
+      المبدأ: **ضيف، انقل، امسح**، في 3 نشرات منفصلة. الكود القديم والجديد بيشتغلوا مع بعض شوية، فلازم الاتنين يفهموا الهيكل.
+    diagram:
+      type: flow
+      title: تغيير اسم عمود من غير توقف
+      items:
+        - { t: "ضيف العمود الجديد", s: "فاضي ومسموح NULL" }
+        - { t: "الكود يكتب في الاتنين", s: "نشر 1" }
+        - { t: "انقل القديم على دفعات", s: "1000 صف في المرة" }
+        - { t: "الكود يقرا من الجديد", s: "نشر 2" }
+        - { t: "امسح القديم", s: "بعد أسبوع" }
+  - h: الأرقام اللي تراقبها
+    md: |
+      - الاتصالات مقارنة بالحد.
+      - أطول Transaction مفتوحة.
+      - مساحة الـ Disk ومعدل الزيادة.
+      - نسبة القراية من الذاكرة.
+      - تأخر الـ Replica.
+
+      **Replica:** نسخة بتلحق بالأساسي، للقراية وللطوارئ. مش بديل للنسخ الاحتياطي: DROP هيتنفذ عليها هي كمان.
+commands:
+  - c: pg_stat_activity
+    ex: "SELECT state, count(*) FROM pg_stat_activity GROUP BY 1;"
+    d: كل الاتصالات وحالتها.
+  - c: pg_blocking_pids
+    ex: "SELECT pid, pg_blocking_pids(pid) FROM pg_stat_activity WHERE cardinality(pg_blocking_pids(pid)) > 0;"
+    d: مين مستني مين.
+  - c: CREATE INDEX CONCURRENTLY
+    ex: "CREATE INDEX CONCURRENTLY idx_orders_cust ON orders (customer_id);"
+    d: من غير ما توقف الكتابة. مينفعش جوه Transaction.
+  - c: pg_size_pretty
+    ex: "SELECT relname, pg_size_pretty(pg_total_relation_size(relid)) FROM pg_stat_user_tables ORDER BY pg_total_relation_size(relid) DESC LIMIT 5;"
+    d: أكبر الجداول.
+  - c: SET lock_timeout
+    ex: "SET lock_timeout = '3s';"
+    d: قبل أي ALTER. لو القفل مش متاح يفشل بسرعة بدل ما يوقف الكل.
+lab:
+  title: عطل في قاعدة البيانات
+  goal: "هتعمل قفل حقيقي وتلاقي صاحبه وتفكه، وتسرع استعلام، وتغير جدول من غير ما توقف الكتابة."
+  tools: [WSL Ubuntu, PostgreSQL]
+  minutes: 35
+  steps:
+    - do: جهز قاعدة فيها نص مليون طلب.
+      cmd: |
+        sudo apt install -y postgresql >/dev/null 2>&1; cd /tmp
+        sudo -u postgres createdb lab 2>/dev/null
+        sudo -u postgres psql -q -d lab <<'EOF'
+        CREATE TABLE orders (id SERIAL PRIMARY KEY, customer_id INT, status TEXT, total INT, created_at TIMESTAMPTZ);
+        INSERT INTO orders (customer_id, status, total, created_at)
+        SELECT i % 20000, CASE WHEN i % 100 = 0 THEN 'pending' ELSE 'paid' END, i % 900, now() - i * interval '1 minute'
+        FROM generate_series(1, 500000) i;
+        ANALYZE orders;
+        EOF
+        sudo -u postgres psql -d lab -Atc "SELECT count(*), pg_size_pretty(pg_total_relation_size('orders')) FROM orders"
+      explain: "`generate_series` أسرع طريقة تعمل بيانات تجربة."
+      expect: "`500000|` وحوالي 40 MB."
+    - do: قيس الاستعلام، وضيف Index، وقيس تاني.
+      cmd: |
+        cat > plan.sql <<'EOF'
+        EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF) SELECT * FROM orders WHERE customer_id = 77 ORDER BY created_at DESC LIMIT 5;
+        EOF
+        sudo -u postgres psql -d lab -At < plan.sql | grep -E "Scan|Removed|Execution"
+        sudo -u postgres psql -d lab -c "CREATE INDEX CONCURRENTLY idx_cust_date ON orders (customer_id, created_at DESC)"
+        sudo -u postgres psql -d lab -At < plan.sql | grep -E "Scan|Removed|Execution"
+      explain: "الـ Index فيه الترتيب كمان، فمفيش Sort. قارن Execution Time."
+      expect: "`Seq Scan` و Removed بمئات الآلاف، وبعدها `Index Scan` في جزء من الملي ثانية."
+    - do: اعمل قفل، ودور على صاحبه.
+      cmd: |
+        (echo "BEGIN; UPDATE orders SET total = 1 WHERE id = 5;"; sleep 14) | sudo -u postgres psql -q -d lab &
+        sleep 1
+        sudo -u postgres psql -q -d lab -c "UPDATE orders SET total = 2 WHERE id = 5" &
+        sleep 1
+        sudo -u postgres psql -d lab -c "SELECT pid, state, wait_event_type AS wait, pg_blocking_pids(pid) AS blocked_by, left(query, 40) AS query FROM pg_stat_activity WHERE datname = 'lab' AND pid <> pg_backend_pid()"
+      explain: "الأول `idle in transaction`: فتح ونسي. والتاني مستنيه. ده شكل 90% من \"الموقع علق\"."
+      expect: "صف `idle in transaction`، وصف `active` و `Lock` و blocked_by فيه رقم الأول."
+    - do: اقفل صاحب القفل.
+      cmd: |
+        sudo -u postgres psql -d lab -Atc "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = 'lab' AND state = 'idle in transaction'"
+        sleep 1; sudo -u postgres psql -d lab -Atc "SELECT total FROM orders WHERE id = 5"
+        wait 2>/dev/null
+        sudo -u postgres psql -d lab -c "ALTER DATABASE lab SET idle_in_transaction_session_timeout = '60s'"
+      explain: "اللي كان مستني كمل فورًا. وآخر سطر وقاية: أي حد يسيب Transaction مفتوحة دقيقة هيتقفل."
+      expect: "`t` وبعدها `2`، و `ALTER DATABASE`."
+    - do: غير الهيكل بأمان، وانقل على دفعات.
+      cmd: |
+        sudo -u postgres psql -d lab <<'EOF'
+        SET lock_timeout = '3s';
+        ALTER TABLE orders ADD COLUMN currency TEXT;
+        \timing on
+        UPDATE orders SET currency = 'EGP' WHERE id BETWEEN 1 AND 10000 AND currency IS NULL;
+        EOF
+        for start in $(seq 10001 10000 100000); do
+          sudo -u postgres psql -q -d lab -c "UPDATE orders SET currency = 'EGP' WHERE id BETWEEN $start AND $((start + 9999)) AND currency IS NULL"; sleep 0.1
+        done
+        sudo -u postgres psql -d lab -Atc "SELECT count(*) FROM orders WHERE currency IS NOT NULL"
+      explain: "إضافة عمود من غير قيمة لحظية. والنقل على دفعات صغيرة بيخلي كل قفل جزء من ثانية. و `IS NULL` بتخليك تكمل لو وقف في النص."
+      expect: "`100000`"
+  verify: "اكتب بطاقة طوارئ من 5 سطور: البطء، القفل، الاتصالات، الـ Disk، الـ Replica. وقدام كل واحد الاستعلام."
+  troubleshooting:
+    - p: "`CREATE INDEX CONCURRENTLY cannot run inside a transaction block`"
+      s: "أدوات الـ Migrations بتفتح Transaction لوحدها. عندها خيار تقفله للخطوة دي."
+    - p: "Index موجود والاستعلام لسه Seq Scan."
+      s: "الجدول صغير، أو الشرط بيرجع نسبة كبيرة، أو عامل Function على العمود زي `lower(email)`. اعمل Index على نفس التعبير."
+  extra: "فعل `pg_stat_statements` واطلع أكتر 5 استعلامات بياخدوا وقت إجمالي."
+  cleanup: |
+    ```Ubuntu
+    sudo -u postgres dropdb lab
+    ```
+mistakes:
+  - m: "تكبر السيرفر أول ما القاعدة تبطأ."
+    fix: "EXPLAIN الأول. Index ناقص ممكن يكون الفرق بين 80 ملي ثانية وواحدة."
+  - m: "UPDATE لعشر مليون صف مرة واحدة."
+    fix: "دفعات، بشرط يخليك تكمل من مكانك."
+  - m: "تعتبر الـ Replica نسخة احتياطية."
+    fix: "الغلطة بتوصلها في أقل من ثانية."
+summary:
+  - "pg_stat_activity أول حاجة تفتحها."
+  - "idle in transaction خطر."
+  - "Index بـ CONCURRENTLY، و ALTER بـ lock_timeout."
+  - "ضيف، انقل، امسح."
+terms:
+  - { t: Lock, ar: "حجز على صف أو جدول لحد ما الـ Transaction تخلص." }
+  - { t: Seq Scan, ar: "قراية الجدول كله." }
+  - { t: Migration, ar: "تغيير هيكل القاعدة بملف في Git." }
+  - { t: Replica, ar: "نسخة شغالة بتلحق بالأساسية." }
+  - { t: Vacuum, ar: "تنضيف الصفوف القديمة، وبيشتغل لوحده." }
+quiz:
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: الموقع علق. في pg_stat_activity اتصال idle in transaction من 20 دقيقة و 30 اتصال مستنيين Lock. تعمل إيه؟
+    options: [تقفل الاتصال اللي ماسك القفل, تقفل الـ 30, تعمل restart للسيرفر, تضيف Index]
+    explain: وبعدها تدور على الكود اللي بينسى يقفل.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: "Index على `(customer_id, created_at)`. أنهي شرط مش هيستفيد؟"
+    options: ["`created_at` لوحده", "`customer_id` لوحده", "الاتنين", "`customer_id` مع ترتيب `created_at`"]
+    explain: زي دليل تليفونات مرتب باللقب، ومعاك الاسم الأول بس.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: تضيف Index على جدول كبير وقت الشغل إزاي؟
+    options: [CREATE INDEX CONCURRENTLY, CREATE INDEX, DROP وتعمله من جديد, بعد ما توقف الموقع دايمًا]
+    explain: أبطأ شوية، بس الكتابة شغالة.
+  - kind: order
+    level: 2
+    ref: 3
+    q: رتب تغيير اسم عمود من غير توقف.
+    items: [ضيف العمود الجديد, اكتب في الاتنين, انقل البيانات القديمة, اقرا من الجديد, امسح القديم]
+    explain: كل خطوة ينفع ترجع فيها.
+  - kind: tf
+    level: 1
+    ref: 4
+    q: لو عندك Replica مش محتاج نسخ احتياطي.
+    answer: false
+    explain: DROP بيتنفذ على الاتنين.
+  - kind: bug
+    level: 3
+    ref: 1
+    q: "عاوز تشوف الخطة بس. الغلطة؟"
+    code: |
+      EXPLAIN ANALYZE DELETE FROM sessions WHERE expired;
+    options: [ANALYZE هتنفذ الحذف فعلًا, DELETE ملهاش خطة, ناقص LIMIT, sessions اسم ممنوع]
+    explain: "شيل ANALYZE، أو حطها جوه BEGIN و ROLLBACK."
+  - kind: fill
+    level: 2
+    ref: 0
+    q: "الـ Function اللي بتوقف الاستعلام من غير ما تقفل الاتصال؟"
+    accept: ["pg_cancel_backend", "pg_cancel_backend(pid)"]
+    explain: ابدأ بيها قبل terminate.
+  - kind: scenario
+    level: 3
+    ref: 2
+    q: "`WHERE lower(email) = 'a@b.com'` بطيء مع إن فيه Index على email. الحل؟"
+    options: ["Index على `lower(email)`", "Index تاني على email", زيادة الذاكرة, "SELECT *"]
+    explain: الـ Index على القيمة الأصلية مش على ناتج الـ Function.
+exercise:
+  q: "اكتب استعلام بيطلع: كل اتصال مستني قفل، ومستني مين، واستعلام الاتنين."
+  answer: |
+    ```sql
+    SELECT w.pid AS waiting, left(w.query, 40) AS waiting_query,
+           b.pid AS blocker, b.state, left(b.query, 40) AS last_query
+    FROM pg_stat_activity w
+    CROSS JOIN LATERAL unnest(pg_blocking_pids(w.pid)) AS x(pid)
+    JOIN pg_stat_activity b ON b.pid = x.pid;
+    ```
+
+    احفظه في ملف. وقت العطل مش وقت كتابته.
+sources:
+  - { t: "PostgreSQL: Monitoring Database Activity", url: "https://www.postgresql.org/docs/current/monitoring-stats.html" }
+  - { t: "PostgreSQL: Using EXPLAIN", url: "https://www.postgresql.org/docs/current/using-explain.html" }
+  - { t: "Use The Index, Luke", url: "https://use-the-index-luke.com/" }

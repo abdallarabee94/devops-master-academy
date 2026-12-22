@@ -1,0 +1,254 @@
+id: prog-05
+course: fundamentals
+title: "Arrays و Lists و Dictionaries، بيانات منظمة"
+en: Arrays, lists and dictionaries
+level: beginner
+minutes: 30
+topics: [Arrays, Lists, Dictionaries]
+prereqs: [prog-04]
+objectives:
+  - تختار بين list و dict و set و tuple
+  - تضيف وتقرا وترتب وتفلتر
+  - تتعامل مع بيانات متداخلة زي رد أي API
+  - تفهم الفرق بين Array و List
+simple: |
+  القايمة زي طابور: كل واحد له رقم في الترتيب. والـ Dictionary زي قايمة التليفونات: مش بتقول "الرقم 47"، بتقول "عبدالله" فيطلع رقمه.
+why: |
+  شغلك كله مجموعات: سيرفرات، Containers، سطور Log، إعدادات. ورد أي API بيرجع Lists جواها Dictionaries. لو عرفت تمشي جواهم، أي JSON أو YAML يبقى سهل.
+where: |
+  - "ملفات YAML بتاعة Kubernetes: كلها list و dict."
+  - "نتيجة `docker inspect` و `aws` و `kubectl -o json`."
+  - Variables في Terraform و Ansible.
+example: |
+  سكريبت بيدور على IP في قايمة 200 ألف عنصر، لكل سطر في Log من مليون سطر. قعد 6 ساعات. اتغيرت القايمة لـ set، ونفس الشغل خلص في 20 ثانية.
+sections:
+  - h: List
+    md: |
+      مرتبة، وبتتغير، وبتقبل التكرار. والعد بيبدأ من **صفر**:
+
+      ```python
+      servers = ["web01", "web02", "db01"]
+      servers[0]        # 'web01'
+      servers[-1]       # 'db01', the last one
+      servers[0:2]      # ['web01', 'web02'], end not included
+      servers.append("cache01")
+      servers.remove("web02")
+      "db01" in servers # True
+      len(servers)      # 3
+      ```
+  - h: "وإيه هو الـ Array؟"
+    md: |
+      في لغات زي C و Java، الـ **Array** حجمه ثابت وكل عناصره نفس النوع، ومحطوط ورا بعض في الذاكرة، فالوصول لأي رقم فوري.
+
+      الـ List في Python أمرن: بتكبر وبتاخد أنواع مختلفة. وفي **Bash** اسمها Array برضه وشكلها `hosts=(web01 web02)`. الفكرة واحدة: عناصر مرتبة برقم.
+  - h: Dictionary
+    md: |
+      مفتاح وقيمة. المفتاح مبيتكررش:
+
+      ```python
+      server = {"name": "web01", "cpus": 4}
+      server["ip"] = "10.0.0.5"
+      server["cpus"]           # 4
+      server["disk"]           # KeyError
+      server.get("disk", 20)   # 20, default value
+      for key, value in server.items(): ...
+      ```
+
+      `get` مهمة مع بيانات جاية من بره، لأن الحقول ممكن تنقص.
+    diagram:
+      type: table
+      title: أختار إيه؟
+      head: [النوع, الشكل, امتى]
+      rows:
+        - ["`list`", "`[1, 2]`", "ترتيب، وممكن تكرار"]
+        - ["`dict`", "`{\"a\": 1}`", "بتدور بالاسم"]
+        - ["`set`", "`{1, 2}`", "من غير تكرار، وسؤال موجود ولا لأ"]
+        - ["`tuple`", "`(1, 2)`", "مجموعة ثابتة زي host و port"]
+  - h: Comprehension
+    md: |
+      سطر واحد يعمل قايمة من قايمة:
+
+      ```python
+      down = [s["name"] for s in servers if not s["up"]]
+      by_name = {s["name"]: s for s in servers}
+      ```
+
+      اقراها: هات الاسم، لكل سيرفر، لو مش شغال. التانية بتحول القايمة لـ dict عشان توصل بالاسم على طول.
+  - h: بيانات جوه بيانات
+    md: |
+      ```python
+      cluster = {"name": "prod", "nodes": [{"name": "n1", "labels": {"zone": "a"}}]}
+      cluster["nodes"][0]["labels"]["zone"]   # 'a'
+      ```
+
+      امشي قوس قوس: dict فيه nodes، ودي list، خد أول واحد، وده dict فيه labels.
+commands:
+  - c: sorted()
+    ex: "python3 -c \"print(sorted(['web10','db1','web2']))\""
+    d: "بترجع قايمة مرتبة جديدة. لاحظ إن `web10` جت قبل `web2` لأن الترتيب بالحروف."
+  - c: python3 -m json.tool
+    ex: "echo '{\"a\":[1,2]}' | python3 -m json.tool"
+    d: بيطبع JSON بشكل مقروء.
+  - c: collections.Counter
+    ex: "python3 -c \"from collections import Counter; print(Counter('aabbbc').most_common(2))\""
+    d: بيعد التكرار ويديك الأكتر.
+lab:
+  title: حلل جرد سيرفرات
+  goal: هتقرا بيانات متداخلة، وتفلتر وترتب وتجمع، وتقيس الفرق بين list و set بنفسك.
+  tools: [WSL Ubuntu, Python 3]
+  minutes: 25
+  steps:
+    - do: اعمل ملف الجرد.
+      cmd: |
+        mkdir -p ~/py && cd ~/py
+        cat > inventory.py <<'EOF'
+        servers = [
+            {"name": "web01", "env": "prod", "ram": 8, "up": True, "tags": ["web", "public"]},
+            {"name": "web02", "env": "prod", "ram": 8, "up": False, "tags": ["web", "public"]},
+            {"name": "db01", "env": "prod", "ram": 32, "up": True, "tags": ["db"]},
+            {"name": "dev01", "env": "dev", "ram": 4, "up": True, "tags": ["web"]},
+            {"name": "old01", "env": "dev", "ram": 2, "up": False, "tags": []},
+        ]
+        EOF
+        python3 -c "from inventory import servers; print(len(servers), servers[0]['name'], servers[-1]['name'])"
+      explain: list فيها dicts، وكل dict فيه list جواه.
+      expect: "`5 web01 old01`"
+    - do: فلتر ورتب.
+      cmd: |
+        python3 - <<'EOF'
+        from inventory import servers
+        print("down:  ", [s["name"] for s in servers if not s["up"]])
+        print("web:   ", [s["name"] for s in servers if "web" in s["tags"]])
+        print("by ram:", [(s["name"], s["ram"]) for s in sorted(servers, key=lambda s: s["ram"], reverse=True)][:3])
+        by_name = {s["name"]: s for s in servers}
+        print("db01 ram:", by_name["db01"]["ram"])
+        print("disk:", by_name["db01"].get("disk", "not recorded"))
+        EOF
+      explain: "`key=lambda s: s[\"ram\"]` بتقول رتب حسب إيه. و `get` رجعت البديل بدل ما البرنامج يقع."
+      expect: "`down: ['web02', 'old01']`، و `disk: not recorded`."
+    - do: اجمع لكل بيئة.
+      cmd: |
+        python3 - <<'EOF'
+        from collections import Counter
+        from inventory import servers
+        total = {}
+        for s in servers:
+            total[s["env"]] = total.get(s["env"], 0) + s["ram"]
+        print(total)
+        print(Counter(tag for s in servers for tag in s["tags"]).most_common())
+        EOF
+      explain: "`total.get(env, 0) + ram` هي أشهر جملة تجميع. أول مرة البيئة مش موجودة فبنبدأ من صفر."
+      expect: |
+        ```
+        {'prod': 48, 'dev': 6}
+        [('web', 3), ('public', 2), ('db', 1)]
+        ```
+    - do: قيس الفرق بين list و set.
+      cmd: |
+        python3 - <<'EOF'
+        import time
+        items = [f"10.{a}.{b}.{c}" for a in range(4) for b in range(100) for c in range(100)]
+        wanted = items[-300:]
+        for box in (items, set(items)):
+            t = time.perf_counter()
+            hits = sum(ip in box for ip in wanted)
+            print(type(box).__name__, hits, f"{(time.perf_counter() - t) * 1000:.2f} ms")
+        EOF
+      explain: "الـ list بتبص على العناصر واحد واحد. والـ set بتروح للمكان على طول."
+      expect: نفس العدد 300، والـ set أسرع مئات المرات.
+  verify: "من غير ما تبص: اطبع أسماء سيرفرات prod الشغالة مرتبة أبجدي، في سطر واحد."
+  troubleshooting:
+    - p: "`KeyError: 'disk'`"
+      s: "المفتاح مش موجود. استخدم `get` أو اتأكد من الاسم بـ `print(s.keys())`."
+    - p: "`TypeError: list indices must be integers`"
+      s: "بتستخدم اسم مع list. ناقصك `[0]` أو Loop."
+  extra: "اعمل dict بيطلع لكل بيئة قايمة بأسماء السيرفرات بتاعتها: `{'prod': [...], 'dev': [...]}`."
+mistakes:
+  - m: "`b = a` وتفتكر إنك عملت نسخة من القايمة."
+    fix: "الاتنين نفس القايمة. النسخة بـ `a.copy()`، وللبيانات المتداخلة `copy.deepcopy(a)`."
+  - m: تدور جوه list كبيرة في Loop.
+    fix: "حولها set أو dict مرة واحدة قبل الـ Loop."
+summary:
+  - list للترتيب، و dict للبحث بالاسم، و set للتفرد.
+  - العد من صفر، و `-1` الأخير.
+  - "`get` بتحميك من الحقول الناقصة."
+  - الـ comprehension بيفلتر ويحول في سطر.
+terms:
+  - { t: Index, ar: "رقم مكان العنصر، وبيبدأ من صفر." }
+  - { t: Key, ar: "الاسم اللي بتوصل بيه للقيمة في dict." }
+  - { t: Array, ar: "عناصر ورا بعض في الذاكرة بحجم ثابت غالبًا." }
+  - { t: Nested, ar: "بيانات جوه بيانات." }
+quiz:
+  - kind: code
+    level: 1
+    ref: 0
+    q: المخرج إيه؟
+    code: |
+      x = ["a", "b", "c", "d"]
+      print(x[1], x[-1], x[1:3])
+    options: ["b d ['b', 'c']", "a d ['a', 'b', 'c']", "b d ['b', 'c', 'd']", "b c ['b', 'c']"]
+    explain: من صفر، والنهاية مش داخلة.
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: عاوز توصل لإعدادات خدمة باسمها. أنسب نوع؟
+    options: [dict, list, tuple, str]
+    explain: المفتاح هو الاسم.
+  - kind: code
+    level: 2
+    ref: 2
+    q: المخرج إيه؟
+    code: |
+      c = {"port": 80}
+      print(c.get("host", "localhost"), c.get("port", 8080))
+    options: ["localhost 80", "KeyError", "None 80", "localhost 8080"]
+    explain: الافتراضي بيستخدم للناقص بس.
+  - kind: code
+    level: 3
+    ref: 4
+    q: "إزاي توصل للـ Port؟"
+    code: |
+      svc = {"spec": {"ports": [{"name": "http", "port": 80}]}}
+    options: ["`svc[\"spec\"][\"ports\"][0][\"port\"]`", "`svc[\"ports\"][\"port\"]`", "`svc.spec.ports.port`", "`svc[\"spec\"][\"ports\"][\"port\"]`"]
+    explain: ports قايمة، فمحتاجة رقم.
+  - kind: bug
+    level: 3
+    ref: 0
+    q: "`prod` اتغيرت مع إن التعديل على `test`. ليه؟"
+    code: |
+      prod = ["web01"]
+      test = prod
+      test.append("web99")
+    options: [الاتنين نفس القايمة, append بتعدل كل القوايم, prod ثابتة, ناقص return]
+    explain: "استخدم `prod.copy()`."
+  - kind: tf
+    level: 1
+    ref: 2
+    q: ينفع مفتاحين بنفس الاسم في dict واحد.
+    answer: false
+    explain: التاني بيحل محل الأول من غير خطأ.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: عندك 500 ألف IP محظور، وهتسأل عن كل طلب جاي. تحطهم في إيه؟
+    options: [set, list, tuple, نص طويل]
+    explain: السؤال في set تقريبًا وقته ثابت مهما كبرت.
+  - kind: fill
+    level: 1
+    ref: 0
+    q: "الـ Function اللي بترجع عدد عناصر القايمة؟"
+    accept: ["len", "len()"]
+    explain: وبتشتغل مع النص والـ dict.
+exercise:
+  q: "عندك `logs = ['GET 200', 'GET 404', 'POST 200', 'GET 200']`. اطبع عدد كل كود، والأكتر الأول."
+  answer: |
+    ```python
+    from collections import Counter
+    logs = ["GET 200", "GET 404", "POST 200", "GET 200"]
+    for code, n in Counter(x.split()[1] for x in logs).most_common():
+        print(code, n)
+    ```
+
+    `split()` بتقسم السطر على المسافات، و `[1]` بياخد الكود.
+sources:
+  - { t: "Python Tutorial: Data Structures", url: "https://docs.python.org/3/tutorial/datastructures.html" }

@@ -1,0 +1,216 @@
+id: lx-02
+title: تسطيب Ubuntu وتجهيز WSL للشغل
+en: Installing Linux and setting up WSL Ubuntu 24.04
+level: beginner
+minutes: 25
+topics: [Linux Installation, WSL Ubuntu 24.04]
+objectives:
+  - تعرف طرق تشغيل Linux وتختار المناسب
+  - تجهز WSL Ubuntu 24.04 مظبوطة للشغل
+  - تفهم خطوات التسطيب على سيرفر حقيقي
+  - تاخد نسخة احتياطية من بيئتك كلها وترجعها
+simple: |
+  فيه 4 طرق تشغل بيهم Linux: على جهاز لوحده، جنب Windows (**Dual Boot**)، جوه **Virtual Machine**، أو جوه Windows بـ **WSL**.
+
+  للتعلم على Windows 11 الـ WSL أسهلهم: بيفتح في ثانيتين، وملفاتك موجودة، ومفيش خطر على جهازك.
+why: |
+  كل Lab من هنا لآخر المسار هيتنفذ جوه Ubuntu دي. لو جهزتها صح مرة، هتوفر على نفسك مشاكل الصلاحيات والبطء. ولو بوظتها، هتعرف ترجعها في دقيقة وتتعلم من غير خوف.
+where: |
+  - جهاز التطوير الشخصي: WSL.
+  - سيرفر في الـ Cloud: Image جاهزة بتقوم في دقيقة.
+  - سيرفر حقيقي في شركة: تسطيب Ubuntu Server من USB أو من الشبكة.
+example: |
+  متدرب خايف يجرب أوامر خطرة. زميله وراه `wsl --export`: ملف واحد فيه Ubuntu كلها. بعدها جرب كل اللي عاوزه، ولما بوظ النظام فعلًا رجع النسخة في دقيقة وكمل.
+sections:
+  - h: أنهي طريقة تناسبك؟
+    md: |
+      WSL مش بديل كامل لسيرفر: مفيش GRUB ومفيش مشاكل Boot تتعلمها، والشبكة بتمر من Windows. بس لأوامر Linux و Docker و Git أكتر من كفاية.
+    diagram:
+      type: table
+      head: [الطريقة, الميزة, العيب]
+      rows:
+        - [WSL, سريع ومدمج مع Windows, مش سيرفر كامل]
+        - [Virtual Machine, سيرفر كامل للتجربة, بياخد RAM أكتر]
+        - [Dual Boot, أداء كامل, لازم تعيد التشغيل]
+        - [Cloud, زي الشغل بالظبط, ممكن يكلف فلوس]
+  - h: خطوات تسطيب سيرفر حقيقي
+    md: |
+      1. تنزل ملف ISO من موقع Ubuntu الرسمي وتتأكد من الـ **checksum**، وهو بصمة بتأكد إن الملف وصل سليم.
+      2. تعمل USB إقلاع وتقوم منها.
+      3. تختار اللغة والشبكة وتقسيم الهارد. في السيرفرات غالبًا بيستخدموا **LVM** عشان يكبروا الأقسام بعدين.
+      4. تعمل مستخدم عادي. Ubuntu بتقفل دخول root المباشر.
+      5. تفعل OpenSSH عشان تدخل من بعيد.
+      6. بعد أول دخول: تحديث، وظبط الساعة، والـ Firewall.
+  - h: تجهيز WSL صح
+    md: |
+      - **النسخة:** لازم WSL 2. اتأكد بـ `wsl -l -v`.
+      - **systemd:** مفعل افتراضيًا في تسطيبات Ubuntu الحديثة. الإعداد في `/etc/wsl.conf`.
+      - **مكان الشغل:** مجلدك `~`، مش `/mnt/c`.
+      - **VS Code:** سطب إضافة WSL، وبعدها من جوه مشروعك اكتب `code .`
+
+      ملفين الإعدادات بيتلخبطوا كتير:
+
+      - `/etc/wsl.conf` جوه Ubuntu، وبيخص التوزيعة دي بس.
+      - `.wslconfig` في مجلدك في Windows، وبيخص الـ VM كلها زي الـ RAM.
+  - h: نسخة احتياطية من البيئة
+    md: |
+      `wsl --export` بيحول التوزيعة كلها لملف `.tar`، و `wsl --import` بيعمل منه توزيعة جديدة باسم تاني. كده عندك نقطة رجوع حقيقية، وتقدر تنقل بيئتك لجهاز جديد.
+
+      > الأمر `wsl --unregister` بيمسح التوزيعة وكل ملفاتها فورًا ومن غير سؤال. متكتبوش إلا بعد ما تتأكد إن ملف التصدير موجود وحجمه منطقي.
+commands:
+  - c: wsl --list --online
+    d: "**PowerShell**. بيعرض التوزيعات المتاحة للتسطيب."
+  - c: wsl --install -d
+    ex: wsl --install -d Ubuntu-24.04
+    d: "**PowerShell** كـ Administrator. بيسطب WSL والتوزيعة المطلوبة."
+  - c: wsl --export
+    ex: wsl --export Ubuntu-24.04 D:\backup\ubuntu.tar
+    d: "**PowerShell**. بيحفظ التوزيعة كلها في ملف واحد."
+  - c: wsl --import
+    ex: wsl --import UbuntuTest D:\wsl\UbuntuTest D:\backup\ubuntu.tar
+    d: "**PowerShell**. الترتيب: الاسم الجديد، مكان تخزينها، وملف النسخة."
+lab:
+  title: جهز بيئتك وخد منها نسخة
+  goal: Ubuntu محدثة، فيها أدواتك الأساسية، ومعاها نسخة احتياطية جربت إنها بترجع.
+  tools: [Windows 11, PowerShell, WSL Ubuntu]
+  minutes: 30
+  steps:
+    - do: اتأكد من النسخة والاسم.
+      where: PowerShell
+      cmd: wsl -l -v
+      explain: "النجمة قدام التوزيعة الافتراضية. احفظ الاسم اللي ظاهر عندك، لأنه ممكن يبقى `Ubuntu` أو `Ubuntu-24.04`، وهتستخدمه في آخر خطوتين."
+      expect: "عمود VERSION فيه 2."
+    - do: حدث النظام.
+      cmd: sudo apt update && sudo apt upgrade -y
+      explain: "`update` بتجيب قايمة الإصدارات الجديدة، و `upgrade` بتسطبها. و `-y` بتوافق على السؤال."
+      expect: ممكن ياخد كام دقيقة أول مرة.
+    - do: سطب أدوات هتحتاجها طول المسار.
+      cmd: sudo apt install -y git curl wget unzip tree htop jq
+      explain: "`tree` بترسم المجلدات، و `htop` مراقبة ملونة، و `jq` للتعامل مع JSON."
+    - do: اتأكد إن systemd شغال.
+      cmd: |
+        ps -p 1 -o comm=
+        cat /etc/wsl.conf
+      explain: لو أول برنامج هو systemd يبقى تقدر تشغل خدمات زي أي سيرفر.
+      expect: "`systemd`، وملف فيه `systemd=true`. في جهاز مش WSL الملف مش هيبقى موجود."
+    - do: اعمل مجلد لكل شغل المسار.
+      cmd: |
+        mkdir -p ~/devops/{linux,docker,git,scripts}
+        tree ~/devops
+      explain: الأقواس بتعمل 4 مجلدات مرة واحدة.
+      expect: شجرة فيها 4 مجلدات.
+    - do: "خد نسخة احتياطية. غير الاسم والمسار حسب جهازك، والمجلد لازم يكون موجود."
+      where: PowerShell
+      cmd: |
+        mkdir C:\wsl-backup
+        wsl --export Ubuntu-24.04 C:\wsl-backup\ubuntu.tar
+      explain: "`--export` بيوقف التوزيعة لحظات ويكتب كل ملفاتها في tar."
+      expect: ملف حجمه 1 جيجا أو أكتر.
+    - do: جرب إنها بترجع باسم تاني، من غير ما تلمس الأصلية.
+      where: PowerShell
+      cmd: |
+        wsl --import UbuntuTest C:\wsl-backup\test C:\wsl-backup\ubuntu.tar
+        wsl -d UbuntuTest -- ls /home
+      explain: "`-d` بتختار التوزيعة، واللي بعد `--` أمر بيتنفذ جواها."
+      expect: اسم مستخدمك ظاهر. يعني النسخة سليمة.
+  verify: "`wsl -l -v` بيعرض التوزيعتين. وأنت متأكد إن عندك ملف `ubuntu.tar` تقدر ترجعله."
+  troubleshooting:
+    - p: "`The virtual machine could not be started because a required feature is not installed`"
+      s: الـ Virtualization مقفول في الـ UEFI، أو ميزة Virtual Machine Platform في Windows. راجع درس BIOS.
+    - p: "`There is no distribution with the supplied name`"
+      s: "اكتب الاسم زي ما ظهر في `wsl -l -v` بالظبط."
+  cleanup: |
+    امسح نسخة التجربة بس، وراجع الاسم قبل Enter:
+
+    ```PowerShell
+    wsl --unregister UbuntuTest
+    ```
+  extra: "اعمل ملف في مجلدك بعد ما أخدت النسخة، وبعدها شوف هو موجود في UbuntuTest ولا لأ قبل ما تمسحها. ده بيوريك يعني إيه نقطة زمنية."
+mistakes:
+  - m: "تكتب `wsl --unregister` على التوزيعة الأصلية."
+    fix: اقرا الاسم مرتين. الأمر بيمسح من غير تأكيد.
+  - m: تاخد نسخة ومتجربهاش.
+    fix: نسخة متجربتش يبقى متعرفش هي نسخة ولا لأ. القاعدة دي هتفضل معاك طول شغلك.
+summary:
+  - WSL 2 أسرع طريقة تتعلم بيها على Windows 11.
+  - "`/etc/wsl.conf` للتوزيعة، و `.wslconfig` للـ VM كلها."
+  - تسطيب سيرفر حقيقي فيه تقسيم هارد ومستخدم عادي و SSH.
+  - "`export` و `import` هما نقطة رجوعك."
+terms:
+  - { t: Dual Boot, ar: "نظامين على نفس الجهاز بتختار واحد وقت التشغيل." }
+  - { t: ISO, ar: "ملف فيه نسخة كاملة من أسطوانة التسطيب." }
+  - { t: Checksum, ar: "بصمة للملف تتأكد بيها إنه متغيرش." }
+  - { t: LVM, ar: "طبقة مرنة فوق الهارد بتسمح تكبر الأقسام بعدين." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: "عاوز تحدد أقصى RAM لـ WSL. تعدل أنهي ملف؟"
+    options: ["`.wslconfig` في مجلد Windows", "`/etc/wsl.conf`", "`/etc/hosts`", "`~/.bashrc`"]
+    explain: الـ RAM إعداد للـ VM كلها.
+  - kind: tf
+    level: 1
+    ref: 3
+    q: "`wsl --unregister Ubuntu` بيطلب تأكيد قبل ما يمسح."
+    answer: false
+    explain: بيمسح فورًا وكل الملفات بتروح.
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: عاوز تتعلم أعطال الـ GRUB والـ Boot. أنهي بيئة أنسب؟
+    options: [Virtual Machine, WSL, متصفح, Docker Container]
+    explain: WSL والـ Containers مفيهمش مرحلة GRUB.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: ليه بتحسب الـ checksum بعد تنزيل ISO؟
+    options: [تتأكد إن الملف سليم ومتغيرش, تقلل حجمه, تشفره, تسرع التسطيب]
+    explain: لو بت واحد اتغير البصمة كلها هتختلف.
+  - kind: order
+    level: 2
+    ref: 3
+    q: رتب خطوات تجربة نسخة احتياطية من WSL بأمان.
+    items:
+      - "`wsl --export` لملف tar"
+      - التأكد إن الملف موجود وحجمه منطقي
+      - "`wsl --import` باسم جديد"
+      - فتح النسخة الجديدة والتأكد من الملفات
+      - "`wsl --unregister` لنسخة التجربة"
+    explain: الأصلية متلمستش في أي خطوة.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: "كتبت `systemctl status` وردت `System has not been booted with systemd`. الحل؟"
+    options:
+      - "تضيف `systemd=true` في `/etc/wsl.conf` وتعمل `wsl --shutdown`"
+      - تعيد تسطيب Windows
+      - "تستخدم `sudo` مرتين"
+      - تزود الـ RAM
+    explain: الإعداد بيتقري وقت قيام التوزيعة، فلازم تقفلها وتفتحها.
+  - kind: fill
+    level: 1
+    q: "اكتب رقم إصدار WSL اللي بيشغل Linux Kernel حقيقي (الرقم بس)."
+    accept: ["2", "٢"]
+    explain: WSL 1 كان بيترجم الأوامر لـ Windows من غير Kernel حقيقي.
+  - kind: scenario
+    level: 3
+    ref: 0
+    q: "زميلك مشروعه في `C:\\\\projects` وبيشغل `docker compose` و npm من Ubuntu، وكله بطيء. نصيحتك؟"
+    options:
+      - "ينقل المشروع لمجلده جوه Ubuntu ويفتحه بـ `code .`"
+      - يشتري SSD جديد
+      - يرجع لـ WSL 1
+      - يمسح node_modules كل يوم
+    explain: العبور بين نظامي الملفات هو البطيء.
+exercise:
+  q: "اكتب خطة من 4 سطور لنقل بيئة Ubuntu كاملة من لابتوبك القديم للجديد من غير ما تضيع حاجة."
+  answer: |
+    1. على القديم: `wsl --export Ubuntu-24.04 ubuntu.tar`، وانقل الملف بهارد خارجي.
+    2. على الجديد: فعل WSL بـ `wsl --install --no-distribution`.
+    3. `wsl --import Ubuntu-24.04 C:\wsl\ubuntu ubuntu.tar`، وافتحها وراجع مشاريعك.
+    4. متمسحش القديم غير بعد كام يوم شغل على الجديد.
+
+    ملاحظة: بعد `import` ممكن تدخل كـ root. حدد المستخدم الافتراضي في `/etc/wsl.conf` تحت `[user]` بسطر `default=اسمك`.
+sources:
+  - { t: "أوامر WSL (Microsoft Learn)", url: "https://learn.microsoft.com/en-us/windows/wsl/basic-commands" }
+  - { t: "إعدادات WSL (Microsoft Learn)", url: "https://learn.microsoft.com/en-us/windows/wsl/wsl-config" }

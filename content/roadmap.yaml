@@ -1,0 +1,202 @@
+# خريطة المسار كاملة. إضافة موضوع = سطر هنا، وإضافة درس = ملف في content/lessons
+# hours: تقدير ساعات الدراسة للمرحلة كلها (تقدير وليس رقم رسمي)
+stages:
+  - id: it
+    ar: أساسيات الـ IT
+    en: IT Fundamentals
+    tier: junior
+    hours: 18
+    requires: []
+    area: it
+    desc: الكمبيوتر من جوه، أنظمة التشغيل، السيرفرات، الـ Virtualization، وإيه هو DevOps أصلًا.
+    courses:
+      - id: main
+        ar: أساسيات تكنولوجيا المعلومات
+        en: IT Fundamentals
+        topics: [Introduction to IT, Computer Fundamentals, Computer Hardware, CPU, RAM, HDD, SSD, Motherboard, GPU, BIOS and UEFI, Operating Systems, Windows Fundamentals, Linux Fundamentals, Servers and Clients, File Systems, Virtualization, Virtual Machines, Hypervisors, IT Troubleshooting, Introduction to Cloud Computing, Introduction to DevOps, Software Development Lifecycle]
+  - id: net
+    ar: شبكات الكمبيوتر
+    en: Computer Networking
+    tier: junior
+    hours: 35
+    requires: [it]
+    area: net
+    desc: إزاي الأجهزة بتكلم بعض، من الـ IP والـ DNS لحد الـ Load Balancer والـ Firewall.
+    courses:
+      - id: main
+        ar: أساسيات الشبكات
+        en: Networking
+        topics: [Networking Fundamentals, LAN, WAN, Internet Fundamentals, OSI Model, TCP/IP Model, IP Addresses, IPv4, IPv6, Subnetting, MAC Addresses, DNS, DHCP, HTTP, HTTPS, TCP, UDP, Ports, Routing, Switching, NAT, VPN, Proxy, Reverse Proxy, Load Balancing, Firewalls, SSH, SSL/TLS, Networking Troubleshooting, Networking Labs]
+  - id: linux
+    ar: إدارة Linux
+    en: Linux Administration
+    tier: junior
+    hours: 45
+    requires: [it]
+    area: linux
+    desc: أهم مرحلة في المسار. من أول أمر في الـ Terminal لحد إدارة سيرفر كامل.
+    courses:
+      - id: main
+        ar: إدارة أنظمة Linux
+        en: Linux Administration
+        topics: [Introduction to Linux, Linux Distributions, Ubuntu, Linux Installation, WSL Ubuntu 24.04, Linux Terminal, Linux Directory Structure, Linux Commands, File Management, Users and Groups, File Permissions, sudo, Package Management, APT, Processes, Services, systemd, Linux Logs, journalctl, Disk Management, File Systems, Mounting, Cron Jobs, Environment Variables, SSH, Remote Servers, Linux Networking, Backup and Recovery, Bash Fundamentals, Linux Administration Projects]
+  - id: git
+    ar: Git و GitHub
+    en: Git and GitHub
+    tier: junior
+    hours: 20
+    requires: [linux]
+    area: git
+    desc: حفظ تاريخ الكود، الشغل في فريق، وبناء Portfolio على GitHub.
+    courses:
+      - id: main
+        ar: Git و GitHub
+        en: Git and GitHub
+        topics: [Version Control, Git Installation, Git Configuration, Git Commands, Repositories, Local Repositories, Remote Repositories, Commits, Branches, Merge, Rebase, Pull Requests, Merge Conflicts, GitHub Collaboration, GitHub Issues, GitHub Projects, GitHub Actions Introduction, Git Workflows, Practical Git Projects]
+  - id: prog
+    ar: البرمجة والـ Scripting
+    en: Programming and Scripting
+    tier: junior
+    hours: 60
+    requires: [linux]
+    area: prog
+    desc: أساسيات البرمجة، Bash و Python، والأتمتة لإدارة الأنظمة.
+    courses:
+      - id: fundamentals
+        ar: أساسيات البرمجة
+        en: Programming Fundamentals
+        topics: [Introduction to Programming, Variables, Data Types, Operators, Conditions, Loops, Functions, Arrays, Lists, Dictionaries, Error Handling, Debugging]
+      - id: bash
+        ar: Bash Scripting
+        en: Bash Scripting
+        topics: [Bash Fundamentals, Shell Scripts, Variables, Conditions, Loops, Functions, File Processing, Automation Scripts, Scheduled Tasks, System Administration Automation]
+      - id: python
+        ar: Python
+        en: Python
+        topics: [Python Fundamentals, Python Installation, Variables and Data Types, Conditions and Loops, Functions, Modules, Packages, Object-Oriented Programming, Working with Files, Exception Handling, JSON, YAML, APIs, Python Requests, Python Automation, Automating System Administration, Practical Automation Projects]
+  - id: web
+    ar: الـ Web Servers وقواعد البيانات
+    en: Web Servers and Databases
+    tier: junior
+    hours: 35
+    requires: [linux]
+    desc: إزاي المواقع بتشتغل، Nginx و Apache، و MySQL و PostgreSQL و Redis.
+    courses:
+      - id: main
+        ar: الـ Web Servers وقواعد البيانات
+        en: Web Servers and Databases
+        topics: [How Websites Work, Frontend and Backend Fundamentals, Web Servers, Application Servers, Nginx, Apache, Reverse Proxy, HTTP Requests and Responses, REST APIs, SQL Fundamentals, MySQL, PostgreSQL, Redis Fundamentals, Database Administration Basics, Database Backup, Deploying Web Applications]
+  - id: docker
+    ar: Docker والـ Containers
+    en: Docker and Containers
+    tier: junior
+    hours: 35
+    requires: [linux]
+    area: docker
+    desc: تشغيل أي تطبيق في Container، بناء Images، و Docker Compose لتطبيقات متعددة الخدمات.
+    courses:
+      - id: main
+        ar: Docker والـ Containers
+        en: Docker and Containers
+        topics: [Introduction to Containers, Containers vs Virtual Machines, Docker Architecture, Docker Installation, Docker Desktop, Docker Images, Docker Containers, Docker Commands, Dockerfile, Docker Hub, Docker Registries, Docker Volumes, Docker Networks, Docker Compose, Environment Variables, Multi-stage Builds, Container Troubleshooting, Container Best Practices, Deploying Multi-container Applications, Practical Docker Projects]
+  - id: cloud
+    ar: الـ Cloud Computing
+    en: Cloud Computing
+    tier: junior
+    hours: 70
+    requires: [linux, docker]
+    area: cloud
+    paid: true
+    desc: أساسيات السحابة، AWS و Azure، مع تحذير قبل أي خطوة ممكن تكلف فلوس.
+    courses:
+      - id: fundamentals
+        ar: أساسيات الـ Cloud
+        en: Cloud Fundamentals
+        topics: [Introduction to Cloud Computing, IaaS, PaaS, SaaS, Public Cloud, Private Cloud, Hybrid Cloud, Cloud Architecture, Cloud Cost Management]
+      - id: aws
+        ar: AWS
+        en: AWS
+        topics: [AWS Fundamentals, AWS Regions, Availability Zones, AWS EC2, AWS S3, AWS VPC, AWS IAM, AWS RDS, AWS Route 53, AWS CloudWatch, AWS Load Balancers, AWS Lambda, AWS CloudFormation, AWS Cost Management, AWS Practical Projects]
+      - id: azure
+        ar: Microsoft Azure
+        en: Microsoft Azure
+        topics: [Azure Fundamentals, Azure Virtual Machines, Azure Storage, Azure Networking, Azure Monitor, Azure DevOps, Azure Pipelines, Azure Container Registry, Azure Kubernetes Service, Azure Cloud Architecture, Azure Cost Management]
+  - id: cicd
+    ar: الـ CI/CD
+    en: CI/CD
+    tier: junior
+    hours: 40
+    requires: [git, docker]
+    area: cicd
+    desc: Pipeline كاملة من رفع الكود على GitHub لحد نشر التطبيق تلقائيًا.
+    courses:
+      - id: main
+        ar: الـ CI/CD
+        en: CI/CD
+        topics: [Introduction to CI/CD, Continuous Integration, Continuous Delivery, Continuous Deployment, Jenkins, GitHub Actions, GitLab CI/CD, Azure Pipelines, Pipeline Configuration, Automated Testing, Build Automation, Deployment Automation, Rollback Strategies, Blue-Green Deployment, Canary Deployment, Practical CI/CD Projects]
+  - id: iac
+    ar: الـ Infrastructure as Code
+    en: Infrastructure as Code
+    tier: mid
+    hours: 40
+    requires: [linux, cloud]
+    area: terraform
+    desc: إنشاء وإدارة البنية التحتية بالكود، بـ Terraform و Ansible.
+    courses:
+      - id: terraform
+        ar: Terraform
+        en: Terraform
+        topics: [Introduction to IaC, Terraform Fundamentals, Terraform Installation, Providers, Resources, Variables, Outputs, Modules, State Files, Remote State, Terraform Workspaces, Terraform Commands, Terraform Projects]
+      - id: ansible
+        ar: Ansible
+        en: Ansible
+        topics: [Ansible Fundamentals, Installation, Inventory, Playbooks, Tasks, Modules, Variables, Roles, Infrastructure Automation, Ansible Projects]
+  - id: k8s
+    ar: Kubernetes
+    en: Kubernetes
+    tier: mid
+    hours: 60
+    requires: [docker]
+    area: k8s
+    desc: إدارة الـ Containers على نطاق كبير، بتدريبات محلية مجانية على Kind أو Minikube.
+    courses:
+      - id: main
+        ar: Kubernetes
+        en: Kubernetes
+        topics: [Kubernetes Fundamentals, Kubernetes Architecture, Clusters, Nodes, Pods, Deployments, ReplicaSets, Services, Ingress, ConfigMaps, Secrets, Persistent Volumes, Persistent Volume Claims, Namespaces, Helm, StatefulSets, Autoscaling, Kubernetes Networking, Kubernetes Troubleshooting, Kubernetes Monitoring, Production Kubernetes, Practical Kubernetes Projects]
+  - id: obs
+    ar: المراقبة والـ Observability
+    en: Monitoring and Observability
+    tier: mid
+    hours: 35
+    requires: [docker]
+    desc: تعرف إيه اللي بيحصل في أنظمتك قبل ما المستخدم يشتكي.
+    courses:
+      - id: main
+        ar: المراقبة والـ Observability
+        en: Monitoring and Observability
+        topics: [Monitoring Fundamentals, Logging, Metrics, Tracing, Prometheus, Grafana, Loki, ELK Stack, Alertmanager, Dashboards, Alerts, Service Level Indicators, Service Level Objectives, Service Level Agreements, Incident Management, Root Cause Analysis, Site Reliability Engineering Fundamentals]
+  - id: adv
+    ar: Advanced DevOps
+    en: Advanced DevOps
+    tier: pro
+    hours: 60
+    requires: [cicd, iac, k8s, obs]
+    desc: سيناريوهات تحاكي بيئات العمل الحقيقية، من DevSecOps لـ GitOps و SRE.
+    courses:
+      - id: main
+        ar: Advanced DevOps
+        en: Advanced DevOps
+        topics: [DevSecOps Fundamentals, Secure Software Development Lifecycle, Secrets Management, High Availability, Disaster Recovery, Microservices, Distributed Systems, Infrastructure Architecture, Performance Optimization, GitOps, Argo CD, Platform Engineering, Site Reliability Engineering, Production Environment Management, Advanced Automation, Real-world DevOps Scenarios, Cloud Cost Optimization]
+  - id: job
+    ar: الاستعداد لسوق العمل
+    en: Job Readiness
+    tier: pro
+    hours: 40
+    requires: [cicd]
+    desc: أسئلة مقابلات، Portfolio، CV، ومشاريع Capstone.
+    courses:
+      - id: main
+        ar: الاستعداد لسوق العمل
+        en: Job Readiness
+        topics: [Junior DevOps Engineer, Mid-Level DevOps Engineer, Senior DevOps Engineer, Technical Interview Preparation, IT Fundamentals Interview Questions, Networking Interview Questions, Linux Interview Questions, Git Interview Questions, Python Interview Questions, Docker Interview Questions, Kubernetes Interview Questions, AWS Interview Questions, Azure Interview Questions, Terraform Interview Questions, CI/CD Interview Questions, Monitoring Interview Questions, Mock Interviews, Portfolio Development, GitHub Portfolio Projects, CV Preparation, Real-world Capstone Projects]

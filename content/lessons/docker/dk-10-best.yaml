@@ -1,0 +1,266 @@
+id: dk-10
+title: Multi-stage Builds وصور جاهزة للإنتاج
+en: Multi-stage builds and best practices
+level: intermediate
+minutes: 30
+topics: [Multi-stage Builds, Container Best Practices]
+objectives:
+  - تصغر Image من مئات الميجا لأقل من عشرة
+  - تراجع أي Dockerfile بقايمة واضحة
+  - تشغل Container بأقل صلاحيات
+  - تفهم فحص الثغرات وإيه اللي تعمله بالنتيجة
+simple: |
+  وأنت بتبني بيت محتاج سقالة وخلاطة أسمنت. لما تسلم المفتاح للعميل مش بتسيبهم في الصالة.
+
+  الـ **Multi-stage** بتبني في مرحلة فيها كل الأدوات، وبتنقل الناتج بس لـ Image نضيفة صغيرة.
+why: |
+  Image صغيرة بتنزل أسرع، وبتاخد مساحة أقل، والأهم فيها حاجات أقل ممكن يبقى فيها ثغرات. المخترق اللي مش لاقي Shell ولا curl جوه، شغله أصعب بكتير.
+where: |
+  - Go و Java و Rust: البناء محتاج أدوات والتشغيل لأ.
+  - React و Vue: البناء بـ Node والتشغيل بـ Nginx.
+  - أي Pipeline فيه فحص أمان.
+example: |
+  موقع React كان في Image حجمها 1.4 جيجا لأن فيها Node وكل node_modules. بعد Multi-stage بقت Nginx ومعاه ملفات HTML و JS بس، حوالي 60 ميجا، والنشر بقى أسرع 10 مرات.
+sections:
+  - h: مرحلتين في ملف واحد
+    md: |
+      ```dockerfile
+      FROM golang:1.26-alpine AS build
+      WORKDIR /src
+      COPY . .
+      RUN CGO_ENABLED=0 go build -o /app .
+
+      FROM scratch
+      COPY --from=build /app /app
+      USER 65532
+      ENTRYPOINT ["/app"]
+      ```
+
+      - كل `FROM` مرحلة جديدة، و `AS build` اسمها.
+      - `COPY --from=build` بتاخد ملف من مرحلة تانية.
+      - اللي مش منقول مش بيدخل الـ Image النهائية.
+      - `--target build` بيوقف عند مرحلة معينة، مفيد للتشخيص والاختبارات.
+  - h: قايمة مراجعة الـ Dockerfile
+    md: |
+      1. Base محدد الإصدار وصغير ومن مصدر رسمي.
+      2. Multi-stage لو فيه بناء.
+      3. ملف المكتبات قبل الكود.
+      4. `.dockerignore` موجود.
+      5. مستخدم غير root.
+      6. مفيش أسرار.
+      7. تنضيف في نفس سطر RUN، زي `apt-get install ... && rm -rf /var/lib/apt/lists/*`.
+      8. عملية واحدة أساسية لكل Container.
+      9. CMD بشكل القايمة.
+      10. السجل على stdout.
+  - h: تشغيل بأقل صلاحيات
+    md: |
+      ```bash
+      docker run --read-only --tmpfs /tmp \
+        --cap-drop ALL --security-opt no-new-privileges \
+        --memory 256m --cpus 0.5 myapp
+      ```
+
+      - `--read-only` محدش يكتب جوه غير في المسموح.
+      - `--cap-drop ALL` بيشيل صلاحيات root المتقسمة (Capabilities). ضيف اللي محتاجه بس.
+      - `no-new-privileges` بيمنع أي برنامج ياخد صلاحيات أعلى.
+
+      > متستخدمش `--privileged`، ومتركبش `/var/run/docker.sock` جوه Container من غير سبب قوي. الاتنين تقريبًا بيدوا الـ Container مفتاح الجهاز.
+  - h: فحص الثغرات
+    md: |
+      أدوات زي **Trivy** (مفتوحة المصدر) أو Docker Scout بتقارن المكتبات اللي جوه بقواعد ثغرات معروفة (CVE).
+
+      اقراها بعقل: ابدأ بـ Critical و High **اللي ليها إصلاح**. الحل غالبًا تحديث الـ Base Image وإعادة البناء. وصفر ثغرات مش هدف واقعي دايمًا، بس لازم تعرف كل واحدة وليه سايبها.
+    diagram:
+      type: flow
+      items:
+        - { t: Build, s: Image جديدة }
+        - { t: Scan, s: "Critical ليها حل؟" }
+        - { t: تحديث الـ Base, s: وإعادة البناء }
+        - { t: Push, s: لو عدت }
+commands:
+  - c: docker build --target
+    ex: docker build --target build -t app:debug .
+    d: بيبني لحد مرحلة معينة بس.
+  - c: docker run --read-only
+    ex: docker run --read-only --tmpfs /tmp myapp
+    d: نظام ملفات للقراية، ومساحة مؤقتة في الذاكرة.
+  - c: docker run --cap-drop
+    ex: docker run --cap-drop ALL myapp
+    d: بيشيل كل صلاحيات root الخاصة.
+  - c: docker image inspect
+    ex: "docker image inspect myapp --format '{{.Config.User}}'"
+    d: بيوريك المستخدم اللي الـ Image بتشتغل بيه. فاضي يعني root.
+lab:
+  title: من 300 ميجا لأقل من 10
+  goal: هتبني نفس البرنامج بطريقتين، وتقارن الحجم، وتشغله بأقصى تقييد وتتأكد إنه لسه شغال.
+  tools: [Docker]
+  needs: [حوالي 100 ميجا تنزيل]
+  minutes: 25
+  steps:
+    - do: برنامج Go صغير.
+      cmd: |
+        mkdir -p ~/multi && cd ~/multi
+        cat > main.go <<'EOF'
+        package main
+
+        import (
+        	"fmt"
+        	"net/http"
+        	"os"
+        )
+
+        func main() {
+        	http.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+        		fmt.Fprintf(w, "hello from uid %d\n", os.Getuid())
+        	})
+        	fmt.Println("listening on 8080")
+        	if err := http.ListenAndServe(":8080", nil); err != nil {
+        		panic(err)
+        	}
+        }
+        EOF
+        printf 'module hello\n\ngo 1.25\n' > go.mod
+      explain: مش محتاج تعرف Go. المهم إنه بيتحول لملف واحد مش محتاج أي حاجة حواليه.
+    - do: الطريقة العادية.
+      cmd: |
+        cat > Dockerfile.big <<'EOF'
+        FROM golang:1.26-alpine
+        WORKDIR /src
+        COPY . .
+        RUN CGO_ENABLED=0 go build -o /app .
+        CMD ["/app"]
+        EOF
+        docker build -q -t hello:big -f Dockerfile.big .
+      explain: الـ Compiler كله هيفضل جوه.
+    - do: الطريقة Multi-stage.
+      cmd: |
+        cat > Dockerfile <<'EOF'
+        FROM golang:1.26-alpine AS build
+        WORKDIR /src
+        COPY . .
+        RUN CGO_ENABLED=0 go build -ldflags="-s -w" -o /app .
+
+        FROM scratch
+        COPY --from=build /app /app
+        USER 65532
+        ENTRYPOINT ["/app"]
+        EOF
+        docker build -q -t hello:small .
+        docker image ls hello --format 'table {{.Tag}}\t{{.Size}}'
+      explain: "`scratch` Image فاضية تمامًا. و `-s -w` بتشيل معلومات التشخيص من الملف."
+      expect: big مئات الميجا، و small كام ميجا.
+    - do: شغل الصغيرة بأقصى تقييد.
+      cmd: |
+        docker run -d --name tiny -p 8088:8080 --read-only --cap-drop ALL --security-opt no-new-privileges --memory 32m hello:small
+        sleep 1
+        curl -s localhost:8088
+      explain: مفيش root، ومفيش كتابة، ومفيش صلاحيات، و 32 ميجا.
+      expect: "`hello from uid 65532`"
+    - do: جرب تدخل جواها زي ما مخترق هيعمل.
+      cmd: docker exec tiny sh || echo "no shell here"
+      explain: مفيش sh ولا ls ولا أي أداة.
+      expect: "`no shell here`"
+    - do: نضف.
+      cmd: |
+        docker rm -f tiny
+        docker image rm hello:big hello:small
+      explain: والـ Build Cache هيفضل عشان المرة الجاية أسرع.
+  verify: "كام ضعف الفرق في الحجم؟ وإيه العيب لو احتجت تشخص مشكلة جوه scratch؟"
+  troubleshooting:
+    - p: "`exec /app: no such file or directory` مع scratch."
+      s: "البرنامج محتاج مكتبات النظام. اتأكد من `CGO_ENABLED=0`."
+    - p: "التطبيق بيقع مع `--read-only`."
+      s: "بيكتب في مكان. اعرفه من السجل وضيف `--tmpfs` للمكان ده بس."
+  extra: "سطب Trivy من موقعه الرسمي وافحص `nginx:1.29-alpine` و `nginx:1.30-alpine`، وقارن عدد High و Critical."
+mistakes:
+  - m: "تنضف في سطر RUN منفصل."
+    fix: الطبقة الأولى لسه بحجمها. التسطيب والتنضيف في نفس السطر.
+  - m: "`--privileged` عشان الخطأ يختفي."
+    fix: "اعرف الصلاحية المطلوبة وضيفها لوحدها بـ `--cap-add`."
+summary:
+  - ابني في مرحلة، وانقل الناتج لمرحلة نضيفة.
+  - أصغر يعني أسرع وأأمن.
+  - "قيد وقت التشغيل: read-only، و cap-drop، وحدود موارد."
+  - افحص، وابدأ بالخطير اللي ليه إصلاح.
+terms:
+  - { t: Multi-stage Build, ar: "أكتر من FROM في ملف واحد، والنهائي الأخير بس." }
+  - { t: scratch, ar: "Image فاضية تمامًا." }
+  - { t: CVE, ar: "رقم مرجعي لثغرة معروفة." }
+  - { t: Capabilities, ar: "صلاحيات root متقسمة أجزاء." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: أهم فايدة لـ Multi-stage؟
+    options: [أدوات البناء متدخلش الـ Image النهائية, البناء من غير نت, تشغيل خدمتين, تشفير الـ Image]
+    explain: حجم أقل وثغرات أقل.
+  - kind: code
+    level: 1
+    ref: 0
+    q: السطر ده بيعمل إيه؟
+    code: COPY --from=build /app /app
+    options: [ينقل ملف من مرحلة build, ينسخ من جهازك, ينزل من Docker Hub, يعمل Volume]
+    explain: ممكن كمان تكتب اسم Image بدل المرحلة.
+  - kind: bug
+    level: 2
+    ref: 1
+    q: ليه الحجم مش بيقل؟
+    code: |
+      RUN apt-get update && apt-get install -y gcc
+      RUN rm -rf /var/lib/apt/lists/*
+    options: [التنضيف في طبقة تانية, rm غلط, apt محتاج sudo, لازم prune]
+    explain: ادمجهم بـ `&&`.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: "تطبيق محتاج يكتب ملفات مؤقتة في `/tmp` ومشغله بـ `--read-only`."
+    options: ["`--tmpfs /tmp`", "`--privileged`", "تشيل `--read-only`", "`chmod 777 /tmp`"]
+    explain: تفتح المكان ده بس وفي الذاكرة.
+  - kind: tf
+    level: 2
+    ref: 2
+    q: "تركيب `/var/run/docker.sock` جوه Container آمن طالما مفيش `--privileged`."
+    answer: false
+    explain: اللي معاه الـ Socket يقدر يشغل Container بيتحكم في الجهاز كله.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: الفحص طلع 40 ثغرة، منهم 2 Critical ليهم إصلاح في إصدار أحدث من الـ Base. تعمل إيه الأول؟
+    options: [تحدث الـ Base وتعيد البناء والفحص, تتجاهل الكل, توقف المشروع, تصلح الـ 40 بإيدك]
+    explain: تحديث واحد غالبًا بيشيل أغلبهم.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: "تطبيق React: البناء محتاج Node، والناتج ملفات ثابتة. المرحلة الأخيرة تبقى إيه؟"
+    options: [nginx صغيرة وفيها مجلد البناء, node كاملة, ubuntu, golang]
+    explain: المتصفح هو اللي بيشغل الـ JavaScript، والسيرفر بيقدم ملفات بس.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: Image مبنية على scratch، وعاوز تشخص مشكلة. إيه أنضف حل؟
+    options: ["تبني `--target build` أو نسخة تشخيص فيها Shell", تضيف bash للإنتاج, تستخدم root, ترجع للحجم الكبير]
+    explain: "ولـ Container شغال فيه `docker debug` في Docker Desktop، و ephemeral containers في Kubernetes."
+exercise:
+  q: "حول Dockerfile بتاع Python من درس Dockerfile لـ Multi-stage: مرحلة بتسطب المكتبات في virtualenv، ومرحلة نهائية بتاخده بس."
+  answer: |
+    ```dockerfile
+    FROM python:3.14-slim AS build
+    WORKDIR /app
+    RUN python -m venv /venv
+    COPY requirements.txt .
+    RUN /venv/bin/pip install --no-cache-dir -r requirements.txt
+
+    FROM python:3.14-slim
+    WORKDIR /app
+    COPY --from=build /venv /venv
+    COPY . .
+    RUN useradd --create-home app
+    USER app
+    ENV PATH="/venv/bin:$PATH"
+    CMD ["python", "app.py"]
+    ```
+
+    الفايدة بتبان لما المكتبات تحتاج gcc وقت التسطيب: تسطبه في build بس.
+sources:
+  - { t: "Multi-stage builds (Docker Docs)", url: "https://docs.docker.com/build/building/multi-stage/" }
+  - { t: "Building best practices (Docker Docs)", url: "https://docs.docker.com/build/building/best-practices/" }

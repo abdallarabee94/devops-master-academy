@@ -1,0 +1,200 @@
+# كل فيديو هنا اتراجع: الـ id والعنوان واسم القناة من صفحة الفيديو نفسها.
+# duration مكتوبة بس لو ظهرت في المصدر. start بالثواني من قايمة الفصول اللي ناشرها صاحب الفيديو.
+it-01:
+  - { id: nmAVyCWp_dg, title: "تعلم نظام التشغيل لينكس في ٣ ساعات", channel: DolfinED, lang: ar, level: 1, start: 102, about: "جزء IT Fundamentals في أول الكورس." }
+  - { id: OAx_6-wdslM, title: "Introducing How Computers Work", channel: CodeAI, lang: en, level: 1, about: "مقدمة عن إزاي الكمبيوتر بيشتغل." }
+it-02:
+  - { id: b2pd3Y6aBag, title: "Motherboards Explained", channel: PowerCert Animated Videos, lang: en, level: 1, about: "شرح بالرسوم للـ Motherboard." }
+it-03:
+  - { id: DKGZlaPlVLY, title: "How Computers Work: CPU, Memory, Input & Output", channel: CodeAI, lang: en, level: 1, about: "المعالج والذاكرة والمدخلات والمخرجات." }
+  - { id: FZGugFqdr60, title: "The Central Processing Unit (CPU): Crash Course Computer Science #7", channel: CrashCourse, lang: en, level: 2, about: "المعالج بتفصيل أكتر." }
+it-08:
+  - { id: nmAVyCWp_dg, title: "تعلم نظام التشغيل لينكس في ٣ ساعات", channel: DolfinED, lang: ar, level: 1, start: 372, about: "من فصل What is Linux." }
+it-09:
+  - { id: KN8YgJnShPM, title: "Files & File Systems: Crash Course Computer Science #20", channel: CrashCourse, lang: en, level: 1, about: "الملفات وأنظمة الملفات." }
+it-10:
+  - { id: UjCDWCeHCzY, title: "What is a Server? Servers vs Desktops Explained", channel: PowerCert Animated Videos, lang: en, level: 1, about: "الفرق بين السيرفر والجهاز العادي." }
+  - { id: s-9143t3cHA, title: "شرح شامل لل DNS بالعربي - Domain Name system", channel: IT Dose, lang: ar, level: 2, about: "إزاي الاسم بيتحول لـ IP." }
+it-11:
+  - { id: 9zKVL1v3nVE, title: "شرح تقنية ال Virtualization وال VM بطريقة مبسطة وجرافيك احترافي", channel: IT Dose, lang: ar, level: 1, duration: "12:17", about: "الـ Virtualization والـ VM بالعربي." }
+  - { id: LMAEbB2a50M, title: "What is a Hypervisor?", channel: IBM Technology, lang: en, level: 1, about: "يعني إيه Hypervisor." }
+it-12:
+  - { id: _MhEZbyHbyk, title: "How to Troubleshoot - CompTIA A+ 220-1101 - 5.1", channel: Professor Messer, lang: en, level: 1, about: "منهج حل المشاكل من كورس CompTIA A+." }
+it-13:
+  - { id: 9HMrih8wSYI, title: "ما هي الحوسبة السحابية؟ شرح مبسط لـ Cloud Computing وأهم تطبيقاتها ✅", channel: كورسات تقنية عربية مجانية, lang: ar, level: 1, about: "شرح مبسط للحوسبة السحابية." }
+it-14:
+  - { id: scEDHsr3APg, title: "DevOps CI/CD Explained in 100 Seconds", channel: Fireship, lang: en, level: 1, about: "فكرة DevOps و CI/CD بسرعة." }
+lx-01:
+  - { id: nmAVyCWp_dg, title: "تعلم نظام التشغيل لينكس في ٣ ساعات", channel: DolfinED, lang: ar, level: 1, start: 1066, about: "فصل Linux Distributions." }
+lx-02:
+  - { id: vxTW22y8zV8, title: "Linux on Windows......Windows on Linux", channel: NetworkChuck, lang: en, level: 1, about: "تسطيب WSL واستخدامه مع VS Code والشبكة." }
+lx-03:
+  - { id: nmAVyCWp_dg, title: "تعلم نظام التشغيل لينكس في ٣ ساعات", channel: DolfinED, lang: ar, level: 1, start: 2569, about: "فصل The Linux terminal and shell." }
+  - { id: iwolPf6kN-k, title: "Introduction to Linux & Terminal Commands - Full Course for Beginners", channel: Kunal Kushwaha, lang: en, level: 1, duration: "1:56:37", start: 237, about: "الـ Terminal والـ Shell وأول الأوامر." }
+lx-04:
+  - { id: nmAVyCWp_dg, title: "تعلم نظام التشغيل لينكس في ٣ ساعات", channel: DolfinED, lang: ar, level: 1, start: 5891, about: "فصل File System Hierarchy." }
+lx-05:
+  - { id: nmAVyCWp_dg, title: "تعلم نظام التشغيل لينكس في ٣ ساعات", channel: DolfinED, lang: ar, level: 1, start: 4994, about: "فصل Managing Files and Directories." }
+lx-06:
+  - { id: nmAVyCWp_dg, title: "تعلم نظام التشغيل لينكس في ٣ ساعات", channel: DolfinED, lang: ar, level: 2, start: 10644, about: "من فصل Input, output and redirection وبعده Pipelining." }
+lx-07:
+  - { id: nmAVyCWp_dg, title: "تعلم نظام التشغيل لينكس في ٣ ساعات", channel: DolfinED, lang: ar, level: 2, start: 8202, about: "فصول Users and Groups والباسوردات و sudo." }
+lx-08:
+  - { id: nmAVyCWp_dg, title: "تعلم نظام التشغيل لينكس في ٣ ساعات", channel: DolfinED, lang: ar, level: 2, start: 9828, about: "فصل File Permissions." }
+  - { id: iwolPf6kN-k, title: "Introduction to Linux & Terminal Commands - Full Course for Beginners", channel: Kunal Kushwaha, lang: en, level: 1, duration: "1:56:37", start: 3896, about: "الصلاحيات و chmod و chown." }
+lx-09:
+  - { id: 1kicKTbK768, title: "Linux Crash Course - The apt Command", channel: Learn Linux TV, lang: en, level: 1, about: "الأمر apt." }
+lx-10:
+  - { id: sWbUDq4S6Y8, title: "Introduction to Linux – Full Course for Beginners", channel: freeCodeCamp.org, lang: en, level: 2, start: 13013, about: "فصل Processes." }
+lx-11:
+  - { id: 5JVBpXiYMKo, title: "Linux Crash Course - systemd: Using the systemctl command", channel: Learn Linux TV, lang: en, level: 2, about: "إدارة الخدمات بـ systemctl." }
+lx-12:
+  - { id: 0dG3vUYt7Uk, title: "journalctl Basics: How to Easily Check Your Linux Logs", channel: Learn Linux TV, lang: en, level: 2, about: "journalctl للخدمات والوقت، وتقليل حجم السجل." }
+lx-13:
+  - { id: Qvi7bu2gn0g, title: "Creating disk partitions and volumes in Ubuntu Server", channel: David Dalton, lang: en, level: 2, about: "التقسيم والـ Volumes على Ubuntu Server." }
+lx-14:
+  - { id: iwolPf6kN-k, title: "Introduction to Linux & Terminal Commands - Full Course for Beginners", channel: Kunal Kushwaha, lang: en, level: 1, duration: "1:56:37", start: 885, about: "Environment Variables و PATH." }
+lx-15:
+  - { id: sWbUDq4S6Y8, title: "Introduction to Linux – Full Course for Beginners", channel: freeCodeCamp.org, lang: en, level: 2, start: 20404, about: "فصل Network Operations." }
+lx-16:
+  - { id: vpk_1gldOAE, title: "Linux/Mac Tutorial: SSH Key-Based Authentication - How to SSH Without a Password", channel: Corey Schafer, lang: en, level: 2, about: "الدخول بمفتاح SSH." }
+lx-17:
+  - { id: tK9Oc6AEnR4, title: "Bash Scripting Tutorial for Beginners", channel: freeCodeCamp.org, lang: en, level: 1, about: "متغيرات وشروط وحلقات ودوال و Exit Codes." }
+lx-18:
+  - { id: QZJ1drMQz1A, title: "Linux/Mac Tutorial: Cron Jobs - How to Schedule Commands with crontab", channel: Corey Schafer, lang: en, level: 1, about: "جدولة الأوامر بـ crontab." }
+dk-01:
+  - { id: tHP5IWfqPKk, title: "Docker Practical Course in Arabic | #01 - Intro & Course Agenda", channel: Tresmerge, lang: ar, level: 1, about: "مقدمة كورس Docker العملي بالعربي." }
+  - { id: eyNBf1sqdBQ, title: "Virtual Machines vs Containers", channel: PowerCert Animated Videos, lang: en, level: 1, about: "الفرق بين الـ VM والـ Container بالرسوم." }
+dk-02:
+  - { id: fqMOX6JJhGo, title: "Docker Tutorial for Beginners - A Full DevOps Course on How to Run Applications in Containers", channel: freeCodeCamp.org, lang: en, level: 1, start: 155, about: "من Docker Overview لحد التسطيب." }
+dk-03:
+  - { id: brdr_88m20k, title: "Docker Practical Course in Arabic | #05 - Images & Containers", channel: Tresmerge, lang: ar, level: 1, about: "الـ Images والـ Containers." }
+  - { id: fqMOX6JJhGo, title: "Docker Tutorial for Beginners - A Full DevOps Course on How to Run Applications in Containers", channel: freeCodeCamp.org, lang: en, level: 1, start: 1260, about: "فصول Commands و Run." }
+dk-04:
+  - { id: brdr_88m20k, title: "Docker Practical Course in Arabic | #05 - Images & Containers", channel: Tresmerge, lang: ar, level: 1, about: "الـ Images والـ Containers." }
+  - { id: fqMOX6JJhGo, title: "Docker Tutorial for Beginners - A Full DevOps Course on How to Run Applications in Containers", channel: freeCodeCamp.org, lang: en, level: 2, start: 2647, about: "فصل Images." }
+dk-05:
+  - { id: og6jyK1U4rw, title: "Docker Practical Course in Arabic | #04 - Dockerfile", channel: Tresmerge, lang: ar, level: 1, about: "كتابة Dockerfile." }
+dk-06:
+  - { id: fqMOX6JJhGo, title: "Docker Tutorial for Beginners - A Full DevOps Course on How to Run Applications in Containers", channel: freeCodeCamp.org, lang: en, level: 1, start: 2539, about: "فصل Environment Variables." }
+dk-07:
+  - { id: voTvVHAi4fM, title: "Docker Practical Course in Arabic | #08 - Docker Volumes", channel: Tresmerge, lang: ar, level: 1, about: "الـ Volumes." }
+  - { id: fqMOX6JJhGo, title: "Docker Tutorial for Beginners - A Full DevOps Course on How to Run Applications in Containers", channel: freeCodeCamp.org, lang: en, level: 2, start: 3835, about: "فصل Storage." }
+dk-08:
+  - { id: fqMOX6JJhGo, title: "Docker Tutorial for Beginners - A Full DevOps Course on How to Run Applications in Containers", channel: freeCodeCamp.org, lang: en, level: 2, start: 3517, about: "فصل Networking." }
+dk-09:
+  - { id: k1Yg4UsrHqs, title: "Docker Practical Course in Arabic | #09 - Docker Compose", channel: Tresmerge, lang: ar, level: 1, about: "Docker Compose." }
+  - { id: SXwC9fSwct8, title: "Ultimate Docker Compose Tutorial", channel: TechWorld with Nana, lang: en, level: 2, duration: "1:03:14", about: "Compose بالتفصيل: ترتيب البداية والمتغيرات والأسرار." }
+dk-10:
+  - { id: UDqNwH4VpOU, title: "Docker Practical Course in Arabic | #06 - Docker Optimization", channel: Tresmerge, lang: ar, level: 2, about: "تحسين الـ Image." }
+  - { id: 8vXoMqWgbQQ, title: "Top 8 Docker Best Practices for using Docker in Production", channel: TechWorld with Nana, lang: en, level: 2, about: "8 ممارسات، منهم Multi-stage ومستخدم محدود وفحص الثغرات." }
+  - { id: vIfS9bZVBaw, title: "Learn Multi-Stage Builds Easy With Examples - Docker Development Tips & Tricks", channel: Manuel Castellin, lang: en, level: 2, about: "أمثلة Multi-stage." }
+dk-11:
+  - { id: fqMOX6JJhGo, title: "Docker Tutorial for Beginners - A Full DevOps Course on How to Run Applications in Containers", channel: freeCodeCamp.org, lang: en, level: 2, start: 5689, about: "فصل Registry." }
+dk-13:
+  - { id: 8LGESAoR8qI, title: "Docker Practical Course in Arabic | #16 - Docker with Nginx", channel: Tresmerge, lang: ar, level: 2, about: "Nginx مع Docker." }
+net-01:
+  - { id: sPevWU0O7bI, title: "شرح أنواع الشبكات LAN, WAN, PAN, CAN, MAN, SAN", channel: IT Dose, lang: ar, level: 1, duration: "7:09", about: "أنواع الشبكات والفرق بينها." }
+  - { id: 1z0ULvg_pW8, title: "Hub, Switch, & Router Explained - What's the difference?", channel: PowerCert Animated Videos, lang: en, level: 1, duration: "7:21", about: "الفرق بين أجهزة الشبكة بالرسوم." }
+net-02:
+  - { id: 61kRxdZ5p-o, title: "OSI Model Explained: The 7 Layers Simplified in Just 20 Minutes", channel: IT Dose, lang: ar, level: 1, about: "الطبقات السبعة بالعربي." }
+  - { id: -xeNQ_aY2pk, title: "شرح الـ OSI Model والـ 7 مراحل بإختصار في 7 دقائق فقط | الفرق بين TCP و UDP", channel: Cyberanda, lang: ar, level: 1, about: "مراجعة سريعة لنفس الموضوع." }
+net-03:
+  - { id: Nnv36wG_iCI, title: "شرح مفصل لل IP Address وال Subnet Mask, الفرق بين Public IP Vs Private IP", channel: IT Dose, lang: ar, level: 1, duration: "13:49", about: "عناوين الـ IP والـ Mask والفرق بين العام والخاص." }
+net-04:
+  - { id: LCTZ1kJvC70, title: "شرح ال subnetting خطوة بخطوة - ازاي تقسم الشبكة ذي المحترفين- جزء ١", channel: IT Dose, lang: ar, level: 2, duration: "21:35", about: "تقسيم الشبكات خطوة بخطوة." }
+  - { id: lMmcys02DHM, title: "شرح Subnetting من الصفر بالمصري | حل أي سؤال في 10 ثواني من غير آلة حاسبة", channel: "Mena Mohareb | نتورك بالمصري", lang: ar, level: 2, duration: "11:21", about: "طريقة القفزات بأمثلة." }
+net-06:
+  - { id: noVDOsIQuWw, title: "شرح مفصل لل MAC Address و كارت الشبكة NIC بالعربي", channel: IT Dose, lang: ar, level: 1, duration: "4:35", about: "يعني إيه MAC وكارت الشبكة." }
+  - { id: _ifRgCb8o60, title: "شرح أجهزة الشبكات والفرق بين الهاب والسويتش والراوتر - Hub vs Switch vs Router", channel: IT Dose, lang: ar, level: 1, duration: "11:57", about: "الـ Switch بيتعلم إزاي." }
+  - { id: yX_1Yit53Lc, title: "A Detailed Explanation of VLANs Made Simple with Professional Graphics", channel: IT Dose, lang: ar, level: 2, duration: "12:02", about: "الـ VLAN بالعربي." }
+net-08:
+  - { id: RxFgqeyXh6c, title: "شرح المنافذ و ال Port Number بطريقة مبسطة", channel: IT Dose, lang: ar, level: 1, duration: "10:59", about: "البورتات وفايدتها." }
+  - { id: uwoD5YsGACg, title: "TCP vs UDP Comparison", channel: PowerCert Animated Videos, lang: en, level: 1, duration: "4:37", about: "المقارنة بين TCP و UDP." }
+net-09:
+  - { id: s-9143t3cHA, title: "شرح شامل لل DNS بالعربي - Domain Name system", channel: IT Dose, lang: ar, level: 1, duration: "6:45", about: "إزاي الاسم بيتحول لـ IP." }
+net-10:
+  - { id: ODmgVVN-D0Q, title: "شرح ال DHCP بالتفصيل وبالعربي وجرافيك احترافي", channel: IT Dose, lang: ar, level: 1, duration: "8:06", about: "خطوات الـ DHCP الأربعة." }
+  - { id: TriqRvr-X_o, title: "شرح ال NAT وأنواعه بالتفصيل بجرافيك احترافي", channel: IT Dose, lang: ar, level: 2, duration: "14:09", about: "أنواع الـ NAT والفرق بينها." }
+net-12:
+  - { id: hExRDVZHhig, title: "SSL, TLS, HTTP, HTTPS Explained", channel: PowerCert Animated Videos, lang: en, level: 1, duration: "6:31", about: "الفرق بين HTTP و HTTPS ودور الشهادة." }
+net-13:
+  - { id: C4IHTdHYHuI, title: "شرح شامل لل VPN وأنواعه بطريقة مبسطة وجرافيك احترافي", channel: IT Dose, lang: ar, level: 1, duration: "9:12", about: "الأنفاق وأنواع الـ VPN و Split Tunnel." }
+net-14:
+  - { id: UxIliM791YU, title: "Load Balancer and Reverse Proxy (Arabic)", channel: Ibraheem Osama, lang: ar, level: 2, duration: "13:26", about: "امتى تستخدم كل واحد وإزاي." }
+net-15:
+  - { id: geQS8wLq9IA, title: "شرح تفصيلي للفايروول - Firewall وأنواعه (جدار الحماية) بجرافيك احترافي", channel: IT Dose, lang: ar, level: 1, duration: "11:11", about: "أنواع الـ Firewall وشغله." }
+net-16:
+  - { id: Y0sOVXCHovA, title: "1️⃣ رحلة الـ Packet #1 | DHCP و DNS و NAT و Port Forwarding — شرح بالعربي", channel: Moaz Abuobida, lang: ar, level: 1, about: "مراجعة: رحلة Packet من جهازك للإنترنت." }
+git-01:
+  - { id: ACOiGZoqC8w, title: "[Arabic] Learn Git & GitHub #01 - Whats Git & GitHub & Why U Should Learn Part 1", channel: Elzero Web School, lang: ar, level: 1, about: "يعني إيه Git و GitHub وليه تتعلمهم." }
+  - { id: NWnWIpoFVyU, title: "[Arabic] Learn Git & GitHub #07 - Everything About Git Configurations", channel: Elzero Web School, lang: ar, level: 1, about: "إعدادات Git بالتفصيل." }
+git-02:
+  - { id: L8l89nUFggU, title: "[Arabic] Learn Git & GitHub #17 - Ignoring Files And Directories", channel: Elzero Web School, lang: ar, level: 1, about: "ملف .gitignore." }
+git-05:
+  - { id: IamCt_2SB3A, title: "[Arabic] Learn Git & GitHub #12 - Learn About Branching And Merging", channel: Elzero Web School, lang: ar, level: 1, about: "الفروع والدمج." }
+git-07:
+  - { id: G_NcIuspY4E, title: "[Arabic] Learn Git & GitHub #05 - Push Local Changes To Remote Repository", channel: Elzero Web School, lang: ar, level: 1, about: "رفع شغلك على GitHub." }
+  - { id: KhYK0cczeSY, title: "[Arabic] Learn Git & GitHub #08 - Generate And Test Github Public Key", channel: Elzero Web School, lang: ar, level: 1, about: "عمل مفتاح SSH وربطه بـ GitHub." }
+git-08:
+  - { id: n43bagVuJPU, title: "[Arabic] Learn Git & GitHub #10 - Learn Pull Request With Real Examples", channel: Elzero Web School, lang: ar, level: 1, about: "Pull Request بأمثلة حقيقية." }
+git-10:
+  - { id: 29z-MTLpg0w, title: "[Arabic] Learn Git & GitHub #18 - Tagging And Releasing Part 1", channel: Elzero Web School, lang: ar, level: 2, about: "الـ Tags والإصدارات." }
+prog-07:
+  - { id: Ba65frCLQ-Y, title: "كورس Bash Scripting كامل للـ DevOps من الصفر للاحتراف (عربي)", channel: Ahmed Elfakharany, lang: ar, level: 1, duration: "2:09:53", about: "كورس كامل بالعربي، ارجعله مع كل دروس Bash." }
+prog-08:
+  - { id: uQE_4Q-HZZw, title: "How To Write Bash Scripts In Linux - Complete Guide (Part 3 - Variables)", channel: Learn Linux TV, lang: en, level: 1, duration: "24:46", about: "المتغيرات في Bash بأمثلة." }
+prog-09:
+  - { id: HvzI7c3eK5k, title: "How To Write Bash Scripts In Linux - Complete Guide (Part 9 - For Loops)", channel: Learn Linux TV, lang: en, level: 1, duration: "12:33", about: "الـ for خطوة بخطوة." }
+  - { id: 6inWQZLF50I, title: "How To Write Bash Scripts In Linux - Complete Guide (Part 12 - Functions)", channel: Learn Linux TV, lang: en, level: 2, duration: "9:39", about: "الـ Functions في Bash." }
+prog-11:
+  - { id: cul9r5uSNTE, title: "How To Write Bash Scripts In Linux - Complete Guide (Part 14 - Scheduling Jobs)", channel: Learn Linux TV, lang: en, level: 2, duration: "11:32", about: "جدولة السكريبتات." }
+prog-13:
+  - { id: mvZHDpCHphk, title: "Learn Python in Arabic #001 - Introduction And What's Python", channel: Elzero Web School, lang: ar, level: 1, duration: "11:54", about: "يعني إيه Python وليه تتعلمها." }
+  - { id: xiMHoMVWdI4, title: "Learn Python in Arabic #003 - Syntax And Your First App", channel: Elzero Web School, lang: ar, level: 1, duration: "9:18", about: "قواعد الكتابة وأول برنامج." }
+prog-14:
+  - { id: BQ7jFrysbQU, title: "Learn Python in Arabic #030 - Dictionary", channel: Elzero Web School, lang: ar, level: 1, duration: "11:05", about: "الـ dict بالتفصيل." }
+  - { id: 9rU2fImqSR4, title: "Learn Python in Arabic #048 - Loop - While Training's", channel: Elzero Web School, lang: ar, level: 2, duration: "11:03", about: "تدريبات على while." }
+prog-15:
+  - { id: Izwd_n-Ufqo, title: "Learn Python in Arabic #056 - Function And Return", channel: Elzero Web School, lang: ar, level: 1, duration: "6:27", about: "الـ Functions والـ return." }
+  - { id: z7g9gCYYLiU, title: "Learn Python in Arabic #076 - Modules Part 1 - Intro And Built In Modules", channel: Elzero Web School, lang: ar, level: 1, duration: "7:32", about: "الـ Modules الجاهزة وإزاي تستخدمها." }
+prog-16:
+  - { id: 6TFJs9uzEjI, title: "Learn Python in Arabic #065 - Files Handling Part One Intro", channel: Elzero Web School, lang: ar, level: 1, duration: "11:08", about: "فتح الملفات والمسارات." }
+  - { id: LBf_8txij3I, title: "Learn Python in Arabic #091 - Exceptions Handling Try, Except, Else, Finally", channel: Elzero Web School, lang: ar, level: 2, duration: "9:24", about: "التعامل مع الأخطاء." }
+prog-18:
+  - { id: tb8gHvYlCFs, title: "Python Requests Tutorial: Request Web Pages, Download Images, POST Data, Read JSON, and More", channel: Corey Schafer, lang: en, level: 2, duration: "25:00", about: "مكتبة requests من الأول." }
+prog-19:
+  - { id: Sphiyp42cp0, title: "Learn Python in Arabic #104 - OOP Part 2 - Class Syntax And Info", channel: Elzero Web School, lang: ar, level: 2, duration: "8:54", about: "أول Class بـ Python." }
+web-01:
+  - { id: plFHNHxyOzg, title: "5 مفاهيم مهمة في الـ Backend - شرح مناسب للجميع بالرسوم التوضيحية", channel: GeekHood, lang: ar, level: 1, duration: "14:09", about: "رحلة الطلب من المتصفح للسيرفر والرجوع." }
+web-03:
+  - { id: JKxlsvZXG7c, title: "NGINX Explained in 100 Seconds", channel: Fireship, lang: en, level: 1, duration: "2:05", about: "فكرة Nginx في دقيقتين." }
+web-06:
+  - { id: pLl1aQv07D0, title: "ما هو API وكيف يعمل؟ شرح REST API وأهميته لكل مبرمج | تعلم API بالعربي", channel: putcodes, lang: ar, level: 1, duration: "9:30", about: "يعني إيه API و REST." }
+web-08:
+  - { id: pUnWUckQuKE, title: "Learn MySQL In Arabic #08 - Deal With Databases", channel: Elzero Web School, lang: ar, level: 1, duration: "10:13", about: "إنشاء وتعديل وحذف قواعد البيانات في MySQL." }
+web-09:
+  - { id: qw--VYLpxG4, title: "Learn PostgreSQL Tutorial - Full Course for Beginners", channel: freeCodeCamp.org, lang: en, level: 1, duration: "4:19:34", about: "كورس PostgreSQL كامل للمبتدئين." }
+web-12:
+  - { id: syP4XgKEp_I, title: "Redis Quick Guide (Arabic)", channel: كلام في البرمجة, lang: ar, level: 1, duration: "26:19", about: "تركيب واستخدام Redis." }
+cloud-01:
+  - { id: igHAzabWmUo, title: "يعني إيه Cloud Computing؟ شرح الحوسبة السحابية بالعربي | AZ-900 Azure Fundamentals", channel: "The Cloud Warrior | Azure بالعربي", lang: ar, level: 1, duration: "5:04", about: "فكرة الـ Cloud في 5 دقايق." }
+cloud-04:
+  - { id: ECPcHdvWBJY, title: "(3) AWS for Beginners | خدمات اي دبليو اس للمبتدئين", channel: DolfinED, lang: ar, level: 1, about: "كورس AWS طويل للمبتدئين: ‏IAM و VPC و EC2 والأمان." }
+cloud-05:
+  - { id: OG1wp8Uolp0, title: "AWS in Arabic | Identity and Access Management (IAM) - 028", channel: Cloud Simplified, lang: ar, level: 1, duration: "13:07", about: "المستخدمين والمجموعات والسياسات والأدوار." }
+  - { id: LeW-Cx0toQ8, title: "3- IAM Identity & Access Management - AWS Solutions Architect Associate (SAA-C03) Course in Arabic", channel: CloudKode, lang: ar, level: 2, duration: "39:04", about: "IAM بتفصيل ومعاه Labs." }
+cloud-06:
+  - { id: w5wMlAmLB04, title: "AWS VPC with Hands On (Arabic)", channel: Adnan Hashem, lang: ar, level: 2, duration: "31:54", about: "شرح VPC وبعده تطبيق عملي." }
+cloud-07:
+  - { id: TzyUbgd510U, title: "AWS in Arabic - AWS Certified Cloud Practitioner Certification \"EC2\" - 003", channel: Cloud Simplified, lang: ar, level: 1, about: "أنواع أجهزة EC2." }
+cloud-10:
+  - { id: SW7zj-9qHMA, title: "AWS in Arabic | Relational Databases | \"Amazon RDS\" - 023", channel: Cloud Simplified, lang: ar, level: 1, duration: "19:38", about: "RDS و Aurora." }
+cloud-11:
+  - { id: TldUnef94NE, title: "AWS بالعربي - Cloud Practitioner Express Serverless Computing \"Lambda\" - 008", channel: Cloud Simplified, lang: ar, level: 1, duration: "7:18", about: "فكرة Lambda بسرعة." }
+  - { id: UweEleIVag8, title: "10) AWS #Lambda Tutorial | Beginners to Advanced | Lambda Functions Tutorial باللغة العربية", channel: Tiger4Code (by Noor Sabahi), lang: ar, level: 2, duration: "18:22", about: "تطبيق عملي مع S3 زي الـ Lab." }
+cloud-13:
+  - { id: 2Oxv5j5lNHg, title: "AWS #CloudFormation Tutorial | AWS CloudFormation Demo باللغة العربية", channel: Tiger4Code (by Noor Sabahi), lang: ar, level: 2, duration: "16:19", about: "CloudFormation من الفكرة للتطبيق." }
+cloud-15:
+  - { id: TOGe50KKpUw, title: "Introduction to Cloud (المقدمة)Microsoft Azure Fundamentals | AZ-900 By Mohamed Zohdy- شرح عربي", channel: Mohamed Zohdy - محمد زهدي, lang: ar, level: 1, duration: "15:14", about: "أول حلقة في كورس Azure للمبتدئين." }
+  - { id: Qf7S7J621Yk, title: "AZ-104 | What is Azure Entra ID (Azure AD) | شرح بالعربي", channel: "The Cloud Warrior | Azure بالعربي", lang: ar, level: 2, about: "الهوية والـ Tenants والـ Subscriptions." }

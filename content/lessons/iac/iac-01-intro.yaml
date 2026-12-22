@@ -1,0 +1,231 @@
+id: iac-01
+course: terraform
+title: "البنية ككود، وتسطيب Terraform"
+en: Introduction to IaC and installing Terraform
+level: beginner
+minutes: 25
+topics: [Introduction to IaC, Terraform Installation]
+prereqs: [cicd-01, dk-08]
+objectives:
+  - تعرف ليه الشركات بطلت تعمل السيرفرات بالماوس
+  - تفرق بين أدوات IaC
+  - تسطب Terraform بإصدار مثبت
+  - تعمل وتمسح أول مورد من ملف
+simple: |
+  وصفة الأكل. ممكن تطبخ بالحفظ وتطلع حلوة، بس لو تعبت محدش هيعرف يعملها زيك، وأنت نفسك هتنسى حطيت ملح قد إيه. الـ IaC هي الوصفة: أي حد ينفذها يطلع نفس الأكلة، وأي تغيير مكتوب مين عمله وامتى.
+why: |
+  سيرفر معمول بـ 60 ضغطة من سنتين، ومحدش فاكر إيه هم. عاوز زيه للاختبار؟ حظ سعيد. مع IaC أمر واحد.
+where: |
+  - أي بنية على Cloud.
+  - Kubernetes و DNS و GitHub نفسه، كله بيتوصف بكود.
+example: |
+  شركة اتقفل حسابها الأساسي على AWS بسبب اختراق. الفريق عمل حساب جديد و `terraform apply`، والبنية كلها رجعت في 40 دقيقة. البيانات رجعت من النسخ. من غير IaC كانت هتبقى أسابيع.
+sections:
+  - h: وصف النتيجة مش الخطوات
+    md: |
+      - **Imperative** (خطوات): "اعمل سيرفر، وبعدها افتح بورت". شغله مرتين يبقى سيرفرين.
+      - **Declarative** (نتيجة): "عاوز سيرفر واحد وبورت مفتوح". شغله مرتين، التانية متعملش حاجة.
+
+      Terraform من النوع التاني. بيقارن اللي مكتوب باللي موجود، وينفذ الفرق بس.
+  - h: مين بيعمل إيه؟
+    md: |
+      مش بينافسوا بعض، بيكملوا:
+    diagram:
+      type: table
+      title: خريطة الأدوات
+      head: [الأداة, الشغل]
+      rows:
+        - ["Terraform و OpenTofu", "ينشئ البنية: شبكات، سيرفرات، قواعد، DNS"]
+        - ["CloudFormation و Bicep", "نفس الشغل لمزود واحد"]
+        - ["Pulumi و CDK", "نفس الشغل بلغة برمجة"]
+        - ["Ansible", "يجهز السيرفر من جوه: حزم وملفات وخدمات"]
+        - ["Packer", "يعمل Image جاهزة"]
+  - h: Terraform ولا OpenTofu؟
+    md: |
+      في 2023 رخصة Terraform اتغيرت لـ BSL، فالمجتمع عمل نسخة مفتوحة اسمها **OpenTofu**. الاتنين نفس اللغة ونفس الأوامر تقريبًا. Terraform مجاني لاستخدامك العادي. اتعلم واحد والتاني معاه.
+  - h: الفوايد الأربعة
+    md: |
+      1. **تكرار:** ‏dev و prod من نفس الملفات.
+      2. **مراجعة:** تغيير البنية بقى Pull request.
+      3. **تاريخ:** ‏`git log` بيقول مين فتح البورت وليه.
+      4. **رجعة:** البنية كلها تتعمل تاني.
+  - h: الإصدارات
+    md: |
+      الفريق كله لازم على نفس الإصدار. حط `required_version` في الكود، وملف `.terraform.lock.hcl` في Git.
+commands:
+  - c: terraform version
+    d: الإصدار ونسخ الـ Providers.
+  - c: terraform init
+    d: "أول أمر في أي فولدر: بينزل الـ Providers."
+  - c: terraform apply
+    d: يوريك الخطة، ويستنى `yes`، وينفذ.
+  - c: terraform destroy
+    d: يمسح كل اللي في الملفات.
+lab:
+  title: أول apply
+  goal: "هتسطب Terraform من المصدر الرسمي وتتأكد من بصمته، وتعمل Container من ملف، وتغيره، وتشوفه بيرجع الواقع للملف، وتمسحه."
+  tools: [WSL Ubuntu, Docker, Terraform]
+  minutes: 30
+  steps:
+    - do: سطب Terraform.
+      cmd: |
+        mkdir -p ~/.local/bin /tmp/tf && cd /tmp/tf; export PATH="$HOME/.local/bin:$PATH"
+        V=$(curl -s https://releases.hashicorp.com/terraform/ | grep -oE 'terraform_[0-9]+\.[0-9]+\.[0-9]+<' | head -1 | tr -d '<' | cut -d_ -f2)
+        base=https://releases.hashicorp.com/terraform/$V; f=terraform_${V}_linux_amd64.zip
+        curl -sO "$base/$f"; curl -sO "$base/terraform_${V}_SHA256SUMS"
+        sha256sum --ignore-missing -c "terraform_${V}_SHA256SUMS" && python3 -m zipfile -e "$f" . && install -m 755 terraform ~/.local/bin/ && terraform version | head -1
+      explain: "البصمة بتتأكد إن الملف وصل سليم زي ما HashiCorp نشرته. وممكن كمان بـ apt من المستودع الرسمي."
+      expect: "`OK` ورقم الإصدار."
+    - do: اكتب أول ملف.
+      cmd: |
+        mkdir -p ~/tf/first && cd ~/tf/first
+        cat > main.tf <<'EOF'
+        terraform {
+          required_version = ">= 1.9"
+          required_providers {
+            docker = {
+              source  = "kreuzwerker/docker"
+              version = "~> 4.0"
+            }
+          }
+        }
+
+        provider "docker" {}
+
+        resource "docker_image" "nginx" {
+          name         = "nginx:1.30-alpine"
+          keep_locally = true
+        }
+
+        resource "docker_container" "web" {
+          name  = "tf-web"
+          image = docker_image.nginx.image_id
+          ports {
+            internal = 80
+            external = 8400
+            ip       = "127.0.0.1"
+          }
+        }
+        EOF
+        terraform init | grep -E "Installed|successfully"; ls -A
+      explain: "Docker هنا بدل الـ Cloud: نفس Terraform بالظبط، ومجاني وسريع. و `~> 4.0` يعني أي 4.x ومش 5."
+      expect: "`kreuzwerker/docker` اتسطب، وظهر `.terraform.lock.hcl`."
+    - do: خطة، وتنفيذ، وتاني.
+      cmd: |
+        terraform plan -no-color | grep -E "will be|Plan:"
+        terraform apply -auto-approve | tail -1; curl -s -o /dev/null -w '%{http_code}\n' localhost:8400
+        terraform apply -auto-approve | grep -E "No changes|Apply"
+      explain: "التانية قالت مفيش تغيير. ده معنى Declarative."
+      expect: "`2 to add`، و `200`، و `No changes`."
+    - do: العب في الواقع من وراه.
+      cmd: |
+        docker rm -f tf-web >/dev/null; terraform plan -no-color | grep -E "will be|Plan:"
+        terraform apply -auto-approve | tail -1; curl -s -o /dev/null -w '%{http_code}\n' localhost:8400
+      explain: "حد مسح الـ Container بإيده. Terraform قارن وعرف وصلح. اسمه **Drift**."
+      expect: "`1 to add` و `200`."
+    - do: غير وامسح.
+      cmd: |
+        sed -i 's/8400/8401/' main.tf; terraform plan -no-color | grep -E "must be replaced|forces|Plan:"
+        terraform apply -auto-approve | tail -1; curl -s -o /dev/null -w '%{http_code}\n' localhost:8401
+        terraform destroy -auto-approve | tail -1; docker ps -aq --filter name=tf-web | wc -l
+      explain: "بورت الـ Container مبيتغيرش وهو شغال، فلازم يتمسح ويتعمل. الخطة قالتلك ده **قبل** ما يحصل: دور دايمًا على `must be replaced`."
+      expect: "`forces replacement`، و `200`، و `Destroy complete`، و `0`."
+  verify: "احفظ المشروع في Git. أنهي ملفات تتحفظ وأنهي في `.gitignore`؟ (`.terraform/` و `*.tfstate*` بره، والـ lock جوه)"
+  troubleshooting:
+    - p: "`Cannot connect to the Docker daemon`"
+      s: "شغل Docker Desktop وفعل WSL integration."
+    - p: "`Failed to query available provider packages`"
+      s: "النت أو Proxy مانع `registry.terraform.io`."
+  extra: "سطب `tflint` وشغله على الفولدر."
+  cleanup: |
+    ```Ubuntu
+    rm -rf ~/tf/first /tmp/tf
+    ```
+mistakes:
+  - m: "تعمل حاجة بالماوس \"بسرعة\" جنب Terraform."
+    fix: "هيرجعها في أول apply أو يتلخبط. من الكود دايمًا."
+  - m: "`apply -auto-approve` على الإنتاج."
+    fix: "اقرا الخطة. وفي الـ Pipeline احفظها ونفذها هي."
+  - m: "كل واحد بإصدار."
+    fix: "`required_version` وملف الـ lock."
+summary:
+  - وصف النتيجة، والأداة تحسب الفرق.
+  - Terraform ينشئ، و Ansible يجهز.
+  - اقرا الخطة، وخصوصًا replaced.
+  - الـ lock في Git والـ state لأ.
+terms:
+  - { t: IaC, ar: "بنية موصوفة في ملفات زي الكود." }
+  - { t: Declarative, ar: "بتقول عاوز إيه، مش إزاي." }
+  - { t: Drift, ar: "الواقع اتغير عن الملف." }
+  - { t: OpenTofu, ar: "نسخة مفتوحة من Terraform." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: شغلت `terraform apply` مرتين من غير تغيير. التانية؟
+    options: [متعملش حاجة, تعمل نسخة تانية, تفشل, تمسح]
+    explain: الواقع مطابق.
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: تسطيب Nginx وملفاته جوه 50 سيرفر موجودين. الأنسب؟
+    options: [Ansible, Terraform, Packer بس, S3]
+    explain: إعداد من جوه السيرفر.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: "المدير سأل: مين فتح البورت ده وليه؟ تجاوبه منين؟"
+    options: ["git log على ملفات Terraform", "ذاكرة الفريق", "Docker", "الـ lock file"]
+    explain: كل تغيير بـ commit و PR.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: الخطة بتقول `must be replaced` على قاعدة الإنتاج. تعمل إيه؟
+    options: [تقف وتفهم أنهي خاصية السبب, توافق, تعيد التشغيل, تمسح الـ State]
+    explain: بدل يعني مسح وإنشاء.
+  - kind: tf
+    level: 1
+    ref: 2
+    q: OpenTofu لغة مختلفة خالص عن Terraform.
+    answer: false
+    explain: نفس اللغة تقريبًا.
+  - kind: mcq
+    level: 2
+    ref: 4
+    q: أنهي ملف يتحفظ في Git؟
+    options: [.terraform.lock.hcl, terraform.tfstate, .terraform/, crash.log]
+    explain: بيثبت نسخ الـ Providers وبصماتها.
+  - kind: fill
+    level: 1
+    ref: 4
+    q: "أول أمر في فولدر Terraform جديد؟"
+    accept: ["terraform init", "init"]
+    explain: بينزل الـ Providers.
+  - kind: order
+    level: 1
+    ref: 0
+    q: رتب.
+    items: [اكتب الملف, init, plan, راجع الخطة, apply]
+    explain: وفي الآخر destroy لو تجربة.
+exercise:
+  q: "زود Container تاني اسمه `tf-cache` من `redis:8-alpine` من غير بورت بره، وشبكة تجمع الاتنين."
+  answer: |
+    ```hcl
+    resource "docker_network" "app" { name = "tf-app" }
+
+    resource "docker_image" "redis" {
+      name         = "redis:8-alpine"
+      keep_locally = true
+    }
+
+    resource "docker_container" "cache" {
+      name  = "tf-cache"
+      image = docker_image.redis.image_id
+      networks_advanced { name = docker_network.app.name }
+    }
+    ```
+
+    وضيف نفس `networks_advanced` للـ web. الترتيب (شبكة، صورة، Container) Terraform هيعرفه لوحده.
+sources:
+  - { t: "Terraform intro", url: "https://developer.hashicorp.com/terraform/intro" }
+  - { t: "OpenTofu", url: "https://opentofu.org/" }

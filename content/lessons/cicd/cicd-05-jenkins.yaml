@@ -1,0 +1,306 @@
+id: cicd-05
+title: "Jenkins: القديم اللي لسه في كل حتة"
+en: Jenkins
+level: intermediate
+minutes: 35
+topics: [Jenkins]
+prereqs: [cicd-03, dk-08]
+objectives:
+  - تشغل Jenkins من كود مش من ضغطات
+  - تكتب Jenkinsfile بمراحل متوازية وموافقة
+  - تخبي الأسرار صح
+  - تعرف مشاكله المشهورة وتتجنبها
+simple: |
+  GitHub Actions مطعم: بتطلب والمطبخ مش مشكلتك. Jenkins مطبخك أنت: تعمل فيه أي أكلة في الدنيا، بس الغسيل والصيانة وتغيير الأنبوبة عليك.
+why: |
+  شركات كتير، خصوصًا البنوك والاتصالات، شغالة عليه من 10 سنين. وإعلانات كتير لسه بتطلبه بالاسم. وهو مجاني ومفتوح وبيشتغل جوه الشبكة من غير إنترنت.
+where: |
+  - شركات كبيرة وشبكات مقفولة.
+  - بناء معقد أو أجهزة خاصة (موبايل، Embedded).
+example: |
+  سيرفر Jenkins اسمه في الشركة "متلمسوش". 140 إضافة (Plugin)، وكل Job معمول بالماوس من 6 سنين. الهارد وقع، ومحدش عارف يرجع حاجة. لو كان كل ده في Git كان رجع في ساعة.
+sections:
+  - h: الأجزاء
+    md: |
+      قبل ما تلمسه اعرف دول:
+    diagram:
+      type: table
+      title: Jenkins
+      head: [الجزء, الشغل]
+      rows:
+        - ["Controller", "الواجهة والجدولة. **مايشغلش بناء** في الإنتاج"]
+        - ["Agent", "بينفذ. VM أو Container بيتعمل لكل بناء"]
+        - ["Job و Multibranch", "Job لكل Branch و PR لوحده"]
+        - ["Plugin", "كل حاجة تقريبًا. قوته ومشكلته"]
+        - ["Credentials", "مخزن الأسرار"]
+  - h: Declarative Pipeline
+    md: |
+      ```groovy
+      pipeline {
+        agent any
+        options { timeout(time: 10, unit: 'MINUTES') }
+        stages {
+          stage('Test') { steps { sh './test.sh' } }
+        }
+        post {
+          failure { echo 'tell someone' }
+          always  { junit 'reports/*.xml' }
+        }
+      }
+      ```
+
+      اسمه `Jenkinsfile` وفي الـ Repo. فيه شكل تاني اسمه Scripted، أقوى وأصعب. ابدأ بالـ Declarative.
+  - h: كل حاجة كود
+    md: |
+      1. **Jenkinsfile** لكل مشروع.
+      2. الـ Plugins في `plugins.txt` جوه Dockerfile، بإصدارات.
+      3. إعدادات السيرفر نفسه بـ **Configuration as Code** (ملف YAML).
+      4. الكود المشترك في **Shared library**.
+
+      كده السيرفر بيتمسح ويتعمل تاني في دقايق.
+  - h: الأسرار
+    md: |
+      ```groovy
+      withCredentials([string(credentialsId: 'deploy-token', variable: 'TOKEN')]) {
+        sh 'curl -H "Authorization: Bearer $TOKEN" ...'
+      }
+      ```
+
+      > علامات تنصيص **مفردة** حوالين الأمر. لو مزدوجة، Groovy بيحط السر جوه النص قبل ما Shell يشوفه، وبيظهر في قايمة العمليات. و Jenkins نفسه بيحذرك.
+  - h: الأمان والصيانة
+    md: |
+      - متفتحوش على الإنترنت مباشرة. ثغراته وثغرات الـ Plugins مشهورة ومستهدفة.
+      - حدث الـ LTS والـ Plugins كل شهر، على نسخة تجربة الأول.
+      - أقل عدد Plugins.
+      - نسخة احتياطية من `JENKINS_HOME`، وجرب ترجعها.
+commands:
+  - c: jenkins-plugin-cli
+    ex: jenkins-plugin-cli --plugins workflow-aggregator git junit
+    d: بيسطب الإضافات وقت بناء الـ Image.
+  - c: java -jar jenkins-cli.jar build
+    ex: "java -jar jenkins-cli.jar -s http://localhost:8080 -auth admin:PASS build app -s -v"
+    d: يشغل Job ويوريك الـ Log.
+  - c: input
+    ex: "input message: 'Deploy?', submitter: 'leads'"
+    d: موافقة جوه الـ Pipeline.
+lab:
+  title: Jenkins في Container من غير ضغطة ماوس
+  goal: "هتبني Image فيها الإضافات، وتخلي Jenkins يقوم بمستخدم و Job وسر جاهزين من كود، وتشغل Pipeline متوازي، وتشوفه بيفشل صح."
+  tools: [Docker, WSL Ubuntu, Git]
+  minutes: 45
+  steps:
+    - do: اكتب المشروع والـ Jenkinsfile.
+      cmd: |
+        mkdir -p ~/cicd/jenkins/app ~/cicd/jenkins/init && cd ~/cicd/jenkins/app && git init -q -b main 2>/dev/null
+        cat > slug.sh <<'EOF'
+        #!/bin/sh
+        echo "$*" | tr 'A-Z ' 'a-z-' | tr -s '-'
+        EOF
+        cat > test.sh <<'EOF'
+        #!/bin/sh
+        # writes the JUnit file that Jenkins turns into a trend graph
+        mkdir -p reports; bad=0; cases=
+        check() { got=$(sh slug.sh "$2"); if [ "$got" = "$3" ]; then echo "ok   $1"; cases="$cases<testcase name=\"$1\"/>"
+          else echo "FAIL $1: got $got"; bad=$((bad + 1)); cases="$cases<testcase name=\"$1\"><failure message=\"got $got\"/></testcase>"; fi; }
+        check simple "Hello World" hello-world
+        check spaces "a   b" a-b
+        echo "<testsuite name=\"slug\" tests=\"2\" failures=\"$bad\">$cases</testsuite>" > reports/slug.xml
+        exit $bad
+        EOF
+        cat > Jenkinsfile <<'EOF'
+        pipeline {
+          agent any
+          options { timeout(time: 10, unit: 'MINUTES'); disableConcurrentBuilds() }
+          environment { SHA = sh(script: 'git rev-parse --short HEAD', returnStdout: true).trim() }
+          stages {
+            stage('Check') {
+              parallel {
+                stage('Lint') { steps { sh 'for f in *.sh; do sh -n "$f"; done; echo syntax ok' } }
+                stage('Test') { steps { sh 'sh test.sh' } }
+              }
+            }
+            stage('Package') {
+              steps {
+                sh 'tar czf "slug-$SHA.tgz" slug.sh'
+                archiveArtifacts artifacts: '*.tgz', fingerprint: true
+              }
+            }
+            stage('Deploy') {
+              when { expression { env.GIT_BRANCH?.endsWith('main') } }
+              steps {
+                withCredentials([string(credentialsId: 'deploy-token', variable: 'TOKEN')]) {
+                  sh 'echo "token $TOKEN has ${#TOKEN} characters"; echo "deploying $SHA"'
+                }
+              }
+            }
+          }
+          post {
+            always  { junit 'reports/*.xml' }
+            failure { echo 'would page the author now' }
+          }
+        }
+        EOF
+        git add -A && git -c user.name=me -c user.email=me@example.com commit -qm "slug" && git log --oneline
+      explain: "الاختبار بيكتب XML، و Jenkins بيعمل منه رسم بياني للنجاح والفشل مع الوقت."
+      expect: commit واحد.
+    - do: اكتب الـ Image وإعداد السيرفر.
+      cmd: |
+        cd ~/cicd/jenkins
+        printf 'FROM jenkins/jenkins:lts-jdk21\nRUN jenkins-plugin-cli --plugins workflow-aggregator git junit credentials-binding plain-credentials\nCOPY init/ /usr/share/jenkins/ref/init.groovy.d/\n' > Dockerfile
+        cat > init/setup.groovy <<'EOF'
+        import com.cloudbees.plugins.credentials.CredentialsScope
+        import com.cloudbees.plugins.credentials.SystemCredentialsProvider
+        import hudson.plugins.git.*
+        import hudson.security.*
+        import hudson.util.Secret
+        import jenkins.model.Jenkins
+        import org.jenkinsci.plugins.plaincredentials.impl.StringCredentialsImpl
+        import org.jenkinsci.plugins.workflow.cps.CpsScmFlowDefinition
+        import org.jenkinsci.plugins.workflow.job.WorkflowJob
+
+        def j = Jenkins.get()
+        def realm = new HudsonPrivateSecurityRealm(false)
+        realm.createAccount('admin', System.getenv('ADMIN_PASSWORD'))
+        j.securityRealm = realm
+        def auth = new FullControlOnceLoggedInAuthorizationStrategy()
+        auth.allowAnonymousRead = false
+        j.authorizationStrategy = auth
+
+        SystemCredentialsProvider.instance.credentials.add(
+          new StringCredentialsImpl(CredentialsScope.GLOBAL, 'deploy-token', 'lab only', Secret.fromString(System.getenv('DEPLOY_TOKEN'))))
+        SystemCredentialsProvider.instance.save()
+
+        def job = j.getItem('slug') ?: j.createProject(WorkflowJob, 'slug')
+        def scm = new GitSCM(GitSCM.createRepoList('file:///repo', null), [new BranchSpec('*/main')], null, null, [])
+        job.definition = new CpsScmFlowDefinition(scm, 'Jenkinsfile')
+        job.save()
+        j.save()
+        EOF
+        docker build -q -t my-jenkins . | cut -c1-19
+      explain: "Groovy بيشتغل أول ما السيرفر يقوم. في الشركات نفس الحاجة بملف YAML وإضافة Configuration as Code، وده الأنضف لما تكبر."
+      expect: رقم الـ Image. أول بناء بياخد كام دقيقة.
+    - do: شغله.
+      cmd: |
+        export ADMIN_PASSWORD=lab-only-pass DEPLOY_TOKEN=tok_9f8e7d6c
+        docker run -d --name jenkins -p 127.0.0.1:8180:8080 -v "$PWD/app:/repo:ro" -e ADMIN_PASSWORD -e DEPLOY_TOKEN \
+          -e JAVA_OPTS="-Djenkins.install.runSetupWizard=false -Dhudson.plugins.git.GitSCM.ALLOW_LOCAL_CHECKOUT=true" my-jenkins >/dev/null
+        until curl -s -o /dev/null -w '%{http_code}' localhost:8180/login | grep -q 200; do sleep 2; done
+        docker exec jenkins sh -c 'git config --global --add safe.directory "*"; curl -s -o /tmp/cli.jar localhost:8080/jnlpJars/jenkins-cli.jar'
+        cli() { docker exec jenkins java -jar /tmp/cli.jar -s http://localhost:8080 -auth "admin:$ADMIN_PASSWORD" "$@" 2>&1; }
+        curl -s -o /dev/null -w 'anonymous: %{http_code}\n' localhost:8180/; cli who-am-i | head -1; cli list-jobs
+      explain: "`ALLOW_LOCAL_CHECKOUT` عشان الـ Repo فولدر عندك. على سيرفر حقيقي سيبه مقفول وخد الكود من Git."
+      expect: "`anonymous: 403` و `admin` و `slug`. وتقدر تفتح http://localhost:8180."
+    - do: شغل الـ Pipeline.
+      cmd: |
+        cli build slug -s -v | grep -E "^\[Pipeline\] \{ \(|ok |syntax|token|deploying|Finished|Completed"
+      explain: "Jenkins حط `****` مكان السر في الـ Log. بس بيغطي النص زي ما هو بس، فلو طبعته مقلوب أو Base64 هيظهر."
+      expect: "المراحل، و `token **** has 12 characters`، و SUCCESS."
+    - do: اكسره.
+      cmd: |
+        cd ~/cicd/jenkins/app; sed -i "s/tr -s '-'/cat/" slug.sh; git -c user.name=me -c user.email=me@example.com commit -qam "simplify"
+        cli build slug -s -v | grep -E "FAIL|skipped|would page|Finished"
+        cli console slug 1 | tail -1
+        git -c user.name=me -c user.email=me@example.com revert --no-edit HEAD -q 2>/dev/null || git -c user.name=me -c user.email=me@example.com revert --no-edit HEAD >/dev/null; cli build slug -s | tail -1
+      explain: "Package و Deploy اتخطوا. و `post` اشتغل رغم الفشل، عشان كده التقرير اتسجل."
+      expect: "`FAIL spaces`، والمراحل skipped، و FAILURE، وبعد الرجوع SUCCESS."
+  verify: "ضيف مرحلة قبل Deploy فيها `input message: 'Deploy to production?'` وشغلها من المتصفح. إيه اللي بيحصل للـ Executor وهو مستني؟"
+  troubleshooting:
+    - p: "`docker build` بيقف عند الإضافات."
+      s: "محتاج نت يوصل `updates.jenkins.io`. في شبكة مقفولة محتاج مرآة داخلية."
+    - p: "الصفحة بتقول `Please wait while Jenkins is getting ready`."
+      s: "أول تشغيل بياخد دقيقة. `docker logs -f jenkins`."
+  extra: "اعمل Shared library فيها دالة `packageShell(name)`، ونضف بيها الـ Jenkinsfile."
+  cleanup: |
+    ```Ubuntu
+    docker rm -f -v jenkins; docker rmi my-jenkins; rm -rf ~/cicd/jenkins
+    ```
+mistakes:
+  - m: "Jobs معمولة من الشاشة."
+    fix: "Jenkinsfile في كل Repo، و Multibranch."
+  - m: "البناء على الـ Controller."
+    fix: "Agents منفصلة. أي بناء هناك يقدر يقرا كل الأسرار."
+  - m: "سر جوه علامات تنصيص مزدوجة."
+    fix: "مفردة، والـ Shell هو اللي يقرا المتغير."
+summary:
+  - Controller يجدول، و Agent ينفذ.
+  - Jenkinsfile و plugins.txt و CasC في Git.
+  - withCredentials وتنصيص مفرد.
+  - قليل Plugins وتحديث مستمر.
+terms:
+  - { t: Controller, ar: "السيرفر الرئيسي في Jenkins." }
+  - { t: Jenkinsfile, ar: "الـ Pipeline مكتوب في ملف جوه المشروع." }
+  - { t: Shared Library, ar: "كود Pipeline مشترك بين المشاريع." }
+  - { t: JCasC, ar: "إعدادات Jenkins نفسه في ملف YAML." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: مين المفروض ينفذ البناء في الإنتاج؟
+    options: [Agent, Controller, المتصفح, الـ Plugin]
+    explain: الـ Controller فيه كل الأسرار.
+  - kind: bug
+    level: 3
+    ref: 3
+    q: "Jenkins طلع تحذير على السطر ده. ليه؟"
+    code: |
+      sh "curl -u admin:${PASS} https://api"
+    options: [Groovy بيحط السر في النص قبل الـ Shell, ناقص agent, curl قديم, الـ URL]
+    explain: "`sh 'curl -u \"admin:$PASS\" ...'`."
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: الجزء اللي بيشتغل سواء نجح أو فشل؟
+    options: ["post { always }", "when", "input", "options"]
+    explain: للتقارير والتنضيف.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: سيرفر Jenkins مات. إيه اللي كان هيخليه يرجع في ساعة؟
+    options: [Jobs و Plugins وإعدادات كلها في Git, سكرين شوت, جهاز أكبر, Plugins أكتر]
+    explain: ومعاه نسخة من JENKINS_HOME للتاريخ.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: عاوز كل Branch و PR ياخد Pipeline لوحده من غير ما تعمل Job بإيدك.
+    options: [Multibranch Pipeline, Freestyle job, Shared library, cron]
+    explain: بيدور على Jenkinsfile في كل Branch.
+  - kind: tf
+    level: 1
+    ref: 4
+    q: عادي تفتح Jenkins على الإنترنت مباشرة لو عليه باسورد.
+    answer: false
+    explain: ثغرات كتير بتتخطى الدخول.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: مرحلة تشتغل على main بس؟
+    options: ["when { branch 'main' }", "post { success }", "agent none", "parallel"]
+    explain: في Multibranch بالذات.
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: بعد تحديث Plugin نص الـ Jobs وقفت. كنت المفروض تعمل إيه؟
+    options: [تجربه على نسخة تانية الأول وبإصدارات مثبتة, متحدثش أبدًا, تحدث الكل مرة واحدة الجمعة, تمسح الـ Jobs]
+    explain: Image جديدة، وتجربة، وبعدها تبديل.
+exercise:
+  q: "حول الـ Workflow ده لـ Jenkinsfile: اختبار على Python ‏3.12 و 3.13 بالتوازي في Docker."
+  answer: |
+    ```groovy
+    pipeline {
+      agent none
+      stages {
+        stage('Test') {
+          matrix {
+            axes { axis { name 'PY'; values '3.12', '3.13' } }
+            agent { docker { image "python:${PY}-slim" } }
+            stages { stage('Unit') { steps { sh 'python3 -m unittest -q' } } }
+          }
+        }
+      }
+    }
+    ```
+
+    محتاج إضافة `docker-workflow` و Agent عليه Docker.
+sources:
+  - { t: "Jenkins Pipeline docs", url: "https://www.jenkins.io/doc/book/pipeline/" }
+  - { t: "Configuration as Code", url: "https://www.jenkins.io/projects/jcasc/" }

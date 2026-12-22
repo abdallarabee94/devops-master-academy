@@ -1,0 +1,264 @@
+id: iac-07
+course: terraform
+title: "Workspaces، وفصل البيئات"
+en: Terraform workspaces and environments
+level: intermediate
+minutes: 25
+topics: [Terraform Workspaces]
+prereqs: [iac-06]
+objectives:
+  - تستخدم Workspaces وتعرف حدودها
+  - تختار بينها وبين فولدر لكل بيئة
+  - تمنع تنفيذ على البيئة الغلط
+simple: |
+  نفس الكشكول وفيه فواصل ملونة. الـ Workspace فاصل: نفس الكود، بس صفحة تانية (State تاني). سهل، وسهل برضه إنك تكتب في الصفحة الغلط لأن شكلهم زي بعض.
+why: |
+  كل مشروع عنده أكتر من بيئة. طريقة الفصل بتحدد هل غلطة في dev ممكن توصل الإنتاج.
+where: |
+  - بيئات مؤقتة لكل Branch.
+  - نسخ متشابهة زي عميل لكل Workspace.
+example: |
+  مهندس كان على workspace اسمه `prod` من امبارح ونسي. كتب `terraform destroy` عشان ينضف تجربته. مفيش حاجة في الشاشة قالتله هو فين. بعدها كتبوا حارس بـ 3 سطور.
+sections:
+  - h: بتشتغل إزاي؟
+    md: |
+      ```bash
+      terraform workspace new dev
+      terraform workspace select -or-create feature-42
+      ```
+
+      جوه الكود: `terraform.workspace` هو الاسم. وفي S3 كل واحد ليه ملف: `env:/dev/shop/terraform.tfstate`.
+  - h: ولا فولدر لكل بيئة؟
+    md: |
+      السؤال ده بيتسأل كتير:
+    diagram:
+      type: table
+      title: الاختيار
+      head: [المقارنة, Workspaces, فولدر لكل بيئة]
+      rows:
+        - ["الكود", "نفسه بالظبط", "نفس الـ Module، وقيم مختلفة"]
+        - ["الـ Backend والصلاحيات", "واحد للكل", "منفصلين. **أأمن**"]
+        - ["تشوف أنت فين", "محتاج تسأل", "باين من المسار"]
+        - ["بيئة جديدة", "ثانية", "نسخ فولدر صغير"]
+        - ["مناسب لـ", "بيئات مؤقتة متشابهة", "dev و staging و prod"]
+  - h: الشكل المشهور
+    md: |
+      ```text
+      modules/shop/          the real code
+      envs/dev/main.tf       module + dev values + dev backend
+      envs/prod/main.tf      module + prod values + prod backend
+      ```
+
+      وكل فولدر `prod` بصلاحية مختلفة في الـ Pipeline. أدوات زي Terragrunt بتقلل التكرار لو البيئات كترت.
+  - h: حارس
+    md: |
+      ```hcl
+      check "right_account" { ... }        # تحذير
+      lifecycle { precondition { ... } }   # منع
+      ```
+
+      اتأكد إن الحساب أو الـ workspace هو اللي متوقعه قبل ما أي مورد يتلمس.
+commands:
+  - c: terraform workspace list
+    d: "الكل، والنجمة على الحالي."
+  - c: terraform workspace select
+    ex: terraform workspace select -or-create feature-42
+    d: يبدل أو يعمل.
+  - c: TF_WORKSPACE
+    ex: TF_WORKSPACE=dev terraform plan
+    d: للـ CI من غير أمر select.
+  - c: terraform -chdir
+    ex: terraform -chdir=envs/prod plan
+    d: يشتغل على فولدر من غير cd.
+lab:
+  title: بيئة لكل Branch، وفولدر للإنتاج
+  goal: "هتعمل بيئات مؤقتة بـ Workspaces، وحارس يمنع المسح على prod، وبعدها تعمل نفس الحاجة بفولدرات."
+  tools: [WSL Ubuntu, Docker, Terraform]
+  needs: ["Terraform من iac-01"]
+  minutes: 30
+  steps:
+    - do: كود بيتغير حسب الـ Workspace.
+      cmd: |
+        export PATH="$HOME/.local/bin:$PATH"; mkdir -p ~/tf/ws/modules/shop && cd ~/tf/ws/modules/shop
+        cat > main.tf <<'EOF'
+        terraform {
+          required_providers { docker = { source = "kreuzwerker/docker", version = "~> 4.0" } }
+        }
+        variable "env" { type = string }
+        variable "port" { type = number }
+        variable "copies" {
+          type    = number
+          default = 1
+        }
+        resource "docker_container" "web" {
+          count = var.copies
+          name  = "ws-${var.env}-${count.index}"
+          image = "nginx:1.30-alpine"
+          ports {
+            internal = 80
+            external = var.port + count.index
+            ip       = "127.0.0.1"
+          }
+        }
+        output "ports" { value = [for c in docker_container.web : c.ports[0].external] }
+        EOF
+        mkdir -p ~/tf/ws/preview && cd ~/tf/ws/preview
+        cat > main.tf <<'EOF'
+        locals {
+          env = terraform.workspace
+          # a stable port for every branch name
+          port = 8500 + parseint(substr(md5(local.env), 0, 4), 16) % 90
+        }
+
+        resource "terraform_data" "guard" {
+          input = local.env
+          lifecycle {
+            precondition {
+              condition     = !contains(["default", "prod"], local.env)
+              error_message = "This folder is for preview environments. Select a workspace first."
+            }
+          }
+        }
+
+        module "shop" {
+          source     = "../modules/shop"
+          env        = local.env
+          port       = local.port
+          depends_on = [terraform_data.guard]
+        }
+
+        output "ports" { value = module.shop.ports }
+        EOF
+        terraform init >/dev/null; terraform workspace list; terraform plan -no-color 2>&1 | grep -A3 "^Error" | tail -2
+      explain: "الحارس وقفك على default. ومن اسم الـ Branch بيتحسب بورت ثابت."
+      expect: "`* default` ورسالة الحارس."
+    - do: بيئتين مع بعض.
+      cmd: |
+        for b in feature-login fix-cart; do terraform workspace select -or-create $b >/dev/null; terraform apply -no-color -auto-approve | tail -3 | tr -d '\n '; echo " <- $b"; done
+        docker ps --filter name=ws- --format '{{.Names}} {{.Ports}}' | sort; terraform workspace list; ls terraform.tfstate.d
+      explain: "كل واحدة بـ State لوحدها، ومحدش شايف التاني. في الـ CI اسم الـ Workspace هو رقم الـ Pull request."
+      expect: "2 Containers ببورتين مختلفين، وفولدرين State."
+    - do: نضف بيئة لما الـ Branch يتدمج.
+      cmd: |
+        cat > ../drop.sh <<'EOF'
+        #!/usr/bin/env bash
+        set -euo pipefail
+        [[ $1 =~ ^(feature|fix)- ]] || { echo "refusing to drop '$1'"; exit 1; }
+        export TF_WORKSPACE=$1; terraform destroy -auto-approve | tail -1; unset TF_WORKSPACE
+        terraform workspace select default >/dev/null; terraform workspace delete "$1"
+        EOF
+        chmod +x ../drop.sh; ../drop.sh prod || true; ../drop.sh fix-cart; terraform workspace list
+      explain: "بيئات مؤقتة من غير تنضيف أوتوماتيك هي أسرع طريق لفاتورة كبيرة."
+      expect: "رفض prod، ومسح fix-cart."
+    - do: الإنتاج في فولدر لوحده.
+      cmd: |
+        cd ~/tf/ws; for e in "dev 8590 1" "prod 8595 2"; do set -- $e; mkdir -p envs/$1
+          printf 'module "shop" {\n  source = "../../modules/shop"\n  env    = "%s"\n  port   = %s\n  copies = %s\n}\noutput "ports" { value = module.shop.ports }\n' $1 $2 $3 > envs/$1/main.tf
+          terraform -chdir=envs/$1 init >/dev/null; terraform -chdir=envs/$1 apply -auto-approve | tail -1; done
+        diff envs/dev/main.tf envs/prod/main.tf; docker ps --filter name=ws- --format '{{.Names}}' | sort
+      explain: "الفرق بين البيئتين 3 سطور قدامك. وكل فولدر ممكن ياخد Backend وصلاحية لوحده."
+      expect: "فرق 3 سطور، و ws-dev-0 و ws-prod-0 و ws-prod-1."
+    - do: امسح الكل.
+      cmd: |
+        for e in dev prod; do terraform -chdir=envs/$e destroy -auto-approve | tail -1; done; cd preview; ../drop.sh feature-login | head -1; docker ps -q --filter name=ws- | wc -l
+      explain: "لكل بيئة أمر لوحده. مفيش أمر واحد يمسح الإنتاج و dev مع بعض، وده مقصود."
+      expect: "3 مرات destroyed و `0`."
+  verify: "اكتب في سطرين: ليه الإنتاج مش Workspace؟"
+  troubleshooting:
+    - p: "`Workspace \"x\" is not empty`"
+      s: "اعمل destroy جواها الأول. متستخدمش `-force`، هتسيب موارد يتيمة."
+    - p: "بيطبق على البيئة الغلط."
+      s: "شوف `TF_WORKSPACE`. لو متحطة بتكسب `select`."
+  extra: "حط اسم الـ workspace في الـ prompt بتاع Bash."
+  cleanup: |
+    ```Ubuntu
+    rm -rf ~/tf/ws
+    ```
+mistakes:
+  - m: "prod Workspace في نفس الـ Backend."
+    fix: "Backend وصلاحيات منفصلين."
+  - m: "`terraform.workspace == \"prod\" ? ... : ...` في 40 مكان."
+    fix: "قيم في ملف البيئة."
+  - m: "بيئات مؤقتة للأبد."
+    fix: "مسح مع دمج الـ Branch، ومعاه عمر أقصى."
+summary:
+  - Workspace يعني State تاني لنفس الكود.
+  - مؤقت ومتشابه؟ Workspace.
+  - إنتاج؟ فولدر و Backend لوحده.
+  - حارس قبل أي حاجة.
+terms:
+  - { t: Workspace, ar: "State منفصل لنفس الفولدر." }
+  - { t: Preview Environment, ar: "بيئة مؤقتة لكل Branch." }
+  - { t: Terragrunt, ar: "أداة بتقلل التكرار بين البيئات." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: الـ Workspace بيفصل إيه؟
+    options: [الـ State, الكود, الصلاحيات, الـ Provider]
+    explain: كل حاجة تانية مشتركة.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: عاوز اللي بيشتغل على dev ميقدرش يلمس الإنتاج خالص. الأنسب؟
+    options: [فولدر و Backend وصلاحيات منفصلة, Workspace, متغير env, تعليق]
+    explain: الـ Workspaces على نفس الـ Backend.
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: اسم الـ Workspace الحالي جوه الكود؟
+    options: ["terraform.workspace", "var.workspace", "local.env", "path.root"]
+    explain: نص عادي.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: بيئة لكل Pull request تعيش يومين. الأنسب؟
+    options: [Workspace باسم الـ PR, فولدر جديد بإيدك, حساب AWS لكل PR دايمًا, نسخ المستودع]
+    explain: سريعة ومتشابهة.
+  - kind: tf
+    level: 1
+    ref: 0
+    q: مسح الـ Workspace بيمسح الموارد اللي فيها.
+    answer: false
+    explain: destroy الأول.
+  - kind: bug
+    level: 3
+    ref: 3
+    q: "الخطر في الـ Pipeline ده؟"
+    code: |
+      terraform workspace select $BRANCH || true
+      terraform apply -auto-approve
+    options: [لو select فشل هينفذ على البيئة اللي قبلها, أبطأ, ناقص init بس, مفيش]
+    explain: "شيل `|| true` واستخدم `-or-create` أو `TF_WORKSPACE`."
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: precondition فشل. إيه اللي بيحصل؟
+    options: [الخطة بتقف قبل أي تغيير, تحذير ويكمل, يمسح, يعيد]
+    explain: check بيحذر، و precondition بيمنع.
+  - kind: command
+    level: 2
+    ref: 0
+    q: "روح لـ workspace اسمه `dev`، واعمله لو مش موجود."
+    accept: ["terraform workspace select -or-create dev", "terraform workspace select -or-create=true dev"]
+    explain: أمر واحد ينفع في الـ CI.
+exercise:
+  q: "اكتب precondition يمنع apply لو حساب AWS مش الرقم المتوقع."
+  answer: |
+    ```hcl
+    variable "account_id" { type = string }
+    data "aws_caller_identity" "me" {}
+
+    resource "terraform_data" "right_account" {
+      lifecycle {
+        precondition {
+          condition     = data.aws_caller_identity.me.account_id == var.account_id
+          error_message = "Wrong AWS account: ${data.aws_caller_identity.me.account_id}"
+        }
+      }
+    }
+    ```
+
+    والأبسط: `allowed_account_ids = [var.account_id]` جوه provider نفسه.
+sources:
+  - { t: "Workspaces", url: "https://developer.hashicorp.com/terraform/language/state/workspaces" }

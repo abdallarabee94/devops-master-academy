@@ -1,0 +1,323 @@
+id: cloud-14
+course: aws
+title: "مشروع AWS كامل، وتكلفته"
+en: AWS practical project and cost management
+level: intermediate
+minutes: 45
+topics: [AWS Cost Management, AWS Practical Projects]
+prereqs: [cloud-13]
+objectives:
+  - تجمع الخدمات في تصميم واحد وتبرره
+  - تبنيه من ملف وتراجعه بسكريبت
+  - تحسب تكلفته وتقللها
+  - تمسحه وتثبت إن مفيش حاجة فضلت
+simple: |
+  بعد ما اتعلمت كل قطعة لوحدها، ده اليوم اللي بتركب فيه المكتبة كلها. وفي الآخر بتفكها وتتأكد إن مفيش مسمار واقع على الأرض بتدفع إيجاره.
+why: |
+  "عملت مشروع على AWS" جملة كل الناس بتقولها. اللي بيفرق إنك تعرف تقول: ليه اخترت كده، وبيتكلف كام، وإزاي أمسحه في دقيقة.
+where: |
+  - مشروع Portfolio.
+  - سؤال المقابلة "احكيلي عن حاجة بنيتها".
+example: |
+  متقدمين لنفس الوظيفة. الأول قال "عملت موقع على EC2". التاني قال "موقع على 2 AZ، بيتكلف حوالي 60 دولار، ولو شلنا الـ NAT واستخدمنا Endpoints بيبقى 27، وده الملف". مين اللي اتكلم؟
+sections:
+  - h: المشروع
+    md: |
+      خدمة رفع فواتير: المستخدم يرفع ملف، ويتعالج، والنتيجة تظهر.
+    diagram:
+      type: flow
+      title: رحلة الفاتورة
+      items:
+        - { t: "ALB و ASG", s: "الموقع على 2 AZ" }
+        - { t: "S3 uploads", s: "Presigned upload" }
+        - { t: "SQS", s: "ومعاها DLQ" }
+        - { t: "Lambda", s: "تعالج" }
+        - { t: "S3 results و Alarm", s: "والتنبيه على الـ DLQ" }
+  - h: قرارات لازم تعرف تدافع عنها
+    md: |
+      - **ليه SQS في النص؟** لو المعالجة وقفت، الرفع مكمل والرسايل مستنية.
+      - **ليه Lambda للمعالجة و EC2 للموقع؟** الأولى متقطعة والتاني مستمر.
+      - **ليه مفيش NAT؟** السيرفرات محتاجة S3 و SQS بس: ‏Gateway endpoint لـ S3 مجاني، و Interface endpoint لـ SQS أرخص من NAT في الحالة دي. احسبها بنفسك.
+  - h: إدارة تكلفة AWS
+    md: |
+      بعد درس الأساسيات، دي الأدوات بالاسم:
+    diagram:
+      type: table
+      title: مين يعمل إيه؟
+      head: [الأداة, السؤال]
+      rows:
+        - ["Pricing Calculator", "هتتكلف كام قبل ما أبني؟"]
+        - ["Budgets", "نبهني لو عديت"]
+        - ["Cost Explorer", "راحت فين؟"]
+        - ["Cost Anomaly Detection", "فيه حاجة غريبة النهاردة؟"]
+        - ["Compute Optimizer", "أنهي جهاز كبير زيادة؟"]
+        - ["Cost allocation tags", "المشروع ده بكام؟ لازم تتفعل من Billing"]
+  - h: المسح جزء من المشروع
+    md: |
+      كل اللي في Stack بيتمسح بأمر. اللي بيفضل: Snapshots، و Log groups، و buckets عليها Retain، وأي حاجة عملتها بإيدك. عشان كده السكريبت الأخير بيدور بالـ Tag.
+commands:
+  - c: aws ce get-cost-and-usage
+    ex: "aws ce get-cost-and-usage --time-period Start=2026-12-01,End=2026-12-22 --granularity MONTHLY --metrics UnblendedCost --group-by Type=TAG,Key=project"
+    d: تكلفة كل مشروع (حساب حقيقي، وبرسم بسيط لكل طلب).
+  - c: aws cloudformation deploy --tags
+    ex: aws cloudformation deploy --stack-name s --template-file t.yaml --tags project=invoices
+    d: Tag على كل الموارد مرة واحدة.
+  - c: aws sqs get-queue-attributes
+    ex: "aws sqs get-queue-attributes --queue-url URL --attribute-names ApproximateNumberOfMessages"
+    d: كام رسالة مستنية.
+lab:
+  title: خدمة الفواتير
+  goal: "هتبني المشروع من Template، وتشغل خط المعالجة كله محليًا، وتشوف رسالة بايظة في الـ DLQ، وتحسب التكلفة بتصميمين، وتمسح وتثبت."
+  tools: [WSL Ubuntu, moto, AWS CLI, Python 3, cfn-lint]
+  needs: ["المعمل من درس cloud-01"]
+  minutes: 50
+  steps:
+    - do: اكتب الـ Template.
+      cmd: |
+        source ~/aws-lab/on.sh; mkdir -p ~/cloud/invoices && cd ~/cloud/invoices
+        cat > stack.yaml <<'EOF'
+        AWSTemplateFormatVersion: "2010-09-09"
+        Description: Invoice pipeline
+        Resources:
+          Uploads:
+            Type: AWS::S3::Bucket
+            Properties:
+              LifecycleConfiguration:
+                Rules: [{ Id: tidy, Status: Enabled, ExpirationInDays: 30 }]
+          Results: { Type: AWS::S3::Bucket }
+          Dead:
+            Type: AWS::SQS::Queue
+            Properties: { MessageRetentionPeriod: 1209600 }
+          Jobs:
+            Type: AWS::SQS::Queue
+            Properties:
+              VisibilityTimeout: 1
+              RedrivePolicy: { deadLetterTargetArn: !GetAtt Dead.Arn, maxReceiveCount: 2 }
+          DeadAlarm:
+            Type: AWS::CloudWatch::Alarm
+            Properties:
+              AlarmDescription: "Invoices failed twice. Read the DLQ, fix, redrive"
+              Namespace: AWS/SQS
+              MetricName: ApproximateNumberOfMessagesVisible
+              Dimensions: [{ Name: QueueName, Value: !GetAtt Dead.QueueName }]
+              Statistic: Maximum
+              Period: 60
+              EvaluationPeriods: 1
+              Threshold: 0
+              ComparisonOperator: GreaterThanThreshold
+          WorkerRole:
+            Type: AWS::IAM::Role
+            Properties:
+              AssumeRolePolicyDocument:
+                Version: "2012-10-17"
+                Statement: [{ Effect: Allow, Principal: { Service: lambda.amazonaws.com }, Action: "sts:AssumeRole" }]
+              Policies:
+                - PolicyName: least
+                  PolicyDocument:
+                    Version: "2012-10-17"
+                    Statement:
+                      - { Effect: Allow, Action: "s3:GetObject", Resource: !Sub "${Uploads.Arn}/*" }
+                      - { Effect: Allow, Action: "s3:PutObject", Resource: !Sub "${Results.Arn}/*" }
+                      - { Effect: Allow, Action: ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:GetQueueAttributes"], Resource: !GetAtt Jobs.Arn }
+        Outputs:
+          Uploads: { Value: !Ref Uploads }
+          Results: { Value: !Ref Results }
+          Jobs: { Value: !GetAtt Jobs.QueueName }
+          Dead: { Value: !GetAtt Dead.QueueName }
+        EOF
+        cfn-lint stack.yaml && aws cloudformation create-stack --stack-name invoices --template-body file://stack.yaml --tags Key=project,Value=invoices --capabilities CAPABILITY_IAM --query StackId
+        aws cloudformation wait stack-create-complete --stack-name invoices
+        aws cloudformation describe-stacks --stack-name invoices --query 'Stacks[0].Outputs[].[OutputKey,OutputValue]' --output text
+      explain: "`CAPABILITY_IAM` معناها إنك واخد بالك إن الملف بيعمل صلاحيات. و VisibilityTimeout ثانية للتجربة بس، على الحقيقي 6 أضعاف وقت المعالجة."
+      expect: "الـ Stack اتعملت و 4 Outputs."
+    - do: اكتب المعالج، وعامل محلي بيمثل Lambda.
+      cmd: |
+        cat > worker.py <<'EOF'
+        import json
+        import sys
+        import time
+
+        import boto3
+
+        cfn, s3, sqs = (boto3.client(x) for x in ("cloudformation", "s3", "sqs"))
+        out = {o["OutputKey"]: o["OutputValue"] for o in cfn.describe_stacks(StackName="invoices")["Stacks"][0]["Outputs"]}
+        queue = sqs.get_queue_url(QueueName=out["Jobs"])["QueueUrl"]
+
+
+        def process(job: dict) -> None:
+            text = s3.get_object(Bucket=out["Uploads"], Key=job["key"])["Body"].read().decode()
+            invoice = json.loads(text)                       # a broken file raises, on purpose
+            result = {"customer": invoice["customer"], "total": sum(i["qty"] * i["price"] for i in invoice["items"])}
+            s3.put_object(Bucket=out["Results"], Key=job["key"], Body=json.dumps(result))
+
+
+        end = time.time() + float(sys.argv[1])
+        while time.time() < end:
+            for m in sqs.receive_message(QueueUrl=queue, MaxNumberOfMessages=5, WaitTimeSeconds=1).get("Messages", []):
+                job = json.loads(m["Body"])
+                try:
+                    process(job)
+                except Exception as e:
+                    print(f"failed {job['key']}: {type(e).__name__}", flush=True)
+                    continue                                 # not deleted, so SQS gives it back
+                sqs.delete_message(QueueUrl=queue, ReceiptHandle=m["ReceiptHandle"])
+                print(f"done   {job['key']}", flush=True)
+        EOF
+        sqs() { aws sqs --endpoint-url "$AWS_ENDPOINT_URL" "$@"; }     # the CLI ignores the variable for SQS only
+        get() { aws cloudformation describe-stacks --stack-name invoices --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
+        url() { sqs get-queue-url --queue-name "$(get "$1")" --query QueueUrl --output text; }
+        up=$(get Uploads); res=$(get Results); jobs=$(url Jobs); dead=$(url Dead)
+        send() { aws s3 cp "$1" "s3://$up/$1" --only-show-errors; sqs send-message --queue-url "$jobs" --message-body "{\"key\":\"$1\"}" --query MessageId >/dev/null; }
+        echo '{"customer":"Sara","items":[{"qty":2,"price":350},{"qty":1,"price":900}]}' > a.json
+        echo '{"customer":"Omar","items":[{"qty":3,"price":100}]}' > b.json
+        echo 'not json at all' > bad.json
+        for f in a.json b.json bad.json; do send $f; done
+        sqs get-queue-attributes --queue-url "$jobs" --attribute-names ApproximateNumberOfMessages --query Attributes
+      explain: "الرفع خلص والمعالج لسه ماشتغلش. ده اللي بيشتريه الطابور."
+      expect: "3 رسايل مستنية."
+    - do: شغل المعالج، وشوف مصير الملف البايظ.
+      cmd: |
+        python3 worker.py 6
+        aws s3 cp "s3://$res/a.json" -; echo
+        n() { sqs get-queue-attributes --queue-url "$1" --attribute-names ApproximateNumberOfMessages --query Attributes.ApproximateNumberOfMessages --output text; }
+        echo "waiting $(n "$jobs"), dead $(n "$dead")"
+      explain: "السليمين خلصوا، والبايظ اتجرب مرتين وراح الـ DLQ من غير ما يوقف الباقي. والـ Alarm على الـ DLQ هو اللي هيصحيك."
+      expect: "`done` مرتين و `failed bad.json` مرتين، و `total: 1600`، و `waiting 0, dead 1`."
+    - do: صلح السبب ورجع الرسالة.
+      cmd: |
+        echo '{"customer":"Mona","items":[{"qty":1,"price":75}]}' > bad.json; aws s3 cp bad.json "s3://$up/bad.json" --only-show-errors
+        body=$(sqs receive-message --queue-url "$dead" --query 'Messages[0].[Body,ReceiptHandle]' --output json)
+        sqs send-message --queue-url "$jobs" --message-body "$(jq -r '.[0]' <<<"$body")" --query MessageId >/dev/null
+        sqs delete-message --queue-url "$dead" --receipt-handle "$(jq -r '.[1]' <<<"$body")"
+        python3 worker.py 3; aws s3 ls "s3://$res"
+      explain: "اسمها Redrive. على الحقيقي فيه أمر جاهز: `aws sqs start-message-move-task`."
+      expect: "`done bad.json` و 3 نتايج."
+    - do: احسب التكلفة بتصميمين للشبكة.
+      cmd: |
+        cat > cost.py <<'EOF'
+        # EXAMPLE prices (USD). Replace them with today's from calculator.aws for your region
+        P = dict(alb=0.0270, vm=0.0120, ipv4=0.0050, nat=0.0520, nat_gb=0.052, endpoint=0.0120, endpoint_gb=0.01, s3_gb=0.0245, sqs_million=0.40)
+        H, AZ, VMS, GB, MSGS = 730, 2, 2, 50, 3
+
+
+        def total(network):
+            base = {"load balancer": H * P["alb"], "vms": VMS * H * P["vm"], "public ips": AZ * H * P["ipv4"],
+                    "s3": GB * P["s3_gb"], "sqs": MSGS * P["sqs_million"], "lambda": 0.0}
+            base["network"] = (AZ * H * P["nat"] + GB * P["nat_gb"]) if network == "nat" else (AZ * H * P["endpoint"] + GB * P["endpoint_gb"])
+            return base
+
+
+        for design in ("nat", "endpoints"):
+            b = total(design)
+            print(f"{design:<10} ${sum(b.values()):7.2f}   " + ", ".join(f"{k} {v:.0f}" for k, v in sorted(b.items(), key=lambda x: -x[1])[:3]))
+        EOF
+        python3 cost.py
+      explain: "نفس الوظيفة، والفرق قرار شبكة. حط الأرقام الحقيقية قبل ما تكتبها في الـ README."
+      expect: "التصميم التاني أرخص بحوالي 60 دولار بالأسعار المثال."
+    - do: امسح، واثبت.
+      cmd: |
+        for b in "$up" "$res"; do aws s3 rm "s3://$b" --recursive --only-show-errors; done
+        aws cloudformation delete-stack --stack-name invoices; aws cloudformation wait stack-delete-complete --stack-name invoices
+        echo "buckets: $(aws s3 ls | wc -l)"; echo "queues: $(sqs list-queues --query 'length(QueueUrls || `[]`)' --output text)"
+        echo "roles: $(aws iam list-roles --query 'length(Roles[?contains(RoleName, `invoices`)])')"; echo "alarms: $(aws cloudwatch describe-alarms --query 'length(MetricAlarms)')"
+      explain: "الـ buckets لازم تفضى الأول، وإلا المسح يفشل. صورة من المخرج ده في الـ README بتقول إنك مهندس مش سايح."
+      expect: "كله صفر."
+  verify: "اكتب README: رسمة، و 3 قرارات وليه، والتكلفة بالتصميمين، وأمر المسح. وسجله في صفحة المشاريع."
+  troubleshooting:
+    - p: "`Requires capabilities : [CAPABILITY_IAM]`"
+      s: "ضيف `--capabilities CAPABILITY_IAM` بعد ما تراجع الصلاحيات في الملف."
+    - p: "الرسالة بتتعالج مرتين."
+      s: "VisibilityTimeout أقصر من وقت المعالجة. والناتج باسم ثابت، فالتكرار مش بيضر."
+  extra: "ضيف للـ Template الـ Lambda نفسها و `AWS::Lambda::EventSourceMapping` على الطابور."
+  cleanup: |
+    ```Ubuntu
+    pkill -f moto_server
+    ```
+
+    سيب المشروع نفسه للـ Portfolio.
+  cost: |
+    الجزء اللي في الـ Template ده (S3 و SQS و Alarm و IAM) على الحقيقي قروش وغالبًا جوه الحصة المجانية. لو ضفت ALB وسيرفرات و Endpoints العداد بالساعة. اعمل Budget الأول، ونفذ واحد مع التاني في نفس الجلسة: `deploy` وبعدها `delete-stack`.
+mistakes:
+  - m: مشروع في الـ CV ومش عارف تكلفته.
+    fix: "احسبها، وقول إزاي تقللها. ده السؤال اللي بعد \"احكيلي\"."
+  - m: رسالة بايظة بتوقف الطابور كله.
+    fix: DLQ و Alarm عليها.
+  - m: تسيب المشروع شغال عشان المقابلة.
+    fix: "ملف و README وصور. تقدر تشغله في 5 دقايق لو طلبوا."
+summary:
+  - الطابور بيفصل الرفع عن المعالجة.
+  - DLQ و Alarm للي بيفشل.
+  - قرار شبكة ممكن يبقى نص الفاتورة.
+  - المسح والإثبات جزء من التسليم.
+terms:
+  - { t: SQS, ar: "طابور رسايل مُدار." }
+  - { t: Visibility Timeout, ar: "وقت الرسالة مستخبية فيه عن باقي العمال." }
+  - { t: Redrive, ar: "ترجيع الرسايل من الـ DLQ بعد التصليح." }
+  - { t: Anomaly Detection, ar: "تنبيه لما الصرف يختلف عن العادي." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: فايدة SQS بين الموقع والمعالج؟
+    options: [الرفع يكمل حتى لو المعالجة واقفة, بيسرع S3, بيوفر IPs, بيشفر الملفات]
+    explain: فك ارتباط.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: ملف بايظ بيفشل كل مرة. من غير DLQ هيحصل إيه؟
+    options: [هيفضل يرجع ويستهلك محاولات لحد ما ينتهي عمره, يتمسح فورًا, يتصلح, يوقف S3]
+    explain: DLQ بتعزله بعد عدد محاولات.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: عاوز تعرف "مشروع invoices بكام؟". محتاج إيه؟
+    options: [Cost allocation tags متفعلة, CloudTrail, Security group, Read replica]
+    explain: الـ Tag لوحده مش كفاية، لازم يتفعل في Billing.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: سيرفرات خاصة بتكلم S3 بس. أرخص طريق؟
+    options: [S3 Gateway endpoint, NAT Gateway في كل AZ, Public IP لكل واحد, VPN]
+    explain: مجاني.
+  - kind: order
+    level: 1
+    ref: 3
+    q: رتب المشروع.
+    items: [احسب التكلفة, Budget, deploy, جرب واكسر وصور, delete-stack, اثبت إن مفيش حاجة فضلت]
+    explain: الميزانية قبل البناء.
+  - kind: bug
+    level: 3
+    ref: 0
+    q: "كل فاتورة بتتعالج مرتين تقريبًا. ليه؟"
+    code: |
+      processing takes 45 seconds
+      VisibilityTimeout: 30
+    options: [الرسالة بتظهر لعامل تاني قبل ما الأول يخلص, SQS بطيئة, DLQ ناقصة, الـ Region]
+    explain: خليها أكبر بكتير من وقت المعالجة.
+  - kind: tf
+    level: 1
+    ref: 3
+    q: "`delete-stack` بيمسح bucket فيه ملفات من غير مشاكل."
+    answer: false
+    explain: فضيه الأول.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: صرف اليوم 5 أضعاف العادي من غير ما تعدي الميزانية الشهرية. مين ينبهك؟
+    options: [Cost Anomaly Detection, Budget الشهري, Route 53, CloudFormation]
+    explain: بيقارن بالنمط مش برقم ثابت.
+exercise:
+  q: "اكتب فقرة README من 6 سطور بتشرح القرارات في المشروع، وكأنك بترد على مهندس Senior."
+  answer: |
+    مثال:
+
+    > Uploads and processing are separated by SQS, so a slow or broken worker never blocks users.
+    > A message that fails twice goes to a dead-letter queue with an alarm, instead of looping forever.
+    > The worker writes to a fixed key, so running the same message twice is harmless.
+    > Private subnets reach S3 and SQS through VPC endpoints. With my numbers that is about $60 a month cheaper than two NAT gateways.
+    > Everything is in one CloudFormation file: `deploy` takes minutes and `delete-stack` leaves nothing behind (see the screenshot).
+
+    كل سطر: قرار، وسبب. من غير "I used S3 because it is scalable".
+sources:
+  - { t: "Amazon SQS Developer Guide", url: "https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/" }
+  - { t: "AWS Cost Management User Guide", url: "https://docs.aws.amazon.com/cost-management/latest/userguide/" }

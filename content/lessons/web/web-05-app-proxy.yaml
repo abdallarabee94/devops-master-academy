@@ -1,0 +1,310 @@
+id: web-05
+course: main
+title: "الـ Application Server والـ Reverse Proxy"
+en: Application servers and reverse proxy
+level: intermediate
+minutes: 30
+topics: [Application Servers, Reverse Proxy]
+prereqs: [web-04]
+objectives:
+  - تفهم ليه فيه Web server و Application server
+  - تشغل تطبيق Python بـ Gunicorn كخدمة systemd
+  - تحط Nginx قدامه بالـ Headers والمهل الصح
+  - توزع على أكتر من نسخة وتشخص 502 و 504
+simple: |
+  الـ Application server هو الشيف اللي بيطبخ الطلب. ممتاز في الطبخ ووحش في استقبال الزباين. الـ Reverse Proxy هو الاستقبال: بيقابل الناس كلها، وبيدخل للشيف طلب جاهز في كل مرة.
+why: |
+  سيرفر التطوير اللي في Flask أو Django مكتوب عليه بالحرف: متستخدمهوش في الإنتاج. والتركيبة دي (Proxy وراه App server) هي شكل أي تطبيق ويب، على VM أو على Kubernetes.
+where: |
+  - Python بـ Gunicorn أو Uvicorn، و Java بـ Tomcat، و PHP بـ PHP-FPM.
+  - HTTPS في مكان واحد لكل التطبيقات.
+  - تحديث من غير توقف.
+example: |
+  شركة شغلت `python app.py` على السيرفر مباشرة. عميل نته بطيء كان بياخد 40 ثانية يستلم الصفحة، والتطبيق كان بيخدم واحد بس في المرة. 5 عملاء زيه وقفوا الموقع. Nginx قدامه كان هيستلم الرد في ملي ثانية ويبعته للعميل على مهله.
+sections:
+  - h: مين بيعمل إيه؟
+    md: |
+      التطبيق بيبقى كود فيه Function بتاخد طلب وترجع رد. الـ App server بيشغل منه كذا نسخة ويكلمه.
+    diagram:
+      type: layers
+      title: من بره لجوه
+      items:
+        - { t: "Nginx (80 / 443)", s: "HTTPS، ملفات، ضغط، حماية، العملاء البطيئين" }
+        - { t: "Gunicorn (127.0.0.1:8000)", s: "بيشغل Workers ويراقبهم" }
+        - { t: "Flask أو Django", s: "الكود بتاعك" }
+        - { t: "PostgreSQL / Redis", s: "البيانات" }
+  - h: Workers
+    md: |
+      كل Worker بيخدم طلب واحد في المرة (النوع العادي). البداية المعروفة: `2 × cores + 1`، وبعدها قس.
+
+      لو التطبيق بيستنى شبكة كتير، استخدم Threads أو async. وكل Worker نسخة كاملة في الذاكرة، فالذاكرة هي الحد الحقيقي.
+  - h: Reverse Proxy
+    md: |
+      ```nginx
+      upstream shop {
+          zone shop 64k;
+          server 127.0.0.1:8001;
+          server 127.0.0.1:8002;
+      }
+      server {
+          listen 80;
+          server_name shop.local;
+          location / {
+              proxy_pass http://shop;
+              proxy_set_header Host $host;
+              proxy_set_header X-Real-IP $remote_addr;
+              proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+              proxy_set_header X-Forwarded-Proto $scheme;
+              proxy_read_timeout 30s;
+          }
+      }
+      ```
+
+      من غير الـ Headers دي، التطبيق هيشوف كل المستخدمين جايين من `127.0.0.1` وعلى http.
+
+      **فخ الـ `/`:** ‏`proxy_pass http://app/;` بالـ `/` في الآخر بتشيل جزء الـ location من المسار. ومن غيرها بيتبعت زي ما هو.
+  - h: 502 و 504
+    md: |
+      - **502 Connection refused:** التطبيق مش شغال أو Port غلط.
+      - **502 prematurely closed:** الـ Worker مات في نص الطلب. ذاكرة أو Timeout بتاع Gunicorn.
+      - **504 timed out:** شغال وبطيء أكتر من `proxy_read_timeout`.
+
+      السبب بالنص في `error.log`. ومع كذا نسخة، Nginx بيجرب التانية لو الأولى مش بترد.
+  - h: التطبيق خدمة
+    md: |
+      ملف systemd زي اللي عملته في Linux. النقط المهمة: مستخدم لوحده، و `127.0.0.1` مش `0.0.0.0`، و `Restart=always`، والأسرار في `EnvironmentFile`.
+commands:
+  - c: gunicorn
+    ex: gunicorn -w 3 -b 127.0.0.1:8000 app:app
+    d: "بيشغل المتغير `app` من ملف `app.py` بـ 3 Workers."
+  - c: gunicorn --timeout
+    ex: gunicorn --timeout 30 app:app
+    d: بيقتل الـ Worker اللي يعلق.
+  - c: ss -tlnp
+    ex: "sudo ss -tlnp | grep 8000"
+    d: التطبيق بيسمع فين فعلًا.
+  - c: ab
+    ex: ab -n 200 -c 10 http://localhost/
+    d: "اختبار ضغط سريع. من `apache2-utils`."
+lab:
+  title: تطبيق ورا Nginx بنسختين
+  goal: هتشغل تطبيق Flask بـ Gunicorn كخدمة بنسختين، وتوقع واحدة والموقع شغال، وتعمل 502 و 504 بإيدك.
+  tools: [WSL Ubuntu, Python 3, Nginx]
+  minutes: 35
+  steps:
+    - do: اكتب التطبيق.
+      cmd: |
+        sudo apt install -y nginx python3-flask gunicorn >/dev/null 2>&1
+        sudo mkdir -p /opt/shop && sudo tee /opt/shop/app.py >/dev/null <<'EOF'
+        import os
+        import time
+
+        from flask import Flask, request
+
+        app = Flask(__name__)
+
+
+        @app.get("/")
+        def home():
+            return f"port {os.environ['PORT']} saw {request.headers.get('X-Forwarded-For', request.remote_addr)} on {request.host}\n"
+
+
+        @app.get("/slow")
+        def slow():
+            time.sleep(float(request.args.get("s", 1)))
+            return "done\n"
+        EOF
+        cd /opt/shop && PORT=dev timeout 3 gunicorn -b 127.0.0.1:8009 app:app 2>/dev/null & sleep 1.5
+        curl -s localhost:8009; wait
+      explain: "`app:app` يعني من ملف app.py المتغير app."
+      expect: "`port dev saw 127.0.0.1 on localhost:8009`"
+    - do: اعمله خدمة بنسختين.
+      cmd: |
+        sudo useradd -r -s /usr/sbin/nologin shop 2>/dev/null
+        sudo tee /etc/systemd/system/shop@.service >/dev/null <<'EOF'
+        [Unit]
+        Description=Shop on port %i
+        After=network.target
+
+        [Service]
+        User=shop
+        WorkingDirectory=/opt/shop
+        Environment=PORT=%i PYTHONDONTWRITEBYTECODE=1
+        ExecStart=/usr/bin/gunicorn --workers 2 --timeout 10 --bind 127.0.0.1:%i app:app
+        Restart=always
+        RestartSec=2
+
+        [Install]
+        WantedBy=multi-user.target
+        EOF
+        sudo systemctl daemon-reload && sudo systemctl enable -q --now shop@8001 shop@8002; sleep 2
+        systemctl is-active shop@8001 shop@8002; curl -s localhost:8001
+      explain: "`shop@.service` قالب، و `%i` بياخد اللي بعد `@`. نفس الملف لأي عدد نسخ."
+      expect: "`active` مرتين و `port 8001 saw 127.0.0.1`."
+    - do: حط Nginx قدامهم.
+      cmd: |
+        sudo tee /etc/nginx/sites-available/shop >/dev/null <<'EOF'
+        upstream shop {
+            zone shop 64k;
+            server 127.0.0.1:8001;
+            server 127.0.0.1:8002;
+        }
+        server {
+            listen 80;
+            server_name shop.local;
+            location / {
+                proxy_pass http://shop;
+                proxy_set_header Host $host;
+                proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+                proxy_set_header X-Forwarded-Proto $scheme;
+                proxy_connect_timeout 2s;
+                proxy_read_timeout 3s;
+            }
+        }
+        EOF
+        sudo ln -sf /etc/nginx/sites-available/shop /etc/nginx/sites-enabled/ && sudo nginx -t 2>&1 | tail -1 && sudo systemctl reload nginx; sleep 0.5
+        for i in 1 2 3 4; do curl -s -H 'Host: shop.local' localhost; done
+      explain: "التوزيع بالدور (Round robin). و `zone` ذاكرة مشتركة، من غيرها كل Worker في Nginx بيعد لوحده فالدور ميبانش. والتطبيق شايف الاسم الصح دلوقتي."
+      expect: "8001 و 8002 بالتبادل، و `on shop.local`."
+    - do: وقع نسخة، وبعدها الاتنين.
+      cmd: |
+        sudo systemctl stop shop@8001
+        for i in 1 2 3; do curl -s -H 'Host: shop.local' localhost; done
+        sudo systemctl stop shop@8002
+        curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: shop.local' localhost
+        sudo tail -1 /var/log/nginx/error.log | grep -oE "(connect\(\) failed|no live upstreams)[^,]*"
+        sudo systemctl start shop@8001 shop@8002; sleep 2
+      explain: "بنسخة واحدة محدش حس. وبعد ما الاتنين وقعوا 502، والسبب مكتوب."
+      expect: "كله 8002، وبعدها `502`، وبعدها `no live upstreams` أو `Connection refused`."
+    - do: اعمل 504، وطلب بيموت في النص.
+      cmd: |
+        sleep 10
+        curl -s -o /dev/null -w '%{http_code} after %{time_total}s\n' -H 'Host: shop.local' 'localhost/slow?s=5'
+        sudo tail -3 /var/log/nginx/error.log | grep -o "upstream timed out" | head -1
+        curl -s -o /dev/null -w '%{http_code}\n' 'localhost:8001/slow?s=15'
+        sudo journalctl -u shop@8001 --no-pager | grep -o "WORKER TIMEOUT" | head -1
+      explain: "Nginx استنى 3 ثواني وجرب النسخة التانية 3 كمان، وبعدها رد 504. و Gunicorn قتل الـ Worker بعد 10 ثواني."
+      expect: "`504 after 6s` تقريبًا و `upstream timed out`، وبعدها `000` و `WORKER TIMEOUT`."
+    - do: شوف مين متاح من بره.
+      cmd: |
+        sudo ss -tlnp | awk '/nginx|gunicorn/ {print $4}' | sort -u
+      explain: "Nginx على كل الشبكات، والتطبيق على الجهاز نفسه بس. محدش هيقدر يعدي الـ Proxy."
+      expect: "`0.0.0.0:80` و `127.0.0.1:8001` و `127.0.0.1:8002`."
+  verify: "شغل `while true; do curl -s -o /dev/null -w '%{http_code}\\n' -H 'Host: shop.local' localhost; sleep 0.2; done` واعمل restart للنسختين واحدة ورا التانية. المفروض متشوفش غير 200."
+  troubleshooting:
+    - p: "`ModuleNotFoundError: No module named 'app'`"
+      s: "`WorkingDirectory` غلط أو اسم الملف مختلف."
+    - p: "الـ API بيرجع 404 من ورا Nginx وشغال مباشرة."
+      s: "غالبًا `/` زيادة أو ناقصة في `proxy_pass`. بص في Log التطبيق هيوصله مسار إيه."
+  extra: "اعمل `ab -n 200 -c 20` على `/slow?s=0.1` بـ 2 Workers وبعدها 8، وقارن Requests per second."
+  cleanup: |
+    ```Ubuntu
+    sudo systemctl disable --now shop@8001 shop@8002
+    sudo rm -r /opt/shop /etc/systemd/system/shop@.service /etc/nginx/sites-enabled/shop
+    sudo systemctl daemon-reload && sudo systemctl reload nginx
+    ```
+mistakes:
+  - m: "`app.run(debug=True)` على السيرفر."
+    fix: "وضع debug بيسمح بتنفيذ كود من المتصفح. Gunicorn من غير debug."
+  - m: "تحل 504 بإنك تخلي المهلة 10 دقايق."
+    fix: "الطلب الطويل مكانه شغل في الخلفية. المستخدم يستلم رقم ويتابع."
+  - m: "التطبيق على `0.0.0.0`."
+    fix: "`127.0.0.1` ورا الـ Proxy."
+summary:
+  - الـ Proxy للناس، والـ App server للكود.
+  - "Host و X-Forwarded-For و X-Forwarded-Proto."
+  - "502 مش واصل، و 504 بطيء، والسبب في error.log."
+  - نسختين يعني تحديث من غير توقف.
+terms:
+  - { t: Application Server, ar: "بيشغل كود التطبيق ويديره، زي Gunicorn." }
+  - { t: Reverse Proxy, ar: "بيستقبل عن السيرفرات اللي وراه." }
+  - { t: Upstream, ar: "السيرفرات اللي ورا الـ Proxy." }
+  - { t: Worker, ar: "نسخة من التطبيق بتخدم طلبات." }
+  - { t: WSGI, ar: "الاتفاق بين App server وتطبيق Python." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: ليه نحط Nginx قدام Gunicorn؟
+    options: [يتعامل مع العملاء والـ HTTPS والملفات, Gunicorn محتاج ترخيص, عشان الكود يبقى أقصر, إجباري في Python]
+    explain: وبيحمي الـ Workers من العملاء البطيئين.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: "error.log فيه `connect() failed (111: Connection refused)`. يبقى؟"
+    options: [التطبيق مش شغال أو على Port تاني, التطبيق بطيء, العميل قفل المتصفح, الشهادة منتهية]
+    explain: رفض فوري يعني مفيش حد بيسمع.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: في لوحة التحكم كل المستخدمين الـ IP بتاعهم 127.0.0.1. الحل؟
+    options: ["`proxy_set_header X-Forwarded-For` والتطبيق يقراه", تغير الـ DNS, تشيل Nginx, تفتح الـ Firewall]
+    explain: التطبيق شايف Nginx بس.
+  - kind: code
+    level: 3
+    ref: 2
+    q: "طلب `/api/users` هيوصل للتطبيق بأنهي مسار؟"
+    code: |
+      location /api/ {
+          proxy_pass http://app/;
+      }
+    options: ["/users", "/api/users", "//users", "/"]
+    explain: الـ / في الآخر بتبدل الجزء المطابق.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: سيرفر 4 cores. بداية معقولة لعدد الـ Workers؟
+    options: ["9", "1", "100", "4000"]
+    explain: 2 × 4 + 1، وبعدها قس الذاكرة والوقت.
+  - kind: tf
+    level: 1
+    ref: 4
+    q: الأفضل التطبيق يسمع على 0.0.0.0 حتى لو قدامه Nginx على نفس الجهاز.
+    answer: false
+    explain: 127.0.0.1 بيمنع الوصول من بره الـ Proxy.
+  - kind: order
+    level: 2
+    ref: 3
+    q: رتب تشخيص 502.
+    items: [اقرا error.log بتاع Nginx, اتأكد الخدمة شغالة, جرب curl على الـ Port مباشرة, اقرا سجل التطبيق, صلح وجرب من بره]
+    explain: من بره لجوه.
+  - kind: bug
+    level: 3
+    ref: 0
+    q: أخطر حاجة هنا على سيرفر حقيقي؟
+    code: |
+      if __name__ == "__main__":
+          app.run(host="0.0.0.0", port=80, debug=True)
+    options: ["`debug=True` مفتوح للعالم", port 80, اسم المتغير, ناقص print]
+    explain: الـ Debugger بيشغل أي كود Python من المتصفح.
+exercise:
+  q: "اكتب إعداد Nginx لموقع: `/` ملفات من `/var/www/app`، و `/api/` للتطبيق على 8000 بنفس المسار، و `/api/export` مهلته 120 ثانية، وحد الرفع 20 ميجا."
+  answer: |
+    ```nginx
+    server {
+        listen 80;
+        server_name app.local;
+        root /var/www/app;
+        client_max_body_size 20m;
+
+        location / { try_files $uri /index.html; }
+
+        location /api/ {
+            proxy_pass http://127.0.0.1:8000;
+            proxy_set_header Host $host;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+        }
+        location = /api/export {
+            proxy_pass http://127.0.0.1:8000;
+            proxy_set_header Host $host;
+            proxy_read_timeout 120s;
+        }
+    }
+    ```
+
+    من غير `client_max_body_size` أي ملف فوق 1 ميجا هيرجع 413.
+sources:
+  - { t: "Nginx: proxy module", url: "https://nginx.org/en/docs/http/ngx_http_proxy_module.html" }
+  - { t: "Gunicorn: Deploying", url: "https://docs.gunicorn.org/en/stable/deploy.html" }
+  - { t: "Flask: Deploying to Production", url: "https://flask.palletsprojects.com/en/stable/deploying/" }

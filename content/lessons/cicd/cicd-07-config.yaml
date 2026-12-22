@@ -1,0 +1,296 @@
+id: cicd-07
+title: "ملف واحد بأربع لغات: إعداد الـ Pipelines"
+en: Pipeline configuration across tools
+level: intermediate
+minutes: 30
+topics: [Pipeline Configuration, Azure Pipelines]
+prereqs: [cicd-04, cicd-05, cicd-06]
+objectives:
+  - تقرا وتكتب نفس الـ Pipeline بأربع أدوات
+  - تسرع الـ Pipeline بالتوازي والـ Cache والفلترة
+  - تفصل المنطق عن الأداة
+  - تراجع أي ملف قبل الـ Push
+simple: |
+  بتعرف تطلب قهوة بالعربي. لما تسافر مش هتتعلم الشرب من الأول، هتتعلم كام كلمة. الـ Pipeline هو القهوة، والأدوات هي اللغات.
+why: |
+  هتغير شركة وتلاقي أداة تانية. اللي فاهم الهيكل بينقل في أسبوع. واللي حافظ الشكل بيبدأ من الصفر.
+where: |
+  - نقل مشاريع بين الأدوات.
+  - شركة عندها أكتر من أداة، وده كتير.
+example: |
+  شركة نقلت 80 Pipeline من Jenkins لـ Azure Pipelines. الفريق اللي كان حاطط شغله في `./scripts/build.sh` نقل في يوم. واللي كاتب 400 سطر Groovy قعد 3 شهور.
+sections:
+  - h: القاموس
+    md: |
+      Azure Pipelines شفتها بالتفصيل في درس Azure DevOps. هنا جنب إخواتها:
+    diagram:
+      type: table
+      title: نفس الحاجة بأربع أسماء
+      head: [الفكرة, GitHub, GitLab, Azure, Jenkins]
+      rows:
+        - ["التشغيل", "on", "workflow.rules", "trigger, pr", "triggers"]
+        - ["جهاز", "runs-on", "tags", "pool", "agent"]
+        - ["ترتيب", "needs", "needs, stage", "dependsOn", "stages"]
+        - ["أمر", "run", "script", "script", "sh"]
+        - ["شرط", "if", "rules", "condition", "when"]
+        - ["سر", "secrets.X", "$X", "$(X) مع env", "withCredentials"]
+  - h: قاعدة السكريبت
+    md: |
+      ملف الأداة بيقول **امتى وفين**. والسكريبت بيقول **إيه**:
+
+      ```yaml
+      - run: ./ci/test.sh     # GitHub
+      - script: ./ci/test.sh  # Azure
+      ```
+
+      تقدر تشغله على جهازك، وتختبره، وتنقله.
+  - h: السرعة
+    md: |
+      بالترتيب ده:
+
+      1. **متشغلش اللي ملوش لازمة:** فلترة بالمسار. تعديل في `docs/` مش محتاج بناء.
+      2. **بالتوازي:** افصل اللي مش معتمد على بعض، وقسم الاختبارات.
+      3. **Cache:** المكتبات وطبقات Docker.
+      4. **الغي القديم:** Push جديد على نفس الـ PR.
+      5. **جهاز أكبر:** آخر حاجة، مش أولها.
+
+      > أطول طريق في الشجرة هو وقت الـ Pipeline. تسريع Job بره الطريق ده مش هيغير حاجة.
+  - h: Monorepo
+    md: |
+      مستودع فيه 10 خدمات: شغل بس اللي اتغيرت، واللي **معتمد عليها**. لو مكتبة مشتركة اتغيرت، كل اللي بيستخدمها لازم يتختبر.
+  - h: راجع قبل الـ Push
+    md: |
+      | | |
+      |---|---|
+      | GitHub | actionlint |
+      | GitLab | glab ci lint أو Schema |
+      | Azure | Schema، أو Validate من الموقع |
+      | Jenkins | `declarative-linter` في الـ CLI |
+commands:
+  - c: git diff --name-only
+    ex: "git diff --name-only origin/main...HEAD"
+    d: "الملفات اللي اتغيرت في الـ Branch. أساس أي فلترة."
+  - c: check-jsonschema
+    ex: "check-jsonschema --builtin-schema vendor.github-workflows .github/workflows/*.yml"
+    d: "فيه schemas لـ github-workflows و gitlab-ci و azure-pipelines."
+  - c: xargs -P
+    ex: "printf '%s\\n' tests/*.sh | xargs -P4 -n1 bash"
+    d: توازي بسطر واحد.
+lab:
+  title: Pipeline واحد، أربع أدوات، ونص الوقت
+  goal: "هتكتب سكريبتات محايدة، وتناديها من 3 ملفات وتراجعهم، وتحسب أطول طريق، وتعمل فلترة ذكية لـ Monorepo."
+  tools: [WSL Ubuntu, Python 3, Git]
+  minutes: 35
+  steps:
+    - do: اعمل Monorepo صغير.
+      cmd: |
+        mkdir -p ~/cicd/config && cd ~/cicd/config && git init -q -b main 2>/dev/null; git config user.name me; git config user.email me@example.com
+        mkdir -p ci lib/money svc/{shop,billing,docs}
+        echo 'shared' > lib/money/code; for s in shop billing docs; do echo "$s" > svc/$s/code; done
+        printf 'lib/money\n' > svc/shop/deps; printf 'lib/money\n' > svc/billing/deps; : > svc/docs/deps
+        printf '#!/usr/bin/env bash\nset -euo pipefail\necho "testing $1"; sleep 1; test -s "$1/code"\n' > ci/test.sh; chmod +x ci/*.sh
+        python3 -m venv .venv && . .venv/bin/activate && pip install -q check-jsonschema pyyaml; echo .venv > .gitignore; git add -A; git commit -qm start; ls svc lib
+      explain: "‏shop و billing معتمدين على مكتبة money. وملف deps بيقول كده."
+      expect: 3 خدمات ومكتبة.
+    - do: اكتب "مين اتأثر؟"
+      cmd: |
+        cat > ci/affected.py <<'EOF'
+        #!/usr/bin/env python3
+        """Prints the services that must be tested for the changes since a git ref."""
+        import pathlib
+        import subprocess
+        import sys
+
+        base = sys.argv[1]
+        changed = subprocess.run(["git", "diff", "--name-only", f"{base}...HEAD"], capture_output=True, text=True, check=True).stdout.split()
+        services = {p.parent.as_posix(): p.read_text().split() for p in pathlib.Path("svc").glob("*/deps")}
+
+        if any(f.startswith("ci/") for f in changed):       # the pipeline itself changed: trust nothing
+            hit = set(services)
+        else:
+            hit = {s for s, deps in services.items() if any(f.startswith(f"{d}/") for f in changed for d in [s, *deps])}
+        print("\n".join(sorted(hit)))
+        EOF
+        try() { git switch -qc "t$RANDOM" main; echo x >> "$1"; git commit -qam change; printf '%-20s -> ' "$1"; python3 ci/affected.py main | tr '\n' ' '; echo; git switch -q main; }
+        try svc/docs/code; try svc/shop/code; try lib/money/code; try ci/test.sh
+      explain: "أهم سطر هو التالت: المكتبة اتغيرت، فالاتنين اللي بيستخدموها اتأثروا. ولو الـ CI نفسه اتغير، كله يتجرب."
+      expect: "docs بس، وبعدها shop بس، وبعدها الاتنين، وبعدها التلاتة."
+    - do: اكتب الـ 3 ملفات وراجعهم.
+      cmd: |
+        mkdir -p .github/workflows
+        cat > .github/workflows/ci.yml <<'EOF'
+        name: ci
+        on: [pull_request]
+        permissions: { contents: read }
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: actions/checkout@v6
+                with: { fetch-depth: 0 }
+              - run: python3 ci/affected.py origin/main | xargs -r -P4 -n1 ci/test.sh
+        EOF
+        cat > .gitlab-ci.yml <<'EOF'
+        test:
+          image: python:3.13
+          variables: { GIT_DEPTH: "0" }
+          rules:
+            - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+          script:
+            - python3 ci/affected.py origin/main | xargs -r -P4 -n1 ci/test.sh
+        EOF
+        cat > azure-pipelines.yml <<'EOF'
+        trigger: none
+        pr: [main]
+        pool: { vmImage: ubuntu-latest }
+        steps:
+          - checkout: self
+            fetchDepth: "0"
+          - script: python3 ci/affected.py origin/main | xargs -r -P4 -n1 ci/test.sh
+            displayName: Test what changed
+        EOF
+        for p in "github-workflows .github/workflows/ci.yml" "gitlab-ci .gitlab-ci.yml" "azure-pipelines azure-pipelines.yml"; do
+          set -- $p; printf '%-17s' "$1"; check-jsonschema --regex-variant nonunicode --builtin-schema "vendor.$1" "$2"
+        done
+        grep -l 'ci/affected.py' .github/workflows/ci.yml .gitlab-ci.yml azure-pipelines.yml | wc -l
+      explain: "السطر المهم واحد في التلاتة. وكلهم محتاجين تاريخ Git كامل، لأن الافتراضي آخر commit بس، والمقارنة هتفشل."
+      expect: "3 مرات `ok` و `3`."
+    - do: شغل السطر ده بنفسك.
+      cmd: |
+        git add -A; git commit -qm "pipelines"; git branch -f base main; git switch -qc feature; echo y >> lib/money/code; git commit -qam "money"
+        time (python3 ci/affected.py base | xargs -r -P4 -n1 ci/test.sh)
+        time (python3 ci/affected.py base | xargs -r -P1 -n1 ci/test.sh) >/dev/null
+      explain: "‏-P4 بيشغل 4 مع بعض. نفس الشغل في نص الوقت."
+      expect: حوالي ثانية بالتوازي، وثانيتين بالدور.
+    - do: احسب أطول طريق في Pipeline كبير.
+      cmd: |
+        cat > ci/critical.py <<'EOF'
+        import functools
+
+        # job: (minutes, needs)
+        jobs = {"lint": (1, []), "unit": (4, []), "build": (6, ["lint"]), "integration": (9, ["build"]), "e2e": (12, ["build"]), "scan": (5, ["build"]), "deploy": (3, ["unit", "integration", "e2e", "scan"])}
+
+
+        def total(jobs):
+            @functools.lru_cache
+            def end(name):
+                minutes, needs = jobs[name]
+                before = max((end(n) for n in needs), default=(0, ()))
+                return before[0] + minutes, before[1] + (name,)
+            return max(end(n) for n in jobs)
+
+
+        def show(title, j):
+            minutes, path = total(j)
+            print(f"{title:<26}{minutes:>3} min   {' > '.join(path)}")
+
+
+        show("now", jobs)
+        show("one after another", {n: (m, list(jobs)[max(0, i - 1):i]) for i, (n, (m, _)) in enumerate(jobs.items())})
+        show("integration twice as fast", {**jobs, "integration": (4.5, ["build"])})
+        show("e2e split in 3", {**jobs, "e2e": (4, ["build"])})
+        EOF
+        python3 ci/critical.py
+      explain: "تسريع integration ماغيرش دقيقة، لأنه مش على الطريق. تقسيم e2e وفر. قيس قبل ما تحسن."
+      expect: "22، و 40، و 22 تاني، وبعدها 19."
+  verify: "بعد تقسيم e2e، مين بقى أطول طريق؟ وإيه الخطوة الجاية؟"
+  troubleshooting:
+    - p: "`fatal: ambiguous argument 'origin/main...HEAD'` في الـ CI."
+      s: "الـ Clone سطحي. `fetch-depth: 0` أو اعمل fetch لـ main."
+    - p: "الفلترة ماشغلتش حاجة والـ PR مستني Required check للأبد."
+      s: "شغل الـ Job دايمًا وخليه يخلص بسرعة لو مفيش شغل، بدل ما تتخطاه كله."
+  extra: "خلي affected.py يفهم اعتماد على اعتماد (مكتبة معتمدة على مكتبة)."
+  cleanup: |
+    ```Ubuntu
+    deactivate; rm -rf ~/cicd/config
+    ```
+mistakes:
+  - m: "400 سطر منطق جوه YAML."
+    fix: "سكريبتات بأسماء واضحة في `ci/`."
+  - m: "تزود جهاز أكبر قبل ما ترسم الشجرة."
+    fix: "أطول طريق الأول."
+  - m: "فلترة بتنسى المكتبات المشتركة."
+    fix: "اكتب الاعتماد، واختبره زي ما عملنا."
+summary:
+  - الأداة للتوقيت، والسكريبت للشغل.
+  - أطول طريق هو وقتك.
+  - شغل اللي اتأثر بس.
+  - راجع الملف محليًا.
+terms:
+  - { t: Critical Path, ar: "أطول سلسلة Jobs معتمدة على بعض." }
+  - { t: Monorepo, ar: "مستودع واحد لكل المشاريع." }
+  - { t: Path Filter, ar: "تشغيل حسب الملفات اللي اتغيرت." }
+  - { t: Shallow Clone, ar: "نسخة من غير التاريخ الكامل." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: "`needs` في GitHub اسمها إيه في Azure Pipelines؟"
+    options: [dependsOn, pool, condition, trigger]
+    explain: نفس الفكرة.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: سرعت Job من 10 دقايق لـ 5 والـ Pipeline مأثرش. ليه؟
+    options: [مش على أطول طريق, الـ Cache, الأداة بطيئة, خطأ في القياس دايمًا]
+    explain: فيه حاجة تانية أطول شغالة جنبه.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: مكتبة مشتركة اتعدلت، والـ CI اختبرها هي بس، وخدمة وقعت. الناقص؟
+    options: [اختبار كل اللي معتمد عليها, Runner أكبر, Lint, Tag]
+    explain: الفلترة لازم تعرف الاعتماد.
+  - kind: bug
+    level: 3
+    ref: 3
+    q: "affected.py بيفشل في الـ CI وشغال عندك. ليه؟"
+    code: |
+      - uses: actions/checkout@v6
+      - run: python3 ci/affected.py origin/main
+    options: ["الـ Clone فيه آخر commit بس", "python ناقص", "الاسم غلط", "محتاج secrets"]
+    explain: "`with: { fetch-depth: 0 }`."
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: أحسن حاجة تخليك تنقل من أداة لأداة بسهولة؟
+    options: [الشغل في سكريبتات, ملفات YAML طويلة, Plugins كتير, تسميات بالعربي]
+    explain: بتغير الغلاف بس.
+  - kind: order
+    level: 2
+    ref: 2
+    q: رتب خطوات التسريع.
+    items: [متشغلش الزيادة, وازي, Cache, جهاز أكبر]
+    explain: الأرخص والأكبر أثر الأول.
+  - kind: tf
+    level: 1
+    ref: 4
+    q: لازم تعمل Push عشان تعرف إن ملف الـ Pipeline شكله غلط.
+    answer: false
+    explain: Schema و Linter على جهازك.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: "`agent` في Jenkins تقابل إيه في GitLab؟"
+    options: [tags, script, rules, include]
+    explain: اختيار الجهاز.
+exercise:
+  q: "اكتب `azure-pipelines.yml` بـ 3 Jobs: ‏lint ثم test و scan بالتوازي، والكل بسكريبتات."
+  answer: |
+    ```yaml
+    trigger: [main]
+    pool: { vmImage: ubuntu-latest }
+    jobs:
+      - job: lint
+        steps: [{ script: ./ci/lint.sh }]
+      - job: test
+        dependsOn: lint
+        steps: [{ script: ./ci/test.sh }]
+      - job: scan
+        dependsOn: lint
+        steps: [{ script: ./ci/scan.sh }]
+    ```
+
+    الاتنين معتمدين على lint ومش على بعض، فبيشتغلوا سوا (لو عندك أكتر من Parallel job).
+sources:
+  - { t: "Azure Pipelines key concepts", url: "https://learn.microsoft.com/azure/devops/pipelines/get-started/key-pipelines-concepts" }
+  - { t: "Migrating to GitHub Actions", url: "https://docs.github.com/actions/migrating-to-github-actions" }

@@ -1,0 +1,320 @@
+id: cloud-16
+course: azure
+title: "Azure: الأجهزة والشبكات"
+en: Azure VMs and networking
+level: intermediate
+minutes: 30
+topics: [Azure Virtual Machines, Azure Networking]
+prereqs: [cloud-15, cloud-07]
+objectives:
+  - تكتب شبكة و VM خاصة بـ Bicep
+  - تقرا قواعد NSG بالأولوية وتتوقع النتيجة
+  - تختار بين Availability zone و Scale set
+  - تعرف توصل لـ VM من غير Public IP
+simple: |
+  الـ NSG زي حارس معاه لستة مرقمة. بيقرا من أصغر رقم، وأول سطر ينطبق عليك بيتنفذ ومبيكملش. فلو سطر 100 بيقول "ممنوع كله"، السطر 200 "اسمح لأحمد" ملوش لازمة.
+why: |
+  أكتر سؤال هيجيلك على Azure: "ليه مش عارف أوصل للـ VM؟". وفي 9 من 10 الإجابة في NSG أو الـ Route.
+where: |
+  - أي تطبيق على VM.
+  - توصيل فرع الشركة بالـ Cloud.
+example: |
+  مهندس قفل الـ VM من جوه بـ `shutdown`، وآخر الشهر الفاتورة زي ما هي. حالة الـ VM كانت `Stopped` مش `Stopped (deallocated)`. لازم `az vm deallocate` عشان الجهاز يرجع لـ Azure والعداد يقف.
+sections:
+  - h: الشبكة
+    md: |
+      **VNet** فيها Subnets، بنفس حسابات CIDR. الفروق عن AWS:
+
+      - الـ Subnet بتغطي كل الـ Zones، مش Zone واحدة.
+      - Azure بتحجز 5 عناوين في كل Subnet.
+      - **NSG** بتتحط على الـ Subnet أو كارت الشبكة أو الاتنين. ولو الاتنين، لازم الاتنين يسمحوا.
+      - **Application Security Group:** اسم لمجموعة VMs تستخدمه بدل العناوين.
+  - h: قواعد NSG
+    md: |
+      رقم أولوية من 100 لـ 4096، والأصغر الأول. وفيه قواعد جاهزة في الآخر مبتتمسحش:
+    diagram:
+      type: table
+      title: القواعد الافتراضية للدخول
+      head: [Priority, الاسم, الأثر]
+      rows:
+        - ["65000", "AllowVnetInBound", "أي حد جوه الـ VNet مسموح!"]
+        - ["65001", "AllowAzureLoadBalancerInBound", "فحص الـ Load balancer"]
+        - ["65500", "DenyAllInBound", "الباقي ممنوع"]
+  - h: الـ VM
+    md: |
+      الاسم بيقول الحجم: `Standard_D2s_v5` يعني عيلة D، و 2 vCPU، و s يعني Premium disk، والجيل 5. وعيلة **B** زي t في AWS.
+
+      - **Availability zone:** اختار Zone لكل VM.
+      - **Scale set:** مجموعة بتكبر وتصغر، زي ASG.
+      - **custom data:** ‏cloud-init زي EC2.
+      - **Managed identity** بدل المفاتيح.
+  - h: الدخول من غير Public IP
+    md: |
+      1. **Azure Bastion:** ‏SSH و RDP من المتصفح. بيتحاسب بالساعة.
+      2. `az ssh vm` بهوية Entra ID.
+      3. `az vm run-command invoke` لأمر واحد سريع.
+  - h: الربط والتوزيع
+    md: |
+      - **VNet peering:** شبكتين يكلموا بعض. مش متعدي: ‏A مع B و B مع C مش معناها A مع C.
+      - **Private endpoint:** خدمة زي Storage بعنوان جوه شبكتك.
+      - **Load Balancer** (طبقة 4)، و **Application Gateway** (7 جوه Region)، و **Front Door** (7 حوالين العالم).
+      - **NAT Gateway** للخروج. الشبكات الجديدة من غيره مالهاش خروج تلقائي للإنترنت، فخطط له.
+commands:
+  - c: az vm list -d
+    ex: az vm list -d -o table
+    d: "الـ VMs وحالتها. دور على `VM stopped` من غير deallocated."
+  - c: az vm deallocate
+    ex: az vm deallocate -g rg-shop-dev -n web01
+    d: إيقاف والعداد يقف.
+  - c: az network watcher test-ip-flow
+    d: "بيقولك أنهي قاعدة NSG منعت أو سمحت. أول أداة عند العطل."
+  - c: az vm run-command invoke
+    ex: "az vm run-command invoke -g rg -n web01 --command-id RunShellScript --scripts 'systemctl status nginx'"
+    d: أمر من غير SSH.
+lab:
+  title: شبكة، وحارس، و VM خاصة
+  goal: "هتكتب VNet و NSG و VM من غير Public IP بـ Bicep، وتعمل محاكي بيقرا الـ ARM ويقولك مين يعدي وبأنهي قاعدة، وتكتشف ثغرة."
+  tools: [WSL Ubuntu, Bicep, Python 3]
+  needs: ["Bicep من درس cloud-15"]
+  minutes: 35
+  steps:
+    - do: اكتب الملف.
+      cmd: |
+        export PATH="$HOME/.local/bin:$PATH"; mkdir -p ~/cloud/az-vm && cd ~/cloud/az-vm
+        cat > cloud-init.yaml <<'EOF'
+        #cloud-config
+        package_update: true
+        packages: [nginx]
+        runcmd:
+          - systemctl enable --now nginx
+        EOF
+        cat > main.bicep <<'EOF'
+        param location string = resourceGroup().location
+        @description('Public key text, never a password')
+        param sshKey string
+        param adminUser string = 'ops'
+
+        resource nsg 'Microsoft.Network/networkSecurityGroups@2024-05-01' = {
+          name: 'nsg-app'
+          location: location
+          properties: {
+            securityRules: [
+              { name: 'web-from-lb', properties: { priority: 100, direction: 'Inbound', access: 'Allow', protocol: 'Tcp', sourceAddressPrefix: '10.60.0.0/24', sourcePortRange: '*', destinationAddressPrefix: '*', destinationPortRange: '80' } }
+              { name: 'ssh-from-bastion', properties: { priority: 110, direction: 'Inbound', access: 'Allow', protocol: 'Tcp', sourceAddressPrefix: '10.60.9.0/26', sourcePortRange: '*', destinationAddressPrefix: '*', destinationPortRange: '22' } }
+            ]
+          }
+        }
+
+        resource vnet 'Microsoft.Network/virtualNetworks@2024-05-01' = {
+          name: 'vnet-shop'
+          location: location
+          properties: {
+            addressSpace: { addressPrefixes: ['10.60.0.0/16'] }
+            subnets: [
+              { name: 'lb', properties: { addressPrefix: '10.60.0.0/24' } }
+              { name: 'app', properties: { addressPrefix: '10.60.1.0/24', networkSecurityGroup: { id: nsg.id }, defaultOutboundAccess: false } }
+              { name: 'AzureBastionSubnet', properties: { addressPrefix: '10.60.9.0/26' } }
+            ]
+          }
+
+          resource app 'subnets' existing = { name: 'app' }
+        }
+
+        resource nic 'Microsoft.Network/networkInterfaces@2024-05-01' = {
+          name: 'nic-web01'
+          location: location
+          properties: {
+            ipConfigurations: [{ name: 'main', properties: { subnet: { id: vnet::app.id }, privateIPAllocationMethod: 'Dynamic' } }]
+          }
+        }
+
+        resource vm 'Microsoft.Compute/virtualMachines@2024-07-01' = {
+          name: 'web01'
+          location: location
+          zones: ['1']
+          identity: { type: 'SystemAssigned' }
+          properties: {
+            hardwareProfile: { vmSize: 'Standard_B2s' }
+            storageProfile: {
+              imageReference: { publisher: 'Canonical', offer: 'ubuntu-24_04-lts', sku: 'server', version: 'latest' }
+              osDisk: { createOption: 'FromImage', managedDisk: { storageAccountType: 'StandardSSD_LRS' } }
+            }
+            osProfile: {
+              computerName: 'web01'
+              adminUsername: adminUser
+              customData: loadFileAsBase64('cloud-init.yaml')
+              linuxConfiguration: {
+                disablePasswordAuthentication: true
+                ssh: { publicKeys: [{ path: '/home/${adminUser}/.ssh/authorized_keys', keyData: sshKey }] }
+              }
+            }
+            networkProfile: { networkInterfaces: [{ id: nic.id }] }
+          }
+        }
+
+        output privateIp string = nic.properties.ipConfigurations[0].properties.privateIPAddress
+        EOF
+        bicep build main.bicep && jq -r '.resources[].type' main.json
+      explain: "مفيش `publicIPAddresses` خالص. و `loadFileAsBase64` بيحط ملف cloud-init جوه الـ Template."
+      expect: "4 موارد من غير تحذيرات."
+    - do: اكتب المحاكي.
+      cmd: |
+        cat > flow.py <<'EOF'
+        import ipaddress
+        import json
+        import sys
+
+        VNET = ipaddress.ip_network("10.60.0.0/16")
+        DEFAULTS = [(65000, "AllowVnetInBound", "Allow", "VirtualNetwork", "*"), (65500, "DenyAllInBound", "Deny", "*", "*")]
+
+
+        def rules(path):
+            for r in json.load(open(path))["resources"]:
+                if r["type"].endswith("networkSecurityGroups"):
+                    for s in r["properties"]["securityRules"]:
+                        p = s["properties"]
+                        yield p["priority"], s["name"], p["access"], p["sourceAddressPrefix"], p["destinationPortRange"]
+
+
+        def source_ok(prefix, ip):
+            if prefix in ("*", "0.0.0.0/0"):
+                return True
+            net = VNET if prefix == "VirtualNetwork" else ipaddress.ip_network(prefix)
+            return ipaddress.ip_address(ip) in net
+
+
+        def port_ok(wanted, port):
+            low, _, high = wanted.partition("-")
+            return wanted == "*" or int(low) <= port <= int(high or low)
+
+
+        ordered = sorted([*rules(sys.argv[1]), *DEFAULTS])
+        for who, ip, port in [("load balancer", "10.60.0.5", 80), ("bastion", "10.60.9.4", 22), ("internet", "41.33.1.1", 22), ("other subnet", "10.60.5.7", 22)]:
+            hit = next(r for r in ordered if source_ok(r[3], ip) and port_ok(r[4], port))
+            print(f"{who:<14}{ip:<11}{port:<4}{hit[2]:<6}by {hit[0]} {hit[1]}")
+        EOF
+        python3 flow.py main.json
+      explain: "أول قاعدة تنطبق بتكسب. والسطر الأخير مفاجأة: أي Subnet تانية جوه الـ VNet تقدر تعمل SSH، بسبب القاعدة 65000."
+      expect: "الإنترنت Deny، و `other subnet` بـ **Allow by 65000**."
+    - do: اقفل الثغرة، واغلط في الرقم الأول.
+      cmd: |
+        add() {
+          deny="{ name: 'deny-rest', properties: { priority: $1, direction: 'Inbound', access: 'Deny', protocol: '*', sourceAddressPrefix: '*', sourcePortRange: '*', destinationAddressPrefix: '*', destinationPortRange: '*' } }"
+          awk -v rule="      $deny" "/name: 'web-from-lb'/ { print rule } { print }" main.bicep > v2.bicep
+          bicep build v2.bicep && python3 flow.py v2.json
+        }
+        echo "-- priority 90"; add 90
+        echo "-- priority 4000"; add 4000
+      explain: "90 قفل على الكل حتى الـ Load balancer. الموقع كان هيقع. 4000 بعد السماح وقبل 65000، وده المكان الصح."
+      expect: "مع 90 كله Deny. ومع 4000 اتنين Allow واتنين Deny."
+    - do: راجع الحجم والعناوين.
+      cmd: |
+        python3 - <<'EOF'
+        import ipaddress
+        import json
+
+        vnet = next(r for r in json.load(open("main.json"))["resources"] if r["type"].endswith("virtualNetworks"))
+        nets = [(s["name"], ipaddress.ip_network(s["properties"]["addressPrefix"])) for s in vnet["properties"]["subnets"]]
+        for name, n in nets:
+            print(f"{name:<20}{str(n):<16}usable {n.num_addresses - 5}")
+        clash = [(a, b) for i, (a, x) in enumerate(nets) for b, y in nets[i + 1:] if x.overlaps(y)]
+        print("overlaps:", clash or "none")
+        EOF
+      explain: "Azure بتحجز 5 في كل Subnet. و Bastion لازم الاسم ده بالظبط و `/26` أو أكبر."
+      expect: "251 و 251 و 59، و `overlaps: none`."
+  verify: "ضيف في المحاكي طلب من الـ Load balancer على 443. مين هيمنعه؟ وصلحه في الـ Bicep."
+  troubleshooting:
+    - p: "على الحقيقي: `SkuNotAvailable`."
+      s: "الحجم مش متاح في الـ Region أو الـ Zone لاشتراكك. `az vm list-skus -l westeurope --size Standard_B -o table`."
+    - p: مش عارف توصل ومفيش قاعدة بتمنع.
+      s: "شوف الـ NSG التانية (الـ Subnet والـ NIC)، وبعدها الـ Firewall جوه الـ VM، وبعدها الخدمة نفسها."
+  extra: "حول الـ VM لـ Scale set من 2 لـ 6 مع قاعدة CPU في Bicep، وابنيه بس."
+  cleanup: |
+    ```Ubuntu
+    rm -r ~/cloud/az-vm
+    ```
+  cost: |
+    اللي بيعد بالساعة: الـ VM (إلا وهي deallocated)، و Bastion، و NAT Gateway. والـ Disk والـ Public IP بيفضلوا حتى والـ VM مقفولة. نفذ في Resource group لوحده، وبعدها `az group delete`.
+
+    وفيه Auto-shutdown جاهز لكل VM، شغله على أي جهاز تجربة.
+mistakes:
+  - m: "تقفل الـ VM من جوه وتفتكر العداد وقف."
+    fix: "`az vm deallocate`."
+  - m: قاعدة SSH من `*` "مؤقتًا".
+    fix: "Bastion أو Entra ID SSH، أو Just-in-time."
+  - m: تنسى إن الـ VNet كلها مسموحة بـ 65000.
+    fix: "Deny صريح بـ 4000 أو أعلى شوية، والسماح قبله."
+summary:
+  - أصغر رقم الأول، وأول تطابق بيكسب.
+  - "`AllowVnetInBound` بيسمح لكل الجيران."
+  - deallocated مش stopped.
+  - test-ip-flow قبل التخمين.
+terms:
+  - { t: VNet, ar: "شبكة خاصة على Azure." }
+  - { t: NSG, ar: "قايمة قواعد دخول وخروج بأولويات." }
+  - { t: Deallocate, ar: "إيقاف بيرجع الجهاز لـ Azure وبيوقف حسابه." }
+  - { t: Azure Bastion, ar: "دخول لـ VMs خاصة من المتصفح." }
+  - { t: Scale Set, ar: "مجموعة VMs بتكبر وتصغر." }
+quiz:
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: "100 Deny كله، و 200 Allow 443. الـ 443 هيعدي؟"
+    options: ["لأ، 100 اتنفذت الأول", "آه، الأخص بيكسب", "آه، Allow بيكسب", "حسب الـ VM"]
+    explain: الرقم الأصغر الأول.
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: أنهي حالة مبتدفعش فيها على الجهاز؟
+    options: [Stopped (deallocated), Stopped, Running, Restarting]
+    explain: الـ Disk لسه بيتحاسب.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: "Subnet ‏/28 على Azure فيها كام عنوان ليك؟"
+    options: ["11", "16", "14", "13"]
+    explain: ‏16 ناقص 5.
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: A مربوطة بـ B، و B بـ C. ‏A مش شايفة C. ليه؟
+    options: [الـ Peering مش متعدي, NSG دايمًا, الـ Region, DNS]
+    explain: زي AWS بالظبط.
+  - kind: tf
+    level: 2
+    ref: 0
+    q: لو فيه NSG على الـ Subnet وواحدة على الـ NIC، لازم الاتنين يسمحوا.
+    answer: true
+    explain: أي Deny بيوقف.
+  - kind: mcq
+    level: 1
+    ref: 3
+    q: دخول SSH لـ VM من غير Public IP؟
+    options: [Azure Bastion, تفتح 22 للكل, Front Door, ZRS]
+    explain: أو az ssh بهوية Entra.
+  - kind: scenario
+    level: 3
+    ref: 1
+    q: VM في Subnet تانية وصلت لقاعدة البيانات مع إنك ما كتبتش أي Allow. ليه؟
+    options: [القاعدة 65000 بتسمح لكل الـ VNet, باج, الـ Load balancer, الـ Zone]
+    explain: محتاج Deny صريح.
+  - kind: command
+    level: 2
+    ref: 2
+    q: "وقف `web01` في `rg-a` بحيث العداد يقف."
+    accept: ["az vm deallocate -g rg-a -n web01", "az vm deallocate --resource-group rg-a --name web01"]
+    explain: "`az vm stop` لوحدها مش كفاية."
+exercise:
+  q: "اكتب قواعد NSG لـ Subnet قاعدة بيانات: ‏5432 من Subnet التطبيق `10.60.1.0/24` بس، والباقي ممنوع حتى من جوه الـ VNet."
+  answer: |
+    ```bicep
+    securityRules: [
+      { name: 'pg-from-app', properties: { priority: 100, direction: 'Inbound', access: 'Allow', protocol: 'Tcp', sourceAddressPrefix: '10.60.1.0/24', sourcePortRange: '*', destinationAddressPrefix: '*', destinationPortRange: '5432' } }
+      { name: 'deny-rest', properties: { priority: 4000, direction: 'Inbound', access: 'Deny', protocol: '*', sourceAddressPrefix: '*', sourcePortRange: '*', destinationAddressPrefix: '*', destinationPortRange: '*' } }
+    ]
+    ```
+
+    لو قاعدة مُدارة من Azure بـ Private endpoint، راجع إن سياسات NSG متفعلة على الـ Subnet بتاعته.
+sources:
+  - { t: "Network security groups overview", url: "https://learn.microsoft.com/azure/virtual-network/network-security-groups-overview" }
+  - { t: "Azure VM states and billing", url: "https://learn.microsoft.com/azure/virtual-machines/states-billing" }

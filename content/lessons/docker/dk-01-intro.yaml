@@ -1,0 +1,178 @@
+id: dk-01
+title: يعني إيه Container وليه مش VM؟
+en: Containers vs virtual machines
+level: beginner
+minutes: 20
+topics: [Introduction to Containers, Containers vs Virtual Machines]
+objectives:
+  - تشرح الـ Container لحد مش تقني في جملتين
+  - تفرق بينه وبين الـ Virtual Machine وامتى تختار كل واحد
+  - تعرف الـ Namespaces و cgroups بيعملوا إيه
+  - تثبت بنفسك إن العزل حاجة موجودة في Linux أصلًا
+simple: |
+  الـ VM زي **عمارة لكل عيلة**: أساسات وسباكة وكهربا كاملة لكل واحدة. أمان جدًا بس غالي وبطيء في البنا.
+
+  الـ Container زي **شقق في عمارة واحدة**: كل شقة بابها وعفشها لوحدها، بس الأساسات مشتركة. الأساسات دي هي الـ **Linux Kernel**.
+why: |
+  "شغال عندي ومش شغال على السيرفر" بيحصل لأن جهازك فيه إصدارات ومكتبات غير السيرفر. الـ Container بيشيل التطبيق ومعاه كل اللي محتاجه في علبة واحدة، فبيشتغل بنفس الشكل عندك وعند زميلك وعلى الإنتاج.
+where: |
+  - تشغيل PostgreSQL أو Redis على جهازك في ثواني من غير تسطيب.
+  - CI/CD: كل Job بيبدأ في بيئة نضيفة.
+  - Kubernetes كله مبني على تشغيل Containers.
+example: |
+  مبرمج جديد كان بياخد يومين يجهز جهازه: Python بإصدار معين، و PostgreSQL، و Redis. بعد ما المشروع بقى في Containers، بيكتب أمر واحد ويبدأ شغل بعد 10 دقايق.
+sections:
+  - h: المشكلة اللي اتحلت
+    md: |
+      زمان كان السيرفر الواحد عليه 5 تطبيقات. واحد عاوز Python 3.8 والتاني 3.12، ولو حدثت مكتبة لواحد كسرت التاني.
+
+      الحل الأول كان VM لكل تطبيق: عزل ممتاز، بس كل VM فيها نظام تشغيل كامل، جيجات ودقيقة إقلاع. الـ Container إدى نفس الفكرة بحجم أصغر وبداية في أقل من ثانية.
+  - h: الفرق في الطبقات
+    md: |
+      الـ VM بتقلد **جهاز كامل** وليها Kernel خاص. الـ Container **Process عادية** على نفس الـ Kernel، بس النظام بيوريها حتة معزولة.
+    diagram:
+      type: table
+      head: [المقارنة, VM, Container]
+      rows:
+        - [الـ Kernel, خاص بيها, مشترك مع الجهاز]
+        - [البداية, دقيقة أو أكتر, أقل من ثانية غالبًا]
+        - [الحجم, جيجابايتات, ميجابايتات لمئات]
+        - [العزل, أقوى, أخف لأن الـ Kernel مشترك]
+        - [نظام مختلف, ينفع Windows على Linux, نفس نوع الـ Kernel بس]
+  - h: Linux بيعمل العزل إزاي؟
+    md: |
+      Docker مخترعش سحر، هو بيرتب مميزات موجودة في الـ Kernel:
+
+      - **Namespaces:** بتحدد الـ Process شايفة إيه. قايمة عمليات خاصة، وشبكة خاصة، واسم جهاز خاص.
+      - **cgroups:** بتحدد تستهلك قد إيه. مثلًا 512 ميجا RAM ونواة واحدة.
+      - **نظام ملفات من طبقات:** كل Container شايف ملفاته هو، جاية من Image.
+
+      في الـ Lab هتعمل العزل ده بأمر Linux واحد من غير Docker خالص.
+  - h: طيب أختار إيه؟
+    md: |
+      - تطبيق ويب أو API أو أداة CI: **Container**.
+      - محتاج Windows و Linux على نفس الجهاز، أو Kernel مختلف، أو عزل قوي بين عملاء مش بيثقوا في بعض: **VM**.
+      - الأكثر في الواقع: **الاتنين**. Containers شغالة جوه VMs في الـ Cloud.
+
+      > على Windows، الـ Docker بيشغل Linux Containers جوه WSL 2، اللي هو أصلًا VM خفيفة. عشان كده محتاج WSL.
+commands:
+  - c: unshare
+    ex: sudo unshare --pid --fork --mount-proc bash
+    d: "بيشغل برنامج في Namespace جديد. أداة تعليمية، مش هتستخدمها كل يوم."
+  - c: lsns
+    d: "بيعرض الـ Namespaces الموجودة على النظام ومين جواها."
+  - c: uname -r
+    d: "إصدار الـ Kernel. لو كتبته جوه Container هتلاقي نفس إصدار الجهاز."
+lab:
+  title: اعمل "Container" بإيدك من غير Docker
+  goal: هتشوف الـ Namespaces بعينك، ولما نوصل لـ Docker هتبقى عارف إيه اللي بيحصل ورا الستارة.
+  tools: [WSL Ubuntu]
+  minutes: 15
+  steps:
+    - do: شوف كام عملية شغالة على جهازك.
+      cmd: |
+        ps -e | wc -l
+        hostname
+      explain: رقم كبير لأنك شايف كل عمليات النظام.
+      expect: عشرات السطور، واسم جهازك.
+    - do: افتح Shell في PID Namespace جديد واسأل نفس السؤال.
+      cmd: |
+        sudo unshare --pid --fork --mount-proc bash -c 'echo "my PID is $$"; ps -e'
+      explain: "`--pid` قايمة عمليات جديدة، و `--mount-proc` عشان `ps` تقرا القايمة الجديدة."
+      expect: "`my PID is 1`، و `ps` شايفة نفسها بس، من غير أي عملية تانية من الجهاز."
+    - do: اعزل اسم الجهاز كمان.
+      cmd: |
+        sudo unshare --uts bash -c 'hostname my-container; hostname'
+        hostname
+      explain: "الـ UTS Namespace خاص بالاسم. غيرناه جوه بس."
+      expect: "`my-container`، وبعدها اسم جهازك الأصلي زي ما هو."
+    - do: اعزل الشبكة.
+      cmd: |
+        sudo unshare --net ip -br a
+      explain: "شبكة جديدة فاضية فيها `lo` مقفول بس. Docker بعد كده بيوصل سلك افتراضي بينها وبين الجهاز."
+      expect: "سطر واحد `lo DOWN`."
+    - do: اتأكد إن الـ Kernel واحد.
+      cmd: |
+        uname -r
+        sudo unshare --pid --fork --uts --mount-proc uname -r
+      explain: العزل في اللي بتشوفه، مش في الـ Kernel.
+      expect: نفس الإصدار مرتين. ده هو الفرق الجوهري عن الـ VM.
+  verify: "تقدر تقول: الـ Process كانت PID كام بره وجوه؟ وليه الـ Kernel واحد؟"
+  troubleshooting:
+    - p: "`unshare failed: Operation not permitted`"
+      s: "نسيت `sudo`، أو أنت جوه Container أصلًا."
+  extra: "شغل `lsns` وشوف الأنواع: pid و net و mnt و uts و ipc و user و cgroup. كل واحد بيعزل إيه؟"
+mistakes:
+  - m: تفتكر إن الـ Container هي VM صغيرة.
+    fix: "دي Process بحدود. لو الـ Process الأساسية وقفت، الـ Container وقف."
+  - m: تفتكر إنه معزول 100% زي الـ VM.
+    fix: الـ Kernel مشترك، فمتشغلش صور مش واثق فيها، ومتشغلش كـ root من غير داعي.
+summary:
+  - الـ Container عملية معزولة ومعاها ملفاتها.
+  - الـ VM ليها Kernel خاص، والـ Container بيستخدم Kernel الجهاز.
+  - Namespaces بتحدد يشوف إيه، و cgroups ياخد قد إيه.
+  - غالبًا بنستخدم الاتنين مع بعض.
+terms:
+  - { t: Container, ar: "عملية معزولة شغالة من Image." }
+  - { t: Namespace, ar: "ميزة في Linux بتعزل اللي العملية شايفاه." }
+  - { t: cgroups, ar: "ميزة بتحدد استهلاك الموارد." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: أهم فرق بين الـ Container والـ VM؟
+    options: [الـ Container بيستخدم Kernel الجهاز نفسه, الـ Container مجاني والـ VM لأ, الـ VM أسرع في البداية, الـ Container بيشتغل على Windows بس]
+    explain: ومنه جاي كل فرق تاني في الحجم والسرعة والعزل.
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: إيه اللي بيمنع Container ياكل كل الـ RAM؟
+    options: [cgroups, Namespaces, DNS, SSH]
+    explain: Namespaces للرؤية، و cgroups للكمية.
+  - kind: tf
+    level: 1
+    ref: 1
+    q: كل Container جواه Linux Kernel خاص بيه.
+    answer: false
+    explain: "`uname -r` جوه وبره نفس النتيجة."
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: محتاج تشغل برنامج Windows قديم على سيرفر Linux. تختار؟
+    options: [VM, Container, الاتنين زي بعض, Namespace]
+    explain: محتاج Kernel مختلف، وده شغل VM.
+  - kind: scenario
+    level: 1
+    ref: 3
+    q: فريق عاوز 20 نسخة من API تقوم في ثواني وتتقفل. تختار؟
+    options: [Containers, 20 VM, 20 جهاز, جدول cron]
+    explain: السرعة والحجم الصغير هما ميزة الـ Containers.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: ليه Docker على Windows محتاج WSL 2؟
+    options: [عشان Linux Containers محتاجة Linux Kernel, عشان الألوان, عشان الـ RAM, عشان الترخيص]
+    explain: WSL 2 بيوفر Kernel حقيقي.
+  - kind: code
+    level: 2
+    ref: 2
+    q: ليه الرقم 1؟
+    code: |
+      $ sudo unshare --pid --fork --mount-proc bash -c 'echo $$'
+      1
+    options: [لأنها أول عملية في PID Namespace جديد, لأن مفيش عمليات تانية على الجهاز, لأنها root, لأن bash دايمًا 1]
+    explain: بره ليها رقم تاني عادي.
+  - kind: tf
+    level: 2
+    ref: 1
+    q: عزل الـ Container أقوى من عزل الـ VM.
+    answer: false
+    explain: ثغرة في الـ Kernel المشترك ممكن تأثر على الكل.
+exercise:
+  q: "مديرك بيسأل: عندنا 6 VMs كل واحدة عليها تطبيق صغير وبتستهلك 5% من الـ CPU. إزاي الـ Containers توفر، وإيه اللي هتخسره؟"
+  answer: |
+    **التوفير:** نشغل الـ 6 كـ Containers على VM واحدة أو اتنين. وفرنا 4 أنظمة تشغيل بتاخد RAM وتحديثات وفلوس.
+
+    **المقابل:** عزل أخف بينهم، والـ VM لو وقعت بيقع عليها أكتر من تطبيق، عشان كده بنخليهم اتنين على الأقل. والفريق محتاج يتعلم يبني Images ويراقب Containers.
+sources:
+  - { t: "What is a container? (Docker Docs)", url: "https://docs.docker.com/get-started/docker-concepts/the-basics/what-is-a-container/" }

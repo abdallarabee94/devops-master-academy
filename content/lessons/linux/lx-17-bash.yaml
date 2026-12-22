@@ -1,0 +1,306 @@
+id: lx-17
+title: أساسيات Bash Scripting
+en: Bash fundamentals
+level: intermediate
+minutes: 40
+topics: [Bash Fundamentals]
+objectives:
+  - تكتب سكريبت بمتغيرات وشروط وحلقات ودوال
+  - تتعامل مع Exit Codes وتخلي السكريبت يقف عند الخطأ
+  - تتجنب أشهر أخطاء التنصيص
+  - تفحص سكريبتك بـ shellcheck
+simple: |
+  السكريبت هو ملف فيه نفس الأوامر اللي بتكتبها بإيدك، والكمبيوتر بينفذها بالترتيب. زي وصفة أكل: اللي كتبها مرة أي حد يعملها 100 مرة وتطلع زي بعض.
+why: |
+  أي حاجة عملتها مرتين بإيدك هتعملها التالتة وفي نص الليل وهتغلط فيها. Bash موجود على كل سيرفر، وهو اللغة اللي جوه خطوات CI/CD، و Dockerfiles، وسكريبتات التجهيز.
+where: |
+  - سكريبت Backup أو Deploy.
+  - خطوات `run` في GitHub Actions.
+  - `entrypoint.sh` جوه Containers.
+example: |
+  سكريبت نشر كان فيه `cd /var/www/$APP` وبعدها `rm -rf *`. يوم ما المتغير `APP` كان فاضي، دخل على `/var/www` ومسح كل المواقع. سطر واحد في الأول، `set -euo pipefail`، كان هيوقفه قبل ما يبدأ.
+sections:
+  - h: الشكل الأساسي
+    md: |
+      ```bash
+      #!/bin/bash
+      set -euo pipefail
+
+      name="${1:-world}"
+      echo "Hello $name"
+      ```
+
+      - السطر الأول **shebang**: مين هيشغل الملف.
+      - `$1` أول قيمة بعد اسم السكريبت، و `$2` التانية، و `$#` عددهم، و `"$@"` كلهم.
+      - `${1:-world}` لو مفيش قيمة استخدم world.
+
+      سطر الأمان:
+
+      - `-e` اقف عند أول أمر يفشل.
+      - `-u` اقف لو استخدمت متغير مش متعرف.
+      - `-o pipefail` الـ Pipe يعتبر فاشل لو أي جزء فيه فشل.
+  - h: التنصيص
+    md: |
+      - `"$var"` القيمة زي ما هي، حتى لو فيها مسافات. **استخدمها دايمًا.**
+      - `$var` من غير تنصيص بتتقسم على المسافات.
+      - `'$var'` نص حرفي من غير ترجمة.
+      - `$(command)` نتيجة أمر: `today=$(date +%F)`.
+      - `$((a + 1))` حساب.
+
+      ملف اسمه `my file.txt` مع `rm $f` هيحاول يمسح `my` و `file.txt`. ومع `rm "$f"` شغال صح.
+  - h: الشروط
+    md: |
+      كل أمر بيرجع **Exit Code**: صفر نجاح، وأي رقم تاني فشل. و `if` بتبص على الرقم ده:
+
+      ```bash
+      if [[ -f "$file" ]]; then
+        echo "موجود"
+      elif [[ -d "$file" ]]; then
+        echo "ده مجلد"
+      else
+        echo "مش موجود"; exit 1
+      fi
+      ```
+
+      ولأن أي أمر بيرجع كود، تقدر تكتب `if grep -q ERROR app.log; then`.
+    diagram:
+      type: table
+      title: اختبارات بتتكرر
+      head: [الاختبار, صح لما]
+      rows:
+        - ["-f path", ملف موجود]
+        - ["-d path", مجلد موجود]
+        - ["-z \"$x\"", المتغير فاضي]
+        - ["\"$a\" == \"$b\"", النصين زي بعض]
+        - ["$n -gt 80", الرقم أكبر من 80]
+  - h: الحلقات والدوال
+    md: |
+      ```bash
+      for host in web1 web2 db1; do
+        echo "checking $host"
+      done
+
+      while read -r line; do
+        echo "-> $line"
+      done < servers.txt
+
+      log() { echo "$(date +%T) $*"; }
+      log "started"
+      ```
+
+      - `for f in *.log` بتلف على الملفات بأمان. متكتبش `for f in $(ls)`.
+      - جوه الدالة استخدم `local` للمتغيرات، و `return` للكود.
+  - h: عادات بتفرق
+    md: |
+      - رسايل الخطأ تروح لـ stderr: `echo "failed" >&2`.
+      - نضف بعدك حتى لو حصل خطأ: `trap 'rm -rf "$tmp"' EXIT`.
+      - شغل بالتتبع: `bash -x script.sh` يطبع كل سطر قبل تنفيذه.
+      - افحص بـ `shellcheck script.sh`، بيلقط أخطاء التنصيص والمنطق.
+      - لو السكريبت عدى 100 سطر أو فيه JSON كتير، Python غالبًا أريح.
+commands:
+  - c: bash -x
+    ex: bash -x deploy.sh
+    d: بيشغل السكريبت ويطبع كل أمر بعد ما المتغيرات تتبدل.
+  - c: bash -n
+    ex: bash -n deploy.sh
+    d: بيفحص تركيب الجمل من غير ما ينفذ.
+  - c: shellcheck
+    ex: shellcheck deploy.sh
+    d: "بيطلع أخطاء وتحذيرات بشرح. تسطيبه: `sudo apt install shellcheck`."
+  - c: read
+    ex: read -rp "Your name? " name
+    d: "بياخد مدخل من المستخدم. `-r` عشان الـ backslash ميتترجمش."
+lab:
+  title: اكتب أداة healthcheck حقيقية
+  goal: هتبني سكريبت بيفحص السيرفر ويرجع Exit Code صح، وتلاقي فيه Bug تنصيص وتصلحه بـ shellcheck.
+  tools: [WSL Ubuntu]
+  minutes: 35
+  steps:
+    - do: ابدأ بالهيكل.
+      cmd: |
+        mkdir -p ~/bash-lab && cd ~/bash-lab
+        cat > check.sh <<'EOF'
+        #!/bin/bash
+        set -euo pipefail
+
+        limit="${1:-90}"
+        failed=0
+
+        log() { echo "$(date +%T) $*"; }
+
+        check_disk() {
+          local used
+          used=$(df --output=pcent / | tail -n 1 | tr -dc '0-9')
+          if [[ "$used" -gt "$limit" ]]; then
+            log "FAIL disk ${used}% > ${limit}%"
+            failed=1
+          else
+            log "OK   disk ${used}%"
+          fi
+        }
+
+        check_cmd() {
+          if command -v "$1" > /dev/null; then
+            log "OK   $1 installed"
+          else
+            log "FAIL $1 missing"
+            failed=1
+          fi
+        }
+
+        check_disk
+        for tool in git curl jq; do
+          check_cmd "$tool"
+        done
+
+        exit "$failed"
+        EOF
+        chmod +x check.sh
+      explain: "`tr -dc '0-9'` بتشيل أي حاجة غير الأرقام. و `command -v` بترجع نجاح لو الأمر موجود."
+    - do: شغله وشوف الـ Exit Code.
+      cmd: |
+        ./check.sh && echo "server healthy" || echo "server has problems"
+      explain: "`&&` بتتنفذ عند النجاح، و `||` عند الفشل. ده بالظبط اللي CI بيعمله."
+      expect: سطور OK و FAIL حسب اللي متسطب عندك، وبعدها الحكم.
+    - do: خليه يفشل بقصد بحد صغير جدًا.
+      cmd: |
+        ./check.sh 0 || echo "exit code was $?"
+      explain: "الـ 0 هو `$1`، يعني أي استهلاك أكبر من صفر هيفشل."
+      expect: "`FAIL disk`، وبعدها `exit code was 1`."
+    - do: اكتب سكريبت فيه Bug شهير.
+      cmd: |
+        cat > count.sh <<'EOF'
+        #!/bin/bash
+        for f in $(ls *.txt); do
+          wc -l $f
+        done
+        EOF
+        printf 'a\nb\n' > "my report.txt"
+        bash count.sh
+      explain: الملف اسمه فيه مسافة، والحلقة هتقسمه نصين.
+      expect: "`my: No such file` و `report.txt: No such file`."
+    - do: خلي shellcheck يقولك المشكلة.
+      cmd: |
+        sudo apt install -y shellcheck > /dev/null
+        shellcheck count.sh
+      explain: كل ملاحظة ليها رقم زي SC2086 تقدر تدور عليه.
+      expect: "ملاحظة على `$(ls ...)` وملاحظة إن `$f` محتاجة تنصيص."
+    - do: صلحه وافحصه تاني.
+      cmd: |
+        cat > count.sh <<'EOF'
+        #!/bin/bash
+        for f in *.txt; do
+          wc -l "$f"
+        done
+        EOF
+        shellcheck count.sh && bash count.sh
+      explain: "`*.txt` بتدي كل اسم كامل، والتنصيص بيحافظ عليه."
+      expect: "`2 my report.txt` من غير أي ملاحظات."
+  verify: "شغل `shellcheck check.sh`. المفروض ميطلعش حاجة. وجرب `./check.sh; echo $?` وتأكد إن الرقم مطابق للنتيجة."
+  troubleshooting:
+    - p: "`$'\\r': command not found`"
+      s: "الملف اتكتب في Windows وفيه نهايات سطور CRLF. حولها بـ `sed -i 's/\\r$//' check.sh`، واختار LF في VS Code."
+    - p: "`[[: not found`"
+      s: "شغلته بـ `sh` مش bash. استخدم `./check.sh` أو `bash check.sh`."
+  cleanup: "`rm -r ~/bash-lab`"
+  extra: "ضيف دالة `check_url` بتاخد عنوان وتفشل لو `curl -fsS --max-time 5` رجع خطأ، وفحصها على localhost."
+mistakes:
+  - m: "تنسى التنصيص حوالين `$var`."
+    fix: "`\"$var\"` دايمًا، وشغل shellcheck."
+  - m: السكريبت يكمل بعد خطوة فشلت.
+    fix: "`set -euo pipefail` في أول كل سكريبت."
+  - m: "`rm -rf \"$DIR/\"` والمتغير ممكن يبقى فاضي."
+    fix: "`rm -rf \"${DIR:?}/\"` بيقف لو فاضي."
+summary:
+  - "ابدأ بـ shebang و `set -euo pipefail`."
+  - "`\"$var\"` بتنصيص دايمًا."
+  - صفر نجاح، وأي رقم تاني فشل.
+  - "`bash -x` للتتبع، و shellcheck للفحص."
+terms:
+  - { t: Shebang, ar: "أول سطر بيحدد البرنامج اللي هيشغل الملف." }
+  - { t: Exit Code, ar: "رقم بيرجعه الأمر، وصفر معناه نجاح." }
+  - { t: trap, ar: "كود بيتنفذ عند إشارة أو نهاية السكريبت." }
+  - { t: Linter, ar: "أداة بتفحص الكود من غير تشغيل، زي shellcheck." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: "`$1` معناها إيه؟"
+    options: [أول قيمة اتكتبت بعد اسم السكريبت, رقم واحد, اسم السكريبت, آخر Exit Code]
+    explain: "اسم السكريبت `$0`، وآخر كود `$?`."
+  - kind: code
+    level: 1
+    ref: 2
+    q: هيطبع إيه؟
+    code: |
+      n=5
+      if [[ $n -gt 10 ]]; then echo big
+      elif [[ $n -gt 3 ]]; then echo medium
+      else echo small; fi
+    options: [medium, big, small, medium وبعدها small]
+    explain: أول شرط صح بيتنفذ والباقي بيتساب.
+  - kind: bug
+    level: 2
+    ref: 1
+    q: ليه السكريبت ده بيقع مع ملف اسمه `my file.txt`؟
+    code: |
+      f="my file.txt"
+      cat $f
+    options: ["`$f` من غير تنصيص فاتقسم نصين", الملف كبير, لازم sudo, cat مش بتقرا txt]
+    explain: "الصح `cat \"$f\"`."
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: "`set -u` بيحمي من إيه؟"
+    options: [استخدام متغير مش متعرف, أمر فشل, تشغيل كـ root, ملفات كبيرة]
+    explain: "زي مثال `rm -rf` مع متغير فاضي."
+  - kind: code
+    level: 2
+    ref: 0
+    q: "من غير `pipefail`، الـ Exit Code بتاع السطر ده إيه؟"
+    code: cat missing.txt | wc -l
+    options: [0 لأن آخر أمر نجح, 1 لأن cat فشلت, "127", مفيش كود]
+    explain: "`pipefail` بتخليه يرجع فشل cat."
+  - kind: command
+    level: 2
+    ref: 4
+    q: "اكتب الأمر اللي يشغل `deploy.sh` ويطبع كل سطر قبل ما ينفذه."
+    accept: ["bash -x deploy.sh", "bash -x ./deploy.sh"]
+    explain: أسرع طريقة تعرف السكريبت وقف فين وبأنهي قيم.
+  - kind: bug
+    level: 2
+    q: "السكريبت شغال على Windows Git Bash، وعلى السيرفر `bad interpreter: /bin/bash^M`. ليه؟"
+    code: "#!/bin/bash^M"
+    options: [نهايات سطور Windows CRLF, bash مش متسطب, محتاج chmod, الملف فاضي]
+    explain: "حولها بـ sed أو dos2unix."
+  - kind: tf
+    level: 2
+    ref: 2
+    q: "`if grep -q ERROR app.log; then` بتنفذ الجزء ده لو الكلمة موجودة."
+    answer: true
+    explain: grep بترجع 0 لو لقت نتيجة.
+exercise:
+  q: "اكتب سكريبت `backup-dir.sh` ياخد مجلد، ويعمل منه `tar.gz` باسم فيه التاريخ في `~/backups`، ويرفض لو المجلد مش موجود، ويحتفظ بآخر 5 نسخ بس."
+  hint: "`ls -1t` بترتب بالأحدث، و `tail -n +6` بتجيب من السادس."
+  answer: |
+    ```bash
+    #!/bin/bash
+    set -euo pipefail
+
+    src="${1:?usage: backup-dir.sh DIR}"
+    dest="$HOME/backups"
+    [[ -d "$src" ]] || { echo "not a directory: $src" >&2; exit 1; }
+
+    mkdir -p "$dest"
+    name=$(basename "$src")
+    file="$dest/$name-$(date +%F-%H%M%S).tar.gz"
+    tar -czf "$file" -C "$(dirname "$src")" "$name"
+    echo "created $file"
+
+    find "$dest" -maxdepth 1 -name "$name-*.tar.gz" | sort -r | tail -n +6 | xargs -r rm --
+    ```
+
+    التاريخ مكتوب من الأكبر للأصغر، فالترتيب الأبجدي هو نفسه ترتيب الوقت.
+sources:
+  - { t: "Bash Reference Manual", url: "https://www.gnu.org/software/bash/manual/bash.html" }
+  - { t: "ShellCheck", url: "https://www.shellcheck.net/" }

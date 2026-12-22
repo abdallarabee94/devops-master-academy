@@ -1,0 +1,244 @@
+id: prog-02
+course: fundamentals
+title: "الـ Operators والشروط، البرنامج بياخد قرار"
+en: Operators and conditions
+level: beginner
+minutes: 25
+topics: [Operators, Conditions]
+prereqs: [prog-01]
+objectives:
+  - تستخدم عمليات الحساب والمقارنة والمنطق
+  - تكتب if و elif و else بترتيب صح
+  - تتجنب أخطاء الحدود
+  - ترجع Exit Code مناسب للحالة
+simple: |
+  حارس البوابة: لو معاك كارت ادخل، لو ضيف سجل اسمك، غير كده ارجع. بيمشي على القايمة من فوق ويقف عند أول واحدة تنطبق.
+
+  `if` و `elif` و `else` هم القايمة دي.
+why: |
+  برنامج من غير شروط بيعمل نفس الحاجة كل مرة. الشرط هو اللي بيخلي السكريبت يقول: لو الـ Disk فوق 90% نبهني، لو الخدمة واقفة شغلها، لو الاختبار فشل وقف النشر.
+where: |
+  - سكريبتات المراقبة.
+  - "`if:` في GitHub Actions و `when:` في Ansible."
+  - حدود التنبيهات.
+example: |
+  سكريبت بيمسح النسخ القديمة لو المساحة أكتر من 90%. الشرط اتكتب `> 90` والمساحة وقفت على 90 بالظبط يومين. محدش اتنبه لحد ما اتملت. الفرق كان علامة `=` واحدة.
+sections:
+  - h: الحساب
+    md: |
+      أغلبها زي ما تتوقع، ودول اللي محتاجين انتباه:
+
+      - `/` بيرجع كسر دايمًا: `7 / 2` بـ `3.5`.
+      - `//` بيرمي الكسر: `7 // 2` بـ `3`.
+      - `%` الباقي: `7 % 2` بـ `1`. مفيد في "كل خامس مرة" وفي زوجي وفردي.
+      - `**` أس: `2 ** 10` بـ `1024`.
+  - h: المقارنة والمنطق
+    md: |
+      المقارنة بترجع `True` أو `False`: `==` و `!=` و `<` و `<=` و `>` و `>=`.
+
+      وبتركبهم بـ `and` و `or` و `not`:
+
+      ```python
+      if status == 200 and seconds < 1:
+      ```
+
+      Python بتقف أول ما النتيجة تبان. في `a and b` لو `a` غلط مش هتبص على `b` أصلًا. بنستغلها كده: `if servers and servers[0] == "web01"`.
+  - h: if و elif و else
+    md: |
+      ```python
+      if used >= 95:
+          level = "critical"
+      elif used >= 80:
+          level = "warning"
+      else:
+          level = "ok"
+      ```
+
+      أول شرط صح بيتنفذ والباقي بيتساب. لو عكست الترتيب وبدأت بـ 80، حالة 97 هتطلع warning.
+    diagram:
+      type: flow
+      title: "used = 97"
+      items:
+        - { t: "used >= 95 ؟", s: "أيوه" }
+        - { t: "level = critical" }
+        - { t: "elif و else", s: "مش هيتبص عليهم" }
+  - h: المسافات جزء من اللغة
+    md: |
+      السطور اللي جوه الـ `if` متزاحة 4 مسافات. لما ترجع لأول السطر يبقى خرجت من الشرط. متخلطش Tab ومسافات.
+  - h: Truthy و Falsy
+    md: |
+      القيم الفاضية بتتعامل كـ False: `0` و `""` و `[]` و `None`. فـ `if errors:` معناها "لو فيه أخطاء".
+
+      خد بالك مع الصفر: لو `0` قيمة صحيحة عندك، اكتب `if count is not None` مش `if count`.
+commands:
+  - c: "sys.exit()"
+    ex: "python3 -c \"import sys; sys.exit(2)\"; echo $?"
+    d: "بيقفل البرنامج برقم. 0 يعني تمام، وأي رقم تاني مشكلة، والـ CI بيفهمه."
+  - c: python3 -i
+    ex: python3 -i check.py
+    d: بيشغل الملف ويسيبك جوه Python تجرب القيم.
+lab:
+  title: فاحص المساحة بـ 3 مستويات
+  goal: هتكتب برنامج بيقرر الحالة ويرجع Exit Code، وتجرب عند الحدود بالظبط.
+  tools: [WSL Ubuntu, Python 3]
+  minutes: 20
+  steps:
+    - do: جرب العمليات.
+      cmd: |
+        python3 -c "
+        print(7 / 2, 7 // 2, 7 % 2, 2 ** 10)
+        print(200 == 200, 200 != 404, not True)
+        print(3661 // 3600, 3661 % 3600 // 60, 3661 % 60)"
+      explain: "السطر الأخير بيحول 3661 ثانية لساعات ودقايق وثواني بالقسمة والباقي."
+      expect: |
+        ```
+        3.5 3 1 1024
+        True True False
+        1 1 1
+        ```
+    - do: اكتب الفاحص، وفيه غلطة ترتيب.
+      cmd: |
+        mkdir -p ~/py && cd ~/py
+        cat > disk.py <<'EOF'
+        import sys
+        used = float(sys.argv[1])
+        if used >= 80:
+            level, code = "warning", 1
+        elif used >= 95:
+            level, code = "critical", 2
+        else:
+            level, code = "ok", 0
+        print(f"{used:.0f}% {level}")
+        sys.exit(code)
+        EOF
+        for n in 50 80 97; do python3 disk.py $n; echo "exit $?"; done
+      explain: "97% طلعت warning. الشرط الأول صح مع أي رقم فوق 80، فالتاني عمره ما هيتنفذ."
+      expect: "`97% warning`، وده غلط."
+    - do: صلح الترتيب، وجرب الحدود بالظبط.
+      cmd: |
+        cat > disk.py <<'EOF'
+        import sys
+        used = float(sys.argv[1])
+        if not 0 <= used <= 100:
+            print("the value must be between 0 and 100")
+            sys.exit(3)
+        if used >= 95:
+            level, code = "critical", 2
+        elif used >= 80:
+            level, code = "warning", 1
+        else:
+            level, code = "ok", 0
+        print(f"{used:.0f}% {level}")
+        sys.exit(code)
+        EOF
+        for n in 0 79.9 80 94.9 95 100 140; do python3 disk.py $n; echo "  exit $?"; done
+      explain: "بنجرب قبل الحد وعنده وبعده. أغلب أخطاء الشروط مستخبية هناك."
+      expect: "`80` بـ warning، و `95` بـ critical، و `140` اترفضت بـ exit 3."
+    - do: وصله بالمساحة الحقيقية.
+      cmd: |
+        used=$(df --output=pcent / | tail -1 | tr -dc 0-9)
+        python3 disk.py "$used" && echo "nothing to do" || echo "someone should look"
+      explain: "Bash بيجيب الرقم، و Python بياخد القرار، و Bash بيتصرف على الـ Exit Code."
+      expect: نسبة جهازك وسطر واحد من الاتنين.
+  verify: "قول من غير تشغيل: النسخة الغلط بتطبع إيه مع 95؟ وبعدها غير الحدود لـ 70 و 90 وجرب 6 أرقام."
+  troubleshooting:
+    - p: "`IndentationError: expected an indented block`"
+      s: السطر اللي بعد النقطتين لازم يبقى متزاح.
+    - p: "79.9 بتظهر 80% وحالتها ok."
+      s: "`:.0f` بيقرب في العرض بس. الشرط شغال على القيمة الحقيقية. اعرض رقم بعد العلامة لو ده بيلخبط."
+  extra: "ضيف قيمة تانية: لو الـ inodes فوق 90% تبقى critical حتى لو المساحة فاضية."
+mistakes:
+  - m: "`if status == 200 or 201`"
+    fix: "دي دايمًا صح لأن `201` لوحدها Truthy. الصح `if status in (200, 201)`."
+  - m: "شروط جوه شروط 5 مستويات."
+    fix: "ابدأ بالحالات الغلط واخرج منها بدري، زي ما عملنا مع `140`."
+summary:
+  - "`//` و `%` بيحلوا مسايل الوقت والتقسيم."
+  - "أول شرط صح بيكسب، فابدأ بالأشد."
+  - اختبر عند الحدود.
+  - "الـ Exit Code بيوصل القرار لبرامج تانية."
+terms:
+  - { t: Operator, ar: "علامة بتعمل عملية زي + و == و and." }
+  - { t: Condition, ar: "سؤال إجابته True أو False." }
+  - { t: Truthy, ar: "قيمة بتتعامل كـ True جوه الشرط." }
+  - { t: Edge case, ar: "حالة عند الحد، وهي أكتر مكان للأخطاء." }
+quiz:
+  - kind: code
+    level: 1
+    ref: 0
+    q: المخرج إيه؟
+    code: |
+      print(17 // 5, 17 % 5)
+    options: ["3 2", "3.4 2", "2 3", "3 5"]
+    explain: 5 في 3 بـ 15، والباقي 2.
+  - kind: bug
+    level: 2
+    ref: 2
+    q: حالة 500 بتطبع client error. ليه؟
+    code: |
+      if code >= 400:
+          print("client error")
+      elif code >= 500:
+          print("server error")
+    options: [الشرط الأوسع مكتوب الأول, "`elif` مش موجودة في Python", ناقص else, "`>=` غلط"]
+    explain: ابدأ بـ 500 وبعدها 400.
+  - kind: bug
+    level: 3
+    ref: 1
+    q: "الشرط ده صح حتى مع 404. ليه؟"
+    code: |
+      if code == 200 or 201:
+          print("ok")
+    options: ["`201` لوحدها بتتحسب True", "ناقص قوسين", "`or` معناها and", "code نص"]
+    explain: "Python بتقراها `(code == 200) or (201)`."
+  - kind: mcq
+    level: 1
+    ref: 4
+    q: أنهي قيمة Falsy؟
+    options: ["`\"\"`", "`\"0\"`", "`-1`", "`[0]`"]
+    explain: "النص `\"0\"` مش فاضي فهو Truthy."
+  - kind: tf
+    level: 2
+    ref: 1
+    q: "في `a and b`، لو `a` بـ False، Python مش بتحسب `b`."
+    answer: true
+    explain: اسمها Short-circuit.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: الحد المطلوب "80 أو أكتر تحذير". أنهي قيم تختبر بيها الأول؟
+    options: ["79.9 و 80 و 80.1", "10 و 50", "0 بس", "100 بس"]
+    explain: قبل الحد وعنده وبعده.
+  - kind: fill
+    level: 1
+    ref: 2
+    q: "الكلمة اللي معناها: لو اللي فوق مش صح، جرب الشرط ده؟"
+    accept: ["elif"]
+    explain: وتقدر تحط منها أي عدد.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: "إزاي تعرف إن دي المحاولة رقم 10 أو 20 أو 30؟"
+    options: ["`n % 10 == 0`", "`n / 10`", "`n // 10 == 0`", "`n == 10`"]
+    explain: الباقي صفر يعني بيقبل القسمة.
+exercise:
+  q: "اكتب `http.py` بياخد كود HTTP ويطبع: success أو redirect أو client error أو server error أو unknown، وبيرجع 0 للنجاح والتحويل و 1 للباقي."
+  answer: |
+    ```python
+    import sys
+    code = int(sys.argv[1])
+    if 200 <= code < 300:
+        name = "success"
+    elif 300 <= code < 400:
+        name = "redirect"
+    elif 400 <= code < 500:
+        name = "client error"
+    elif 500 <= code < 600:
+        name = "server error"
+    else:
+        name = "unknown"
+    print(code, name)
+    sys.exit(0 if name in ("success", "redirect") else 1)
+    ```
+sources:
+  - { t: "Python Tutorial: if Statements", url: "https://docs.python.org/3/tutorial/controlflow.html#if-statements" }

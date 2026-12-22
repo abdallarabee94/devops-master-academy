@@ -1,0 +1,218 @@
+id: cloud-01
+course: fundamentals
+title: يعني إيه Cloud؟ و IaaS و PaaS و SaaS
+en: Introduction to cloud computing
+level: beginner
+minutes: 20
+topics: [Introduction to Cloud Computing, IaaS, PaaS, SaaS]
+objectives:
+  - تشرح الـ Cloud من غير كلام تسويق
+  - تفرق بين IaaS و PaaS و SaaS وتعرف مين مسؤول عن إيه
+  - تختار النموذج المناسب لمشروع
+  - تجهز معمل AWS مجاني على جهازك
+simple: |
+  الكهربا زمان: كل مصنع عنده مولد، يشتريه ويصونه ويشغله. دلوقتي بتوصل السلك وتدفع اللي استهلكته. الـ Cloud نفس الحكاية بس للسيرفرات.
+why: |
+  شراء سيرفر بياخد أسابيع. على الـ Cloud بياخد دقيقة وبأمر واحد. والميزة الأكبر إن الأمر ده كود، وده اللي عمل وظيفة DevOps بالشكل اللي بنتكلم عنه.
+where: |
+  - أغلب إعلانات وظايف DevOps بتطلب AWS أو Azure.
+  - شركات بتنقل من سيرفراتها.
+  - مشاريع بتكبر وتصغر مع الموسم.
+example: |
+  موقع تذاكر بيبيع 3 أيام في الشهر. كان شاري 20 سيرفر، 27 يوم فاضيين. على الـ Cloud بقى بسيرفرين طول الشهر و 20 في الـ 3 أيام بس.
+sections:
+  - h: 5 حاجات بتخليه Cloud
+    md: |
+      مش أي سيرفر بعيد يبقى Cloud. التعريف الرسمي من NIST:
+
+      1. **خدمة ذاتية:** بتاخد اللي عاوزه من غير ما تكلم حد.
+      2. **من الشبكة:** API من أي مكان.
+      3. **موارد مشتركة** بين عملاء كتير ومعزولة.
+      4. **مرونة:** تكبر وتصغر بسرعة.
+      5. **بالعداد:** تدفع على قد الاستخدام.
+  - h: IaaS و PaaS و SaaS
+    md: |
+      الفرق في سؤال واحد: مين بيدير إيه؟
+    diagram:
+      type: table
+      title: مين مسؤول؟
+      head: [الطبقة, IaaS, PaaS, SaaS]
+      rows:
+        - ["التطبيق والبيانات", "أنت", "أنت", "بياناتك بس"]
+        - ["بيئة التشغيل", "أنت", "المزود", "المزود"]
+        - ["نظام التشغيل وتحديثاته", "أنت", "المزود", "المزود"]
+        - ["الأجهزة والشبكة", "المزود", "المزود", "المزود"]
+        - ["مثال", "EC2, Azure VM", "RDS, App Service", "Gmail, GitHub"]
+  - h: المسؤولية المشتركة
+    md: |
+      المزود مسؤول عن أمان **الـ Cloud نفسه**: المباني والأجهزة. وأنت مسؤول عن الأمان **جواه**: مين معاه صلاحية، والـ Firewall، والتشفير، والتحديثات على أي حاجة IaaS.
+
+      أغلب التسريبات المشهورة كانت إعداد غلط من العميل، مش اختراق للمزود.
+  - h: ومتى متستخدمش Cloud؟
+    md: |
+      - حمل ثابت 24 ساعة طول السنة: سيرفر مؤجر ممكن يبقى أرخص بكتير.
+      - قانون بيلزم البيانات تفضل في مكان معين.
+      - نقل بيانات ضخم للخارج: الخروج (Egress) بفلوس.
+  - h: المعمل اللي هنشتغل بيه
+    md: |
+      الـ Labs في المرحلة دي على **moto**: برنامج مجاني مفتوح المصدر بيمثل AWS على جهازك. بتستخدم نفس أوامر `aws` الحقيقية، من غير حساب ولا كارت، ومستحيل تدفع جنيه.
+
+      حدوده: مفيش سيرفر حقيقي بيقوم وراه. هتتعلم الأوامر والعلاقات والصلاحيات. وفي آخر كل Lab هتلاقي "لو هتعمله على حساب حقيقي": التكلفة، وإزاي توقف وتمسح.
+
+      > أدوات تانية زي LocalStack بقت محتاجة حساب و Token من مارس 2026، حتى الخطة المجانية.
+commands:
+  - c: aws --version
+    d: نسخة الـ CLI.
+  - c: aws SERVICE COMMAND
+    ex: aws ec2 describe-instances
+    d: "شكل كل أوامر AWS: الخدمة، وبعدها الفعل."
+  - c: aws SERVICE help
+    ex: aws s3api help
+    d: الشرح الرسمي من جوه الـ Terminal.
+  - c: "--query / --output"
+    ex: "aws ec2 describe-regions --query 'Regions[].RegionName' --output text"
+    d: تختار من الرد اللي محتاجه بس.
+  - c: AWS_ENDPOINT_URL
+    ex: export AWS_ENDPOINT_URL=http://127.0.0.1:5555
+    d: "بيوجه كل الأوامر لعنوان تاني. ده اللي بيخلي المعمل محلي."
+lab:
+  title: AWS على جهازك في 5 دقايق
+  goal: "هتجهز المعمل، وتجرب سيرفر وتخزين بأمرين، وتشوف معنى \"خدمة ذاتية\" و\"مرونة\" بعينك."
+  tools: [WSL Ubuntu, Python 3, moto, AWS CLI]
+  minutes: 20
+  steps:
+    - do: سطب المعمل مرة واحدة.
+      cmd: |
+        sudo apt install -y python3-venv jq >/dev/null 2>&1
+        mkdir -p ~/aws-lab && cd ~/aws-lab && python3 -m venv .venv
+        .venv/bin/pip install -q "moto[server]" awscli boto3 cfn-lint
+        cat > on.sh <<'EOF'
+        # source ~/aws-lab/on.sh  -> a fake AWS on this machine, no account, no cost
+        . ~/aws-lab/.venv/bin/activate
+        export AWS_ENDPOINT_URL=http://127.0.0.1:5555 AWS_DEFAULT_REGION=eu-central-1
+        export AWS_ACCESS_KEY_ID=lab AWS_SECRET_ACCESS_KEY=lab AWS_PAGER=""
+        export MOTO_IAM_LOAD_MANAGED_POLICIES=true
+        curl -s -o /dev/null 127.0.0.1:5555 || { nohup moto_server -p 5555 > ~/aws-lab/moto.log 2>&1 & sleep 3; }
+        echo "fake AWS on $AWS_ENDPOINT_URL"
+        EOF
+        .venv/bin/aws --version
+      explain: "المفاتيح `lab` مش حقيقية. ومتستخدمش هنا مفاتيح حساب حقيقي أبدًا."
+      expect: "`aws-cli/1...`"
+    - do: شغله. هتعمل السطر ده في أول كل Lab.
+      cmd: |
+        source ~/aws-lab/on.sh
+        aws sts get-caller-identity
+        aws ec2 describe-regions --query 'length(Regions)'
+      explain: "أول أمر بيقول أنت مين. وده أول أمر تكتبه على أي حساب حقيقي كمان."
+      expect: "`fake AWS on http://127.0.0.1:5555` وحساب رقمه `123456789012`، وعدد الـ Regions."
+    - do: "IaaS: خد سيرفر."
+      cmd: |
+        ami=$(aws ssm get-parameter --name /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64 --query Parameter.Value --output text)
+        time aws ec2 run-instances --image-id "$ami" --instance-type t3.micro --count 3 --query 'Instances[].[InstanceId,InstanceType]' --output text
+        aws ec2 describe-instances --query 'Reservations[].Instances[].[InstanceId,State.Name,PublicIpAddress]' --output text
+      explain: "3 سيرفرات بأمر. على الحقيقي بياخدوا أقل من دقيقة. وكل اللي جواهم مسؤوليتك."
+      expect: 3 سطور running.
+    - do: "PaaS: خد قاعدة بيانات مُدارة."
+      cmd: |
+        aws rds create-db-instance --db-instance-identifier demo --engine postgres --db-instance-class db.t4g.micro --allocated-storage 20 --master-username app --manage-master-user-password --backup-retention-period 7 --query 'DBInstance.[DBInstanceIdentifier,Engine,BackupRetentionPeriod]' --output text
+      explain: "قارن بالدرس بتاع PostgreSQL: التسطيب والتحديث والنسخ الاحتياطي بقوا سطر. بس كمان مش هتقدر تدخل على السيرفر نفسه."
+      expect: "`demo postgres 7`"
+    - do: رجع كل حاجة، زي ما هتعمل على الحقيقي.
+      cmd: |
+        ids=$(aws ec2 describe-instances --query 'Reservations[].Instances[].InstanceId' --output text)
+        aws ec2 terminate-instances --instance-ids $ids --query 'TerminatingInstances[].CurrentState.Name' --output text
+        aws rds delete-db-instance --db-instance-identifier demo --skip-final-snapshot --query DBInstance.DBInstanceStatus
+        aws ec2 describe-instances --query 'Reservations[].Instances[].State.Name' --output text
+      explain: "العداد بيقف لما تمسح، مش لما تنسى. خليها عادة من أول يوم."
+      expect: "`shutting-down` و `deleting`، وبعدها `terminated`."
+  verify: "ليه Gmail مثال SaaS و RDS مثال PaaS؟ جاوب بجملتين من غير ما تبص للجدول."
+  troubleshooting:
+    - p: "`Could not connect to the endpoint URL: \"http://127.0.0.1:5555/\"`"
+      s: "المعمل مش شغال. `source ~/aws-lab/on.sh` تاني، ولو فضل بص في `~/aws-lab/moto.log`."
+    - p: كل اللي عملته امبارح اختفى.
+      s: "طبيعي. moto بيحفظ في الذاكرة، ولما يقف كل حاجة بتتمسح."
+  extra: "افتح `http://127.0.0.1:5555/moto-api/` في المتصفح وشوف الموارد اللي عملتها."
+  cost: |
+    متفتحش حساب دلوقتي. الدرس الرابع بيشرح إزاي تفتحه بأمان وبميزانية.
+  cleanup: |
+    سيب `~/aws-lab`، هتستخدمه في كل المرحلة. ولو عاوز توقفه:
+
+    ```Ubuntu
+    pkill -f moto_server
+    ```
+mistakes:
+  - m: "تفتكر إن نقل السيرفرات زي ما هي للـ Cloud بيوفر."
+    fix: "ده اسمه Lift and shift، وغالبًا بيغلى. التوفير بييجي من الإغلاق وقت الفراغ والخدمات المُدارة."
+  - m: "تفتكر المزود بيأمن بياناتك."
+    fix: بيأمن المبنى. الإعدادات والصلاحيات عليك.
+summary:
+  - خدمة ذاتية ومرنة وبالعداد.
+  - "IaaS جهاز، PaaS منصة، SaaS برنامج جاهز."
+  - الأمان مسؤولية مشتركة.
+  - "`source ~/aws-lab/on.sh` في أول كل Lab."
+terms:
+  - { t: IaaS, ar: "بتأجر أجهزة وشبكة وتدير الباقي." }
+  - { t: PaaS, ar: "بترفع كودك أو بياناتك والمنصة عليهم." }
+  - { t: SaaS, ar: "برنامج جاهز بتستخدمه من المتصفح." }
+  - { t: Shared Responsibility, ar: "تقسيم الأمان بينك وبين المزود." }
+  - { t: Egress, ar: "البيانات اللي خارجة من الـ Cloud، وغالبًا بفلوس." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: "على EC2، مين مسؤول عن تحديثات نظام التشغيل؟"
+    options: [أنت, AWS, الاتنين بالنص, محدش]
+    explain: IaaS.
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: RDS مثال على؟
+    options: [PaaS, IaaS, SaaS, On-premises]
+    explain: قاعدة مُدارة، وأنت بتدير البيانات.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: بيانات عملاء اتسربت من S3 bucket مفتوح للكل. المسؤولية على مين؟
+    options: [العميل اللي فتحه, AWS, المتصفح, الـ DNS]
+    explain: الأمان جوه الـ Cloud عليك.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: خدمة بحمل ثابت طول السنة ومحتاجة أرخص حل. تفكر في؟
+    options: [تقارن بسيرفر مؤجر أو حجز سنوي, أكبر VM بالساعة, Lambda, SaaS]
+    explain: المرونة ميزة بتدفع تمنها لو مش محتاجها.
+  - kind: tf
+    level: 1
+    ref: 0
+    q: أي سيرفر في مكان بعيد يبقى Cloud.
+    answer: false
+    explain: لازم خدمة ذاتية ومرونة وعداد.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: فريق من 2 عاوز ينزل موقع Django بأقل إدارة ممكنة. الأنسب؟
+    options: [PaaS, IaaS, سيرفر في المكتب, SaaS]
+    explain: يرفعوا الكود والمنصة تعمل الباقي.
+  - kind: command
+    level: 1
+    ref: 4
+    q: أول أمر تشغله على أي حساب AWS عشان تعرف أنت داخل بمين.
+    accept: ["aws sts get-caller-identity"]
+    explain: بيمنع كوارث "كنت فاكر نفسي على حساب التجربة".
+  - kind: fill
+    level: 1
+    ref: 3
+    q: "اسم البيانات الخارجة من الـ Cloud واللي بتتحاسب عليها؟"
+    accept: ["egress", "data egress", "data transfer out"]
+    explain: من أكتر المفاجآت في الفاتورة.
+exercise:
+  q: "صنف كل واحد وليه: Azure VM، ‏GitHub، ‏Azure App Service، ‏S3، ‏Google Docs، ‏Heroku."
+  answer: |
+    - Azure VM: ‏IaaS، النظام عليك.
+    - GitHub و Google Docs: ‏SaaS، بتستخدم برنامج.
+    - Azure App Service و Heroku: ‏PaaS، بترفع كود.
+    - S3: في النص. تخزين خام بيتصنف IaaS، بس مفيش سيرفر تديره. التصنيف وسيلة للتفكير مش امتحان.
+sources:
+  - { t: "NIST: The Definition of Cloud Computing (SP 800-145)", url: "https://csrc.nist.gov/pubs/sp/800/145/final" }
+  - { t: "AWS Shared Responsibility Model", url: "https://aws.amazon.com/compliance/shared-responsibility-model/" }
+  - { t: "Moto documentation", url: "https://docs.getmoto.org/en/latest/" }

@@ -1,0 +1,273 @@
+id: web-03
+course: main
+title: الـ Web Server وأول موقع على Nginx
+en: Web servers and Nginx
+level: beginner
+minutes: 30
+topics: [Web Servers, Nginx]
+prereqs: [web-02]
+objectives:
+  - تفهم شغلانة الـ Web Server
+  - تشغل موقعين على سيرفر واحد
+  - تفهم إزاي Nginx بيختار الـ server والـ location
+  - تقرا الـ Logs وتعمل reload آمن
+simple: |
+  موظف الاستقبال في برج. بيسمع أنت رايح لأنهي شركة (الـ Host)، ويا يديك المنشور الجاهز اللي عنده (ملف)، يا يوصلك للدور المناسب (Proxy). مش هو اللي بيعمل شغل الشركات.
+why: |
+  Nginx واقف قدام أغلب مواقع العالم، وهو برضه اللي جوه أشهر Ingress في Kubernetes. وملف إعداداته شكله واحد في كل مكان.
+where: |
+  - تقديم ملفات الموقع.
+  - HTTPS وضغط وحماية قدام التطبيق.
+  - توزيع الطلبات.
+example: |
+  واحد عدل إعدادات Nginx على سيرفر فيه 12 موقع وعمل `restart` على طول. ناقص `;` في سطر، فـ Nginx مقامش، والـ 12 موقع وقعوا. `nginx -t` كانت هتقوله السطر رقم كام قبلها.
+sections:
+  - h: شغلانة الـ Web Server
+    md: |
+      1. يستقبل آلاف الاتصالات مع بعض.
+      2. يبعت ملفات ثابتة بسرعة.
+      3. يتعامل مع HTTPS والضغط والـ Cache.
+      4. يحول الباقي للتطبيق.
+
+      Nginx عنده **master** واحد بيقرا الإعدادات، و **workers** بعدد الـ Cores. كل worker بيشيل آلاف الاتصالات من غير ما يفتح Process لكل واحد.
+  - h: الملفات على Ubuntu
+    md: |
+      المواقع في `sites-available`، والشغال منهم ليه لينك في `sites-enabled`:
+    diagram:
+      type: tree
+      title: /etc/nginx
+      text: |
+        /etc/nginx/
+        ├── nginx.conf            <- main file, includes the rest
+        ├── sites-available/      <- every site you wrote
+        ├── sites-enabled/        <- links to the active ones
+        └── conf.d/               <- extra *.conf files
+        /var/log/nginx/           <- access.log and error.log
+  - h: موقع كامل
+    md: |
+      ```nginx
+      server {
+          listen 80;
+          server_name shop.local;
+          root /var/www/shop;
+          index index.html;
+
+          location / {
+              try_files $uri $uri/ =404;
+          }
+          location /assets/ {
+              expires 1y;
+              add_header Cache-Control "public, immutable";
+          }
+          error_page 404 /404.html;
+      }
+      ```
+
+      `try_files`: جرب الملف، وبعده الفولدر، وبعده 404. ولو SPA آخرها بتبقى `/index.html`.
+  - h: مين هيخدم الطلب؟
+    md: |
+      **الـ server:** اللي `server_name` بتاعه زي الـ Host. لو مفيش، الـ `default_server`، ولو مش محدد فأول واحد اتقرا.
+
+      **الـ location:**
+
+      1. `= /path` مطابقة تامة، تكسب فورًا.
+      2. بعدها أطول بداية مطابقة. لو معاها `^~` تكسب.
+      3. بعدها أول Regex مطابق `~` بالترتيب.
+      4. لو مفيش Regex، أطول بداية اللي لقاها.
+  - h: التعديل الآمن
+    md: |
+      ```bash
+      sudo nginx -t && sudo systemctl reload nginx
+      ```
+
+      `reload` بيشغل workers جداد بالإعدادات الجديدة، والقدام يخلصوا اللي معاهم. مفيش ثانية توقف. و `restart` بيقفل ويفتح.
+commands:
+  - c: sudo nginx -t
+    d: بيراجع الإعدادات ويقولك الملف والسطر الغلط.
+  - c: sudo nginx -T
+    ex: "sudo nginx -T | grep server_name"
+    d: بيطبع كل الإعدادات الفعلية بعد الـ includes.
+  - c: sudo systemctl reload nginx
+    d: تطبيق من غير توقف.
+  - c: tail -f
+    ex: sudo tail -f /var/log/nginx/access.log /var/log/nginx/error.log
+    d: السجلين مع بعض وأنت بتجرب.
+  - c: curl -H 'Host:'
+    ex: "curl -H 'Host: shop.local' localhost"
+    d: تجرب موقع من غير DNS.
+lab:
+  title: موقعين على Nginx واحد
+  goal: "هتسطب Nginx، وتشغل shop و blog، وتقفل الـ default، وتشوف 403 و 404 وخطأ إعدادات."
+  tools: [WSL Ubuntu]
+  minutes: 30
+  steps:
+    - do: سطبه وشوفه شغال.
+      cmd: |
+        sudo apt install -y nginx >/dev/null 2>&1
+        systemctl is-active nginx; curl -sI localhost | head -2
+        ps -o user,cmd -C nginx
+      explain: "الـ master شغال بـ root عشان يفتح Port 80، والـ workers بـ `www-data` عشان أي ثغرة ضررها يبقى محدود."
+      expect: "`active` و `200 OK`، و master واحد وبعده workers."
+    - do: اعمل الموقعين.
+      cmd: |
+        for s in shop blog; do
+          sudo mkdir -p /var/www/$s/assets
+          echo "<h1>$s</h1>" | sudo tee /var/www/$s/index.html >/dev/null
+          echo "body{}" | sudo tee /var/www/$s/assets/app.3f9c.css >/dev/null
+          sudo tee /etc/nginx/sites-available/$s >/dev/null <<EOF
+        server {
+            listen 80;
+            server_name $s.local;
+            root /var/www/$s;
+
+            access_log /var/log/nginx/$s.log;
+
+            location / {
+                try_files \$uri \$uri/ =404;
+            }
+            location /assets/ {
+                add_header Cache-Control "public, max-age=31536000, immutable";
+            }
+        }
+        EOF
+          sudo ln -sf /etc/nginx/sites-available/$s /etc/nginx/sites-enabled/
+        done
+        sudo nginx -t && sudo systemctl reload nginx
+      explain: "`\\$uri` فيها `\\` عشان الـ Shell يسيبها لـ Nginx. من غيرها هتبقى فاضية، وده خطأ مشهور جدًا."
+      expect: "`syntax is ok` و `test is successful`"
+    - do: جربهم.
+      cmd: |
+        curl -s -H 'Host: shop.local' localhost; curl -s -H 'Host: blog.local' localhost
+        curl -sI -H 'Host: shop.local' localhost/assets/app.3f9c.css | grep -iE "HTTP|cache"
+        curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: shop.local' localhost/nope
+        sudo tail -2 /var/log/nginx/shop.log | cut -c1-90
+      explain: "نفس الـ IP والـ Port، والـ Host هو الفرق. وكل موقع بـ Log لوحده."
+      expect: "`<h1>shop</h1>` و `<h1>blog</h1>`، و immutable على الـ CSS، و `404`."
+    - do: اقفل الباب لأي اسم غريب.
+      cmd: |
+        sudo rm /etc/nginx/sites-enabled/default && sudo systemctl reload nginx; sleep 0.5
+        curl -s -H 'Host: whatever.com' localhost
+        printf 'server {\n    listen 80 default_server;\n    return 444;\n}\n' | sudo tee /etc/nginx/sites-available/catchall >/dev/null
+        sudo ln -s /etc/nginx/sites-available/catchall /etc/nginx/sites-enabled/
+        sudo nginx -t 2>&1 | tail -1 && sudo systemctl reload nginx; sleep 0.5
+        curl -s -H 'Host: whatever.com' localhost; echo "curl exit $?"
+      explain: "من غير default، أول موقع بالترتيب (blog) رد على اسم مش بتاعه. و 444 كود خاص بـ Nginx: اقفل الاتصال من غير رد."
+      expect: "`<h1>blog</h1>` في الأول، وبعدها `curl exit 52`."
+    - do: اعمل 403، واقرا السبب.
+      cmd: |
+        sudo chmod 700 /var/www/shop
+        curl -s -o /dev/null -w '%{http_code}\n' -H 'Host: shop.local' localhost
+        sudo tail -1 /var/log/nginx/error.log | grep -o '"/var.*denied)'
+        sudo chmod 755 /var/www/shop
+      explain: "www-data لازم يقدر يدخل كل فولدر في المسار. والسبب مكتوب في error.log دايمًا."
+      expect: "`403` أو `404`، والسبب `Permission denied`."
+    - do: اكسر الإعدادات، وشوف إن الموقع فضل شغال.
+      cmd: |
+        sudo sed -i 's/listen 80;/listen 80/' /etc/nginx/sites-available/blog
+        sudo nginx -t 2>&1 | head -1
+        sudo systemctl reload nginx; echo "reload exit $?"
+        curl -s -H 'Host: shop.local' localhost
+        sudo sed -i 's/listen 80$/listen 80;/' /etc/nginx/sites-available/blog; sudo nginx -t 2>&1 | tail -1
+      explain: "الـ reload فشل، بس الـ workers القدام كملوا بالإعدادات القديمة. لو كان restart كان زمان كله واقع."
+      expect: "`invalid parameter` ومعاها الملف والسطر، والموقع لسه بيرد."
+  verify: "افتح `/etc/hosts` في Windows كـ Administrator وضيف `127.0.0.1 shop.local blog.local`، وافتحهم من المتصفح."
+  troubleshooting:
+    - p: "`bind() to 0.0.0.0:80 failed (98: Address already in use)`"
+      s: "حاجة تانية على 80، غالبًا Apache: `sudo ss -tlnp 'sport = :80'`."
+    - p: "عدلت وعملت reload ومفيش حاجة اتغيرت."
+      s: "الملف في sites-available من غير لينك في sites-enabled. راجع بـ `sudo nginx -T`."
+  extra: "فعل `gzip` للـ CSS و JS وقارن الحجم بـ `curl -H 'Accept-Encoding: gzip'`."
+  cleanup: |
+    ```Ubuntu
+    sudo apt purge -y nginx nginx-common && sudo apt autoremove -y
+    sudo rm -r /var/www/shop /var/www/blog
+    ```
+
+    لو هتكمل للدرس الجاي سيب Nginx.
+mistakes:
+  - m: "`restart` من غير `nginx -t`."
+    fix: "`sudo nginx -t && sudo systemctl reload nginx`. دايمًا."
+  - m: "`chmod -R 777 /var/www` عشان 403."
+    fix: "الفولدرات 755 والملفات 644 كفاية."
+  - m: "تعدل في sites-enabled مباشرة."
+    fix: "عدل في sites-available. اللي في enabled لينك."
+summary:
+  - Nginx يقدم ملفات ويحول الباقي.
+  - "الـ Host بيختار server، والمسار بيختار location."
+  - "`nginx -t` وبعدها reload."
+  - السبب في error.log.
+terms:
+  - { t: Server Block, ar: "إعدادات موقع واحد في Nginx." }
+  - { t: Document Root, ar: "الفولدر اللي ملفات الموقع فيه." }
+  - { t: Worker, ar: "Process بتخدم الطلبات." }
+  - { t: Reload, ar: "إعدادات جديدة من غير توقف." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 4
+    q: أأمن طريقة تطبق تعديل على Nginx؟
+    options: ["`nginx -t && systemctl reload nginx`", "`systemctl restart nginx`", "`reboot`", "`kill -9`"]
+    explain: مراجعة، وبعدها تطبيق من غير توقف.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: طلب بـ Host مش موجود في أي server_name، ومفيش default_server. مين هيرد؟
+    options: [أول server بالترتيب على نفس الـ Port, محدش, كلهم, "بيرجع 404 دايمًا"]
+    explain: عشان كده بنعمل catchall.
+  - kind: bug
+    level: 2
+    ref: 2
+    q: "الملف اتكتب بـ Heredoc، وبعدها كل الصفحات 404 أو 500. الغلطة؟"
+    code: |
+      sudo tee site <<EOF
+        location / { try_files $uri $uri/ =404; }
+      EOF
+    options: ["الـ Shell بدل `$uri` بفاضي", "`=404` غلط", tee محتاجة -a, location ناقصها server]
+    explain: "`<<'EOF'` بتسيب النص زي ما هو."
+  - kind: mcq
+    level: 3
+    ref: 3
+    q: "عندك `location /img/` و `location ~ \\.png$`. مين يخدم `/img/a.png`؟"
+    options: ["الـ Regex", "`/img/`", الاتنين, Error]
+    explain: "إلا لو كتبت `location ^~ /img/`."
+  - kind: tf
+    level: 1
+    ref: 0
+    q: Nginx بيفتح Process جديدة لكل زائر.
+    answer: false
+    explain: كل worker بيخدم آلاف الاتصالات.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: 403 على كل صفحات موقع جديد. أول مكان تبص فيه؟
+    options: ["`/var/log/nginx/error.log`", الـ DNS, قاعدة البيانات, سجل المتصفح]
+    explain: هيقولك Permission denied ولا مفيش index.
+  - kind: command
+    level: 1
+    ref: 4
+    q: راجع إعدادات Nginx من غير ما تطبقها.
+    accept: ["sudo nginx -t", "nginx -t"]
+    explain: t من test.
+  - kind: order
+    level: 1
+    ref: 1
+    q: رتب إضافة موقع جديد.
+    items: [اكتب ملف في sites-available, اعمل لينك في sites-enabled, nginx -t, reload, جرب بـ curl]
+    explain: من غير اللينك مفيش حاجة هتحصل.
+exercise:
+  q: "SPA في `/var/www/app`: كل المسارات زي `/orders/7` لازم تفتح `index.html`، بس ملف CSS ناقص لازم يرجع 404 حقيقي. اكتب الـ locations."
+  answer: |
+    ```nginx
+    location /assets/ {
+        try_files $uri =404;
+    }
+    location / {
+        try_files $uri /index.html;
+        add_header Cache-Control "no-cache";
+    }
+    ```
+
+    لو نسيت الأول، ملف CSS الناقص هيرجع HTML بـ 200، والمتصفح هيشتكي من نوع الملف بدل ما يقولك ناقص.
+sources:
+  - { t: "Nginx: Beginner's Guide", url: "https://nginx.org/en/docs/beginners_guide.html" }
+  - { t: "How nginx processes a request", url: "https://nginx.org/en/docs/http/request_processing.html" }

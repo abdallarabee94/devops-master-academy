@@ -1,0 +1,37 @@
+import { lessons, projects, questionById, stages } from '../content';
+import { topicCount, topicsWritten } from '../domain/progress';
+import { useStore } from '../state/store';
+import { Card, H, Icon, Row, Screen, T } from '../ui/kit';
+
+const next: [string, string][] = [
+  ['دروس باقي المراحل. عدد المكتوب في كل مرحلة فوق', 'Lessons for the other stages, see the list above'],
+  ['أسئلة المقابلات والمقابلات التجريبية', 'Interview questions and mock interviews'],
+  ['لوحة إدارة المحتوى جوه التطبيق', 'Content management inside the app'],
+  ['ترجمة الدروس للإنجليزي', 'Lessons in English'],
+  ['DevOps AI Tutor والصوت وتوليد المحتوى: محتاجين خدمة خارجية وموافقتك', 'AI Tutor, voice and generated content: need an outside service and your approval'],
+  ['المزامنة بين الأجهزة: محتاجة حساب وخدمة سحابية وموافقتك', 'Sync between devices: needs a cloud service and your approval'],
+];
+export default function Status() {
+  const { t, theme: { c } } = useStore();
+  const Yes = ({ x }: { x: string }) => <Row style={{ alignItems: 'flex-start' }}><Icon n="checkmark-circle" size={20} color={c.ok} /><T style={{ flex: 1 }}>{x}</T></Row>;
+  return (
+    <Screen title={t('إيه اللي شغال وإيه اللي جاي', 'What works and what is next')}>
+      <H icon="checkmark-done">{t('شغال دلوقتي', 'Works now')}</H>
+      <Card>
+        <Yes x={t(`${lessons.length} درس كامل، كل درس بـ Lab واختبار`, `${lessons.length} full lessons, each with a lab and a quiz`)} />
+        <Yes x={t(`${questionById.size} سؤال، وامتحان لكل مرحلة مكتوبة`, `${questionById.size} questions and an exam for each written stage`)} />
+        <Yes x={t('تحديد المستوى، حفظ التقدم، الملاحظات، المفضلة، البحث، مكتبة الأوامر، النسخة الاحتياطية', 'Placement, saved progress, notes, favourites, search, command library, backup')} />
+        <Yes x={t('مراجعة متباعدة ببطاقات من دروسك وغلطاتك، وبطاقات تضيفها بنفسك', 'Spaced review cards from your lessons and mistakes, plus your own')} />
+        <Yes x={t('خطة يومية وتقويم وأيام راحة، والتذكيرات في نسخة الـ APK', 'Daily plan, calendar and days off; reminders in the APK')} />
+        <Yes x={t(`${projects.length} مشروع، و Career & Portfolio، ومؤشر جاهزية محسوب من شغلك`, `${projects.length} projects, portfolio and a readiness score from real work`)} />
+        <Yes x={t('نقاط وشارات وتحديات وشهادات إتمام، بتتحفظ PDF', 'Points, badges, challenges and certificates as PDF')} />
+        <Yes x={t('صور للملاحظات والـ Labs والمشاريع، وتصدير الملاحظات', 'Pictures for notes, labs and projects, and notes export')} />
+        <Yes x={t('نسخة ويب للاب توب بقايمة جانبية واختصارات كيبورد', 'A laptop version in the browser, with a side menu and keyboard shortcuts')} />
+        <Yes x={t('كله من غير إنترنت، ما عدا الفيديوهات والروابط الخارجية', 'All offline, except videos and outside links')} />
+      </Card>
+      <H icon="book">{t('المحتوى المكتوب', 'Written content')}</H>
+      <Card>{stages.map((s) => { const w = topicsWritten(s, lessons), n = topicCount(s); return <Row key={s.id}><Icon n={w === n ? 'checkmark-circle' : 'ellipse-outline'} size={18} color={w === n ? c.ok : c.sub} /><T style={{ flex: 1 }} color={w ? c.text : c.sub}>{t(s.ar, s.en)}</T><T size={13} color={c.sub}>{w}/{n}</T></Row>; })}</Card>
+      <H icon="construct">{t('لسه ما اتعملش', 'Not built yet')}</H>
+      <Card>{next.map(([a, e]) => <Row key={e} style={{ alignItems: 'flex-start' }}><Icon n="ellipse-outline" size={18} color={c.sub} /><T style={{ flex: 1 }} color={c.sub}>{t(a, e)}</T></Row>)}</Card>
+    </Screen>);
+}

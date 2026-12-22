@@ -1,0 +1,335 @@
+id: cicd-03
+title: "بناء واختبار أوتوماتيك"
+en: Build automation and automated testing
+level: intermediate
+minutes: 30
+topics: [Build Automation, Automated Testing]
+prereqs: [cicd-02, dk-10]
+objectives:
+  - توزع الاختبارات صح على الهرم
+  - تشغل Integration test مع قاعدة حقيقية
+  - تكتشف الاختبار اللي بيفشل بالصدفة
+  - تعمل بناء سريع ويطلع نفس النتيجة كل مرة
+simple: |
+  قبل ما الطيارة تطلع: كل مسمار اتفحص لوحده (Unit)، وكل جناح اتجرب مركب (Integration)، ورحلة تجريبية كاملة (End to end). الرحلة أغلى وأبطأ، فبنعمل منها قليل. والمسامير كتير ورخيصة.
+why: |
+  الـ Pipeline من غير اختبارات مجرد طريقة أسرع توصل بيها الأخطاء للعميل. والبناء البطيء بيخلي الناس تتخطاه.
+where: |
+  - أول مرحلتين في أي Pipeline.
+  - قبل كل Pull request على جهازك.
+example: |
+  اختبار بيفشل مرة من كل 10. الفريق اتعود يدوس Re-run. في يوم الفشل كان حقيقي، وداسوا Re-run لحد ما بقى أخضر. باج الدفع نزل. الاختبار اللي بيفشل بالصدفة أخطر من مفيش اختبار.
+sections:
+  - h: الهرم
+    md: |
+      كتير تحت وقليل فوق:
+    diagram:
+      type: table
+      title: أنواع الاختبارات
+      head: [النوع, بيجرب إيه, السرعة, العدد]
+      rows:
+        - ["Unit", "دالة لوحدها من غير شبكة", "ملي ثانية", "مئات"]
+        - ["Integration", "الكود مع قاعدة أو خدمة حقيقية", "ثواني", "عشرات"]
+        - ["End to end", "المستخدم من الأول للآخر", "دقايق", "أهم 5 مسارات"]
+        - ["Contract", "شكل الـ API متغيرش", "ثواني", "واحد لكل خدمة"]
+        - ["Smoke", "بعد النشر: قايمة وبترد؟", "ثواني", "واحد أو اتنين"]
+  - h: اختبار مع قاعدة حقيقية
+    md: |
+      تقليد القاعدة (Mock) بيخبي أخطاء SQL. في الـ CI سهل تشغل PostgreSQL في Container لثواني: ‏`services` في GitHub Actions، أو `docker run` بنفسك.
+
+      قاعدتين: كل اختبار يبدأ ببيانات نضيفة، ومتعتمدش على ترتيبهم.
+  - h: Flaky tests
+    md: |
+      بيفشل من غير تغيير في الكود. الأسباب المعتادة: `sleep` بدل انتظار حقيقي، أو وقت اليوم، أو عشوائية، أو ترتيب، أو بيانات مشتركة.
+
+      العلاج: اعزله فورًا في قايمة لوحده بمالك وتاريخ، ومتسيبهوش يفسد الثقة في الباقي.
+  - h: البناء
+    md: |
+      - **أمر واحد** يبني كل حاجة: `make build`.
+      - **نفس المدخلات تطلع نفس الناتج** (Reproducible): إصدارات مثبتة و Lock file، ومن غير تاريخ النهاردة جوه الملف.
+      - **Cache:** المكتبات قبل الكود، والمفتاح من بصمة الـ Lock file.
+      - **بيانات مع الناتج:** رقم الـ commit والمصدر جوه الـ Image.
+  - h: Coverage
+    md: |
+      بيقولك السطور اللي **محدش جربها**. مش بيقول إن اللي اتجرب صح. استخدمه تنبيه: الكود الجديد أقل من 80%؟ اسأل. متخليهوش هدف، الناس هتكتب اختبارات فاضية.
+commands:
+  - c: make
+    ex: make -j4 test
+    d: "أوامر المشروع بأسماء قصيرة، وبيعيد اللي اتغير بس."
+  - c: python3 -m pytest
+    ex: "python3 -m pytest -q -x --durations=5"
+    d: "`-x` يقف عند أول فشل. و durations أبطأ 5."
+  - c: docker run --rm
+    ex: "docker run -d --rm --name testdb -e POSTGRES_PASSWORD=t -p 5433:5432 postgres:18-alpine"
+    d: قاعدة لثواني وتتمسح لوحدها.
+  - c: docker buildx build --cache-from
+    ex: "docker buildx build --cache-from type=registry,ref=reg/app:cache --cache-to type=registry,ref=reg/app:cache ."
+    d: Cache مشترك بين أجهزة الـ CI.
+lab:
+  title: مشروع باختبارات من 3 طبقات
+  goal: "هتكتب Unit و Integration مع PostgreSQL، وتلاقي اختبار بيفشل بالصدفة، وتعمل Makefile، وتثبت إن البناء بيطلع نفس البصمة."
+  tools: [WSL Ubuntu, Docker, Python 3, make]
+  minutes: 40
+  steps:
+    - do: اكتب الكود واختبارات الـ Unit.
+      cmd: |
+        mkdir -p ~/cicd/test/tests && cd ~/cicd/test; python3 -m venv .venv && . .venv/bin/activate && pip install -q pytest psycopg2-binary pytest-cov
+        cat > orders.py <<'EOF'
+        from datetime import datetime
+
+
+        def shipping(total: int, city: str) -> int:
+            """Free over 1000, otherwise 50, or 80 outside Cairo."""
+            if total < 0:
+                raise ValueError("total")
+            if total >= 1000:
+                return 0
+            return 50 if city == "Cairo" else 80
+
+
+        def save(conn, customer: str, total: int) -> int:
+            with conn, conn.cursor() as cur:
+                cur.execute("INSERT INTO orders (customer, total, created_at) VALUES (%s, %s, %s) RETURNING id", (customer, total, datetime.now()))
+                return cur.fetchone()[0]
+
+
+        def best_customer(conn) -> str | None:
+            with conn, conn.cursor() as cur:
+                cur.execute("SELECT customer FROM orders GROUP BY customer ORDER BY sum(total) DESC, customer LIMIT 1")
+                row = cur.fetchone()
+                return row and row[0]
+        EOF
+        cat > tests/test_unit.py <<'EOF'
+        import pytest
+
+        from orders import shipping
+
+
+        @pytest.mark.parametrize("total,city,fee", [(1000, "Giza", 0), (999, "Cairo", 50), (999, "Giza", 80), (0, "Cairo", 50)])
+        def test_shipping(total, city, fee):
+            assert shipping(total, city) == fee
+
+
+        def test_negative_total():
+            with pytest.raises(ValueError):
+                shipping(-1, "Cairo")
+        EOF
+        printf '[pytest]\npythonpath = .\nmarkers =\n    integration: needs docker\n' > pytest.ini
+        pytest -q tests/test_unit.py
+      explain: "الحدود (999 و 1000) هي اللي بتكسر الكود. parametrize بيخلي الحالة سطر."
+      expect: "`5 passed` في جزء من الثانية."
+    - do: Integration مع PostgreSQL حقيقي.
+      cmd: |
+        cat > tests/conftest.py <<'EOF'
+        import subprocess
+        import time
+
+        import psycopg2
+        import pytest
+
+
+        @pytest.fixture(scope="session")
+        def database():
+            name = "orders-testdb"
+            subprocess.run(["docker", "run", "-d", "--rm", "--name", name, "-e", "POSTGRES_PASSWORD=test", "-p", "127.0.0.1:5433:5432", "postgres:18-alpine"], check=True, capture_output=True)
+            dsn = "host=127.0.0.1 port=5433 user=postgres password=test connect_timeout=2"
+            try:
+                for _ in range(60):                      # wait for the real thing, never a fixed sleep
+                    try:
+                        psycopg2.connect(dsn).close()
+                        break
+                    except psycopg2.OperationalError:
+                        time.sleep(0.5)
+                yield dsn
+            finally:
+                subprocess.run(["docker", "rm", "-f", name], capture_output=True)
+
+
+        @pytest.fixture
+        def conn(database):
+            c = psycopg2.connect(database)
+            with c, c.cursor() as cur:                   # every test starts clean
+                cur.execute("DROP TABLE IF EXISTS orders; CREATE TABLE orders (id SERIAL PRIMARY KEY, customer TEXT NOT NULL, total INT CHECK (total > 0), created_at TIMESTAMPTZ)")
+            yield c
+            c.close()
+        EOF
+        cat > tests/test_db.py <<'EOF'
+        import psycopg2
+        import pytest
+
+        from orders import best_customer, save
+
+        pytestmark = pytest.mark.integration
+
+
+        def test_best_customer(conn):
+            for who, total in [("sara", 300), ("omar", 500), ("sara", 400)]:
+                save(conn, who, total)
+            assert best_customer(conn) == "sara"
+
+
+        def test_empty(conn):
+            assert best_customer(conn) is None
+
+
+        def test_database_refuses_zero(conn):
+            with pytest.raises(psycopg2.errors.CheckViolation):
+                save(conn, "mona", 0)
+        EOF
+        pytest -q --durations=2; docker ps --filter name=orders-testdb -q | wc -l
+      explain: "آخر اختبار مستحيل تكتبه بـ Mock: القاعدة نفسها اللي رفضت. والـ Container اتشال لوحده حتى لو الاختبار فشل."
+      expect: "`8 passed`، وأبطأ واحد هو تشغيل القاعدة، و `0`."
+    - do: اصطاد Flaky.
+      cmd: |
+        cat > tests/test_flaky.py <<'EOF'
+        import random
+
+
+        def test_sometimes():
+            order = ["a", "b", "c"]
+            random.shuffle(order)          # stands for "the server answered in another order"
+            assert order[0] != "c"
+        EOF
+        cat > flaky.sh <<'EOF'
+        #!/usr/bin/env bash
+        # runs one test N times on unchanged code
+        n=${2:-20}; bad=0
+        for _ in $(seq "$n"); do pytest -q "$1" >/dev/null 2>&1 || bad=$((bad + 1)); done
+        echo "$1 failed $bad of $n"; [[ $bad == 0 || $bad == "$n" ]] && echo "stable" || echo "FLAKY"
+        EOF
+        chmod +x flaky.sh; ./flaky.sh tests/test_flaky.py; ./flaky.sh tests/test_unit.py 5; rm tests/test_flaky.py
+      explain: "نفس الكود ونتيجة مختلفة. في الـ CI شغل الاختبارات الجديدة 10 مرات قبل ما تقبلها."
+      expect: "الأول `FLAKY` والتاني `stable`."
+    - do: Makefile، و Coverage.
+      cmd: |
+        cat > Makefile <<'EOF'
+        SHA := $(shell git rev-parse --short HEAD 2>/dev/null || echo local)
+        .PHONY: test unit build clean
+        .venv/ok: requirements.txt
+        	python3 -m venv .venv && .venv/bin/pip install -q -r $< && touch $@
+        unit: .venv/ok
+        	.venv/bin/pytest -q -m "not integration"
+        test: .venv/ok
+        	.venv/bin/pytest -q --cov=orders --cov-report=term-missing --cov-fail-under=80
+        build: unit
+        	docker build -q --label org.opencontainers.image.revision=$(SHA) -t orders:$(SHA) .
+        clean:
+        	rm -rf .venv .coverage
+        EOF
+        printf 'pytest\npytest-cov\npsycopg2-binary\n' > requirements.txt
+        printf 'FROM python:3.13-slim\nWORKDIR /app\nCOPY orders.py .\nUSER 1000\nCMD ["python3", "-c", "import orders; print(orders.shipping(10, \\"Giza\\"))"]\n' > Dockerfile
+        make test 2>&1 | tail -8; time make unit | tail -1
+      explain: "تاني مرة مسطبش حاجة، لأن requirements.txt متغيرش. ده معنى الـ Cache كله. (المسافة في أول سطر الأمر لازم Tab.)"
+      expect: "Coverage ‏100%، و unit في أقل من ثانية."
+    - do: نفس المدخلات، نفس البصمة؟
+      cmd: |
+        pack() { tar czf "$1" orders.py; sha256sum "$1" | cut -c1-12; }
+        pack a.tgz; sleep 1.1; touch orders.py; pack b.tgz
+        good() { tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner -cf - orders.py | gzip -n > "$1"; sha256sum "$1" | cut -c1-12; }
+        echo "--"; good a.tgz; sleep 1.1; touch orders.py; good b.tgz
+        make build | cut -c1-19; docker inspect --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' orders:local; docker run --rm orders:local
+      explain: "الأولين مختلفين مع إن الكود واحد، بسبب وقت الملف. الثابت بيخليك تثبت إن النسخة اللي في الإنتاج طالعة من الكود ده بالذات."
+      expect: "بصمتين مختلفين، وبعدها بصمتين زي بعض، و `80`."
+  verify: "اكسر `ORDER BY` في best_customer. أنهي طبقة مسكتها؟ وليه الـ Unit لأ؟"
+  troubleshooting:
+    - p: "`missing separator` من make."
+      s: "مسافات بدل Tab في أول سطر الأمر."
+    - p: "`port is already allocated` على 5433."
+      s: "قاعدة قديمة فضلت. `docker rm -f orders-testdb`."
+  extra: "شغل الاختبارات بالتوازي بـ `pytest -n auto` (مكتبة pytest-xdist). هتحتاج إيه عشان اختبارات القاعدة متخبطش؟"
+  cleanup: |
+    ```Ubuntu
+    deactivate; docker rm -f orders-testdb; docker rmi orders:local; rm -rf ~/cicd/test
+    ```
+mistakes:
+  - m: "كل الاختبارات End to end."
+    fix: "ساعة انتظار وفشل بالصدفة. انزل بأغلبها لتحت."
+  - m: "`sleep 10` استنى القاعدة."
+    fix: "حلقة بتسأل لحد ما ترد، بحد أقصى."
+  - m: "Re-run لحد ما ينجح."
+    fix: اعزله، وصلحه أو امسحه.
+summary:
+  - كتير Unit، وشوية Integration، وقليل E2E.
+  - قاعدة حقيقية في Container.
+  - الـ Flaky يتعزل فورًا.
+  - بناء بأمر واحد وبصمة ثابتة.
+terms:
+  - { t: Unit Test, ar: "اختبار دالة لوحدها." }
+  - { t: Integration Test, ar: "اختبار الكود مع خدمة حقيقية." }
+  - { t: Flaky Test, ar: "بينجح ويفشل من غير تغيير." }
+  - { t: Coverage, ar: "نسبة السطور اللي اتنفذت في الاختبارات." }
+  - { t: Reproducible Build, ar: "نفس المدخلات بتطلع نفس الملف بالظبط." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: أكتر عدد من الاختبارات المفروض يبقى؟
+    options: [Unit, End to end, Smoke, يدوي]
+    explain: أسرع وأرخص وأوضح.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: كل الاختبارات بتعدي بـ Mock للقاعدة، والإنتاج وقع بسبب SQL غلط. الناقص؟
+    options: [Integration test مع قاعدة حقيقية, Coverage أعلى, E2E أكتر, Lint]
+    explain: الـ Mock بيرد باللي أنت قلته.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: اختبار بيفشل 1 من 10. أحسن تصرف؟
+    options: [تعزله بمالك وتاريخ وتصلحه, Re-run أوتوماتيك 5 مرات للأبد, تتجاهله, تمسح كل الاختبارات]
+    explain: الثقة في الباقي أهم.
+  - kind: tf
+    level: 1
+    ref: 4
+    q: Coverage ‏100% معناه مفيش باجات.
+    answer: false
+    explain: السطر اتنفذ، مش اتأكد منه.
+  - kind: bug
+    level: 2
+    ref: 3
+    q: "البناء بيسطب المكتبات كل مرة. ليه؟"
+    code: |
+      COPY . .
+      RUN pip install -r requirements.txt
+    options: [أي تغيير في الكود بيكسر الـ Cache اللي بعده, pip بطيئة, ناقص USER, الاسم]
+    explain: انسخ requirements.txt الأول.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: مفتاح Cache مناسب للمكتبات؟
+    options: [بصمة الـ Lock file, تاريخ اليوم, رقم التشغيل, اسم المطور]
+    explain: يتغير بس لما المكتبات تتغير.
+  - kind: scenario
+    level: 3
+    ref: 2
+    q: "اختبار بيفشل كل ليلة بعد 10 مساءً بس، والسيرفر UTC. السبب غالبًا؟"
+    options: ["تاريخ اليوم مختلف بين المنطقتين", الشبكة, Coverage, الـ Cache]
+    explain: ثبت الوقت في الاختبار.
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: بعد النشر بثواني تتأكد إن الموقع بيرد. ده اسمه؟
+    options: [Smoke test, Unit test, Contract test, Load test]
+    explain: أصغر وأسرع فحص.
+exercise:
+  q: "اكتب اختبار لكود بيستخدم `datetime.now()` من غير ما يفشل حسب الساعة."
+  answer: |
+    مرر الوقت كمدخل بقيمة افتراضية:
+
+    ```python
+    from datetime import datetime
+
+    def greeting(now=None):
+        hour = (now or datetime.now()).hour
+        return "Good morning" if hour < 12 else "Good evening"
+
+    def test_greeting():
+        assert greeting(datetime(2026, 1, 1, 9)) == "Good morning"
+        assert greeting(datetime(2026, 1, 1, 21)) == "Good evening"
+    ```
+
+    نفس الفكرة لأي حاجة بتتغير: العشوائية، والشبكة، والوقت. خليها مدخل.
+sources:
+  - { t: "pytest docs", url: "https://docs.pytest.org/" }
+  - { t: "The practical test pyramid", url: "https://martinfowler.com/articles/practical-test-pyramid.html" }
+  - { t: "Reproducible builds", url: "https://reproducible-builds.org/" }

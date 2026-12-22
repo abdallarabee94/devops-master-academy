@@ -1,0 +1,243 @@
+id: prog-01
+course: fundamentals
+title: "أول برنامج: المتغيرات وأنواع البيانات"
+en: "Your first program: variables and data types"
+level: beginner
+minutes: 25
+topics: [Introduction to Programming, Variables, Data Types]
+objectives:
+  - تشرح يعني إيه برنامج وإزاي الكمبيوتر بينفذه
+  - تكتب وتشغل أول برنامج Python
+  - تستخدم المتغيرات وتختار النوع المناسب
+  - تحول بين النص والرقم من غير أخطاء
+simple: |
+  وصفة الأكل برنامج: خطوات بالترتيب، ومكونات، ونتيجة. الفرق إن الطباخ بيفهم لو نسيت تقول "ولع النار". الكمبيوتر لأ، بينفذ اللي اتكتب بالظبط.
+
+  والمتغير علبة عليها ورقة باسمها. تحط فيها رقم أو كلام، وتطلبه بالاسم بعدين.
+why: |
+  مهندس الـ DevOps مش محتاج يبقى مبرمج تطبيقات. بس محتاج يقرا كود الفريق، ويكتب سكريبت بدل ما يعيد نفس الـ 40 خطوة، ويفهم ليه الـ Build وقع. كل ده بيبدأ من هنا.
+where: |
+  - سكريبتات الأتمتة.
+  - ملفات الـ Pipelines والـ Terraform، فيها متغيرات وأنواع بنفس الفكرة.
+  - قراية رسايل الخطأ من أي تطبيق.
+example: |
+  فريق كان بيراجع فواتير الـ Cloud كل شهر بإيده في 3 ساعات. واحد كتب 30 سطر Python بتقرا الملف وتجمع لكل مشروع. بقت 4 ثواني، ومن غير غلطات جمع.
+sections:
+  - h: البرنامج بيتنفذ إزاي؟
+    md: |
+      أنت بتكتب **Source Code**، ملف نص عادي. فيه طريقتين يتحول لتنفيذ:
+
+      - **Compiled:** برنامج اسمه Compiler بيحوله لملف تنفيذي مرة واحدة، زي Go و C.
+      - **Interpreted:** برنامج اسمه Interpreter بيقرا وينفذ وقت التشغيل، زي Python و Bash.
+    diagram:
+      type: flow
+      title: من الملف للنتيجة
+      items:
+        - { t: "app.py", s: "نص أنت كتبته" }
+        - { t: "python3", s: "بيقرا سطر سطر وينفذ" }
+        - { t: نظام التشغيل, s: "CPU و RAM وملفات" }
+        - { t: المخرج, s: "شاشة أو ملف أو Exit Code" }
+  - h: المتغيرات
+    md: |
+      ```python
+      server = "web01"
+      port = 8080
+      ```
+
+      علامة `=` معناها **حط**، مش "بيساوي". الناحية اليمين بتتحسب الأول وبعدها تتحط في الاسم. عشان كده السطر ده منطقي:
+
+      ```python
+      port = port + 1
+      ```
+
+      الاسم الكويس بيقول المعنى: `retry_count` مش `x`. وفي Python العادة حروف صغيرة وبينها `_`.
+  - h: الأنواع الأساسية
+    md: |
+      كل قيمة ليها نوع، والنوع بيحدد ينفع تعمل بيها إيه.
+    diagram:
+      type: table
+      title: أنواع هتشوفها كل يوم
+      head: [النوع, مثال, بيستخدم في]
+      rows:
+        - ["`str`", "`\"web01\"`", "أسماء ومسارات"]
+        - ["`int`", "`8080`", "عدد و Port"]
+        - ["`float`", "`73.5`", "نسبة وثواني"]
+        - ["`bool`", "`True`", "شغال ولا لأ"]
+        - ["`None`", "`None`", "مفيش قيمة"]
+  - h: فخ النص والرقم
+    md: |
+      أي حاجة جاية من بره (مستخدم، ملف، Environment Variable) بتبقى **نص** حتى لو شكلها رقم:
+
+      ```python
+      "80" + "80"      # '8080'
+      80 + 80          # 160
+      "80" + 80        # TypeError
+      int("80") + 80   # 160
+      ```
+
+      ولو النص مش رقم، `int("abc")` بيقف بـ `ValueError`.
+  - h: f-string
+    md: |
+      أسهل طريقة تركب جملة فيها قيم، حرف `f` قبل علامة التنصيص:
+
+      ```python
+      print(f"{server} uses {73.456:.1f}% of the disk")
+      ```
+
+      `:.1f` يعني رقم واحد بعد العلامة.
+commands:
+  - c: python3
+    ex: python3 app.py
+    d: بيشغل ملف Python. ومن غير ملف بيفتح وضع تجربة، تخرج منه بـ `exit()`.
+  - c: python3 -c
+    ex: python3 -c "print(2 ** 10)"
+    d: بينفذ سطر واحد من غير ملف. مفيد كآلة حاسبة.
+  - c: type()
+    ex: "python3 -c \"print(type('80'), type(80))\""
+    d: بيقولك نوع أي قيمة.
+lab:
+  title: بطاقة تعريف للسيرفر
+  goal: هتكتب برنامج بياخد بيانات سيرفر ويطبع بطاقة منظمة، وتقع في فخ النص والرقم وتصلحه.
+  tools: [WSL Ubuntu, Python 3]
+  minutes: 20
+  steps:
+    - do: اتأكد إن Python موجود.
+      cmd: |
+        python3 --version
+        mkdir -p ~/py && cd ~/py
+      explain: موجود جاهز في Ubuntu 24.04.
+      expect: "`Python 3.12` أو أحدث."
+    - do: أول برنامج.
+      cmd: |
+        cat > card.py <<'EOF'
+        name = "web01"
+        cpus = 4
+        ram_gb = 7.75
+        is_up = True
+        print(f"Server: {name}")
+        print(f"CPU: {cpus} cores, RAM: {ram_gb:.1f} GB, up: {is_up}")
+        EOF
+        python3 card.py
+      explain: 4 متغيرات و 4 أنواع. لاحظ إن `7.75` اتقربت في الطباعة بس، والقيمة نفسها زي ما هي.
+      expect: |
+        ```
+        Server: web01
+        CPU: 4 cores, RAM: 7.8 GB, up: True
+        ```
+    - do: شوف نوع كل قيمة.
+      cmd: |
+        python3 -c "
+        for v in ['web01', 4, 7.75, True, None, '4']:
+            print(repr(v), type(v).__name__)"
+      explain: "`4` و `'4'` شكلهم قريب، بس واحد رقم والتاني نص."
+      expect: "6 سطور، وآخر واحد `'4' str`."
+    - do: ادخل قيمة من بره، واقع في الفخ.
+      cmd: |
+        cat > ports.py <<'EOF'
+        import sys
+        base = sys.argv[1]
+        print("next port is", base + 1)
+        EOF
+        python3 ports.py 8080
+      explain: "`sys.argv` قايمة بالكلام اللي بعد اسم الملف، وكله نص."
+      expect: "`TypeError: can only concatenate str (not \"int\") to str`، والرسالة بتقولك رقم السطر."
+    - do: صلحها بالتحويل.
+      cmd: |
+        sed -i 's/base = sys.argv\[1\]/base = int(sys.argv[1])/' ports.py
+        python3 ports.py 8080
+        python3 ports.py eighty
+      explain: "التحويل نجح مع الرقم. ومع الكلام وقف برسالة واضحة، وده أحسن من إنه يكمل بقيمة غلط."
+      expect: "`next port is 8081`، وبعدها `ValueError: invalid literal for int()`."
+  verify: "اكتب من غير ما تبص: برنامج بياخد الـ RAM بالميجا ويطبعها بالجيجا برقم واحد بعد العلامة."
+  troubleshooting:
+    - p: "`IndentationError: unexpected indent`"
+      s: "فيه مسافة في أول السطر. في Python المسافات اللي في الأول ليها معنى."
+    - p: "`IndexError: list index out of range`"
+      s: "نسيت تكتب القيمة بعد اسم الملف."
+  extra: "اعمل `bill.py` بياخد عدد ساعات وسعر الساعة، ويطبع الإجمالي بالضريبة 14% برقمين بعد العلامة."
+mistakes:
+  - m: "`if port = 80` بدل `==`."
+    fix: "`=` بتحط، و `==` بتسأل. Python هيوقفك بـ SyntaxError."
+  - m: "تسمي متغير `list` أو `str`."
+    fix: "دي أسماء جاهزة في Python، ولو استخدمتها هتلغيها. قول `servers` أو `text`."
+summary:
+  - البرنامج خطوات بتتنفذ بالترتيب والحرف.
+  - "`=` حط القيمة في الاسم."
+  - اللي جاي من بره نص لحد ما تحوله.
+  - الـ f-string بيركب النص بالقيم.
+terms:
+  - { t: Variable, ar: "اسم بيشاور على قيمة." }
+  - { t: Data Type, ar: "نوع القيمة، وبيحدد العمليات المسموحة." }
+  - { t: Interpreter, ar: "برنامج بينفذ الكود وقت التشغيل." }
+  - { t: Compiler, ar: "برنامج بيحول الكود لملف تنفيذي." }
+quiz:
+  - kind: code
+    level: 1
+    ref: 3
+    q: المخرج إيه؟
+    code: |
+      a = "2"
+      b = "3"
+      print(a + b)
+    options: ["23", "5", "TypeError", "a + b"]
+    explain: جمع نصين يعني لزقهم.
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: "نوع القيمة `99.9`؟"
+    options: ["`float`", "`int`", "`str`", "`bool`"]
+    explain: فيه علامة عشرية.
+  - kind: bug
+    level: 2
+    ref: 3
+    q: "البرنامج بيقرا عدد المحاولات من `RETRIES` وبيقع. ليه؟"
+    code: |
+      import os
+      retries = os.environ["RETRIES"]
+      total = retries * 1.5
+    options: ["القيمة نص ومحتاجة `int()`", "الاسم لازم حروف صغيرة", "الضرب ممنوع", "ناقص f-string"]
+    explain: كل الـ Environment Variables نصوص.
+  - kind: tf
+    level: 1
+    ref: 0
+    q: Python لغة Interpreted.
+    answer: true
+    explain: محتاجة python3 موجود وقت التشغيل.
+  - kind: code
+    level: 2
+    ref: 1
+    q: "قيمة `x` في الآخر؟"
+    code: |
+      x = 5
+      y = x
+      x = x + 1
+    options: ["6", "5", "7", "خطأ"]
+    explain: "و `y` فضلت 5، لأن الاسم `x` هو اللي اتغير."
+  - kind: command
+    level: 1
+    ref: 0
+    q: "شغل الملف `app.py` بـ Python 3."
+    accept: ["python3 app.py", "python3 ./app.py"]
+    explain: "ممكن كمان تخليه تنفيذي بسطر shebang."
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: "زميلك سمى المتغيرات `a` و `b2` و `tmp3`. أهم سبب يغيرها؟"
+    options: [محدش هيفهم الكود بعد شهر, البرنامج هيبطأ, Python بترفضها, الذاكرة هتخلص]
+    explain: الكود بيتقرا أكتر ما بيتكتب.
+  - kind: fill
+    level: 2
+    ref: 4
+    q: "الحرف اللي بيتكتب قبل علامة التنصيص عشان تحط قيم جوه النص؟"
+    accept: ["f", "F"]
+    explain: "زي `f\"{name}\"`."
+exercise:
+  q: "سيرفر الـ Disk بتاعه 512 جيجا ومستخدم منه 389. اطبع: `Disk: 389/512 GB (76.0%)`"
+  hint: "النسبة = المستخدم ÷ الكل × 100"
+  answer: |
+    ```python
+    total, used = 512, 389
+    print(f"Disk: {used}/{total} GB ({used / total * 100:.1f}%)")
+    ```
+sources:
+  - { t: "Python Tutorial: An Informal Introduction", url: "https://docs.python.org/3/tutorial/introduction.html" }

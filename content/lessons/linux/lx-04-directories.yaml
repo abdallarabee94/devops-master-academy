@@ -1,0 +1,208 @@
+id: lx-04
+title: خريطة مجلدات Linux
+en: Linux directory structure
+level: beginner
+minutes: 20
+topics: [Linux Directory Structure]
+objectives:
+  - تعرف وظيفة كل مجلد رئيسي تحت الجذر
+  - تعرف تروح فين للإعدادات والسجلات وبيانات التطبيقات
+  - تفهم إن `/proc` و `/sys` مش ملفات حقيقية
+  - تدور على أي ملف باسمه أو حجمه أو تاريخه
+simple: |
+  في Windows كل برنامج بيحط حاجته في مجلده. في Linux الحاجات بتتجمع **حسب نوعها**: كل الإعدادات في `/etc`، كل السجلات في `/var/log`، وكل الأوامر في `/usr/bin`.
+
+  لو اتعودت على ده، هتدخل أي سيرفر عمرك ما شفته وتعرف مكان كل حاجة.
+why: |
+  "الـ Nginx مش شغال." تروح فين؟ الإعدادات `/etc/nginx`، والسجلات `/var/log/nginx`، وملفات الموقع غالبًا `/var/www`. من غير الخريطة هتضيع نص ساعة تدور.
+where: |
+  - تشخيص أي خدمة.
+  - تحديد إيه اللي لازم يتاخد منه Backup.
+  - كتابة Dockerfile وتحديد أماكن الـ Volumes.
+example: |
+  مهندس ورث سيرفر من غير أي توثيق. في 10 دقايق عمل جرد: `ls /etc` ورّاه إن فيه nginx و postgresql، و `ls /var/www` ورّاه موقعين، و `ls /opt` ورّاه برنامج تجاري. كل ده من معرفة الخريطة بس.
+sections:
+  - h: المجلدات اللي هتستخدمها كل يوم
+    md: |
+      - `/etc` إعدادات النظام والخدمات. ملفات نصية تقدر تقراها.
+      - `/var` حاجات بتتغير: `/var/log` السجلات، `/var/lib` بيانات الخدمات زي Docker وقواعد البيانات.
+      - `/home` مجلدات المستخدمين، و `/root` مجلد root.
+      - `/tmp` ملفات مؤقتة، ممكن تتمسح مع إعادة التشغيل. متحطش فيها حاجة مهمة.
+      - `/usr/bin` أغلب الأوامر، و `/usr/local/bin` اللي أنت ضفته بإيدك.
+      - `/opt` برامج تجارية أو كبيرة بتيجي في مجلد واحد.
+    diagram:
+      type: tree
+      text: |
+        /
+        ├── etc      إعدادات
+        ├── var
+        │   ├── log  سجلات
+        │   └── lib  بيانات الخدمات
+        ├── home     مجلدات المستخدمين
+        ├── root     مجلد root
+        ├── usr
+        │   ├── bin        أوامر النظام
+        │   └── local/bin  أوامرك
+        ├── opt      برامج إضافية
+        ├── tmp      مؤقت
+        ├── boot     الـ Kernel و GRUB
+        ├── dev      الأجهزة
+        ├── proc     معلومات حية
+        └── mnt      أماكن تركيب
+  - h: كل حاجة ملف
+    md: |
+      Linux بيعرض حتى الأجهزة والعمليات كملفات:
+
+      - `/dev/sda` الهارد، و `/dev/null` سلة بتبلع أي حاجة تتكتب فيها.
+      - `/proc/cpuinfo` معلومات المعالج، و `/proc/1234` معلومات العملية رقم 1234.
+      - `/sys` إعدادات القطع والـ Kernel.
+
+      ملفات `/proc` حجمها صفر لأنها مش على الهارد أصلًا. الـ Kernel بيكتب محتواها في اللحظة اللي تفتحها فيها. وأوامر زي `free` و `ps` في الحقيقة بتقرا من هناك.
+  - h: البحث عن ملف
+    md: |
+      `find` بيمشي على المجلدات فعلًا، وتقدر تفلتر بأي حاجة:
+
+      - بالاسم: `find /etc -name "*.conf"`
+      - بالحجم: `find /var -size +100M`
+      - بالتاريخ: `find /etc -mtime -1` يعني اتعدل في آخر يوم. ممتازة بعد عطل: "إيه اللي اتغير؟"
+      - بالنوع: `-type f` ملفات و `-type d` مجلدات.
+
+      > حط الاسم بين تنصيص. من غيره الـ Shell هيفك النجمة قبل ما `find` يشوفها.
+
+      رسايل `Permission denied` كتير طبيعي للمستخدم العادي. خبيها بـ `2>/dev/null`.
+  - h: مجلدات اتجمعت
+    md: |
+      في Ubuntu الحديثة `/bin` بقى رابط لـ `/usr/bin`، و `/sbin` لـ `/usr/sbin`، و `/lib` لـ `/usr/lib`. فلو شفت نفس الملف في مكانين متتخضش.
+commands:
+  - c: find
+    ex: find /etc -name "*.conf" -mtime -7 2>/dev/null
+    d: "ملفات إعدادات اتعدلت في آخر 7 أيام. الترتيب: فين، وبعده الشروط."
+  - c: tree
+    ex: tree -L 1 /
+    d: "بيرسم المجلدات. `-L 1` مستوى واحد بس. محتاج `sudo apt install tree`."
+  - c: file
+    ex: file /bin/ls
+    d: بيقولك نوع الملف الحقيقي من محتواه، مش من الامتداد.
+  - c: dpkg -S
+    ex: dpkg -S /usr/bin/curl
+    d: بيقولك أنهي حزمة سطبت الملف ده.
+lab:
+  title: جرد سيرفر متعرفوش
+  goal: هتستكشف النظام زي أول يوم في شغل جديد، وتكتب تقرير جرد بالأوامر.
+  tools: [WSL Ubuntu]
+  minutes: 20
+  steps:
+    - do: شوف المستوى الأول.
+      cmd: ls -l / | head -n 12
+      explain: السطور اللي أولها `l` وفيها سهم روابط.
+      expect: "`bin -> usr/bin` من ضمنهم."
+    - do: مين أكبر المجلدات في `/var`؟
+      cmd: sudo du -h --max-depth=1 /var 2>/dev/null | sort -h | tail -n 5
+      explain: "`--max-depth=1` مستوى واحد. محتاجين `sudo` لأن فيه مجلدات مقفولة."
+      expect: غالبًا `/var/lib` و `/var/cache` في الآخر.
+    - do: اقرا معلومة حية من الـ Kernel.
+      cmd: |
+        ls -l /proc/uptime
+        cat /proc/uptime
+        cat /proc/uptime
+      explain: أول رقم الثواني من ساعة ما الجهاز قام.
+      expect: الحجم صفر، ومع ذلك فيه محتوى، وبيتغير كل مرة.
+    - do: شوف إيه اللي اتغير في الإعدادات آخر أسبوع.
+      cmd: sudo find /etc -type f -mtime -7 | head
+      explain: "`-mtime -7` أقل من 7 أيام. دي أول حاجة تتكتب بعد عطل مفاجئ."
+      expect: قايمة ملفات، وممكن تبقى فاضية لو محدش غير حاجة.
+    - do: "اعمل ملف كبير وخلي `find` يصطاده."
+      cmd: |
+        mkdir -p ~/dir-lab && cd ~/dir-lab
+        truncate -s 150M big.dat
+        find ~ -type f -size +100M
+      explain: "`truncate -s` بتحدد حجم الملف من غير ما تكتب بيانات فعلًا، فبتخلص فورًا."
+      expect: مسار `big.dat`.
+    - do: اعرف مين سطب أمر معين.
+      cmd: |
+        dpkg -S /usr/bin/curl
+        file /usr/bin/curl
+      explain: مفيد لما تلاقي برنامج غريب وعاوز تعرف مصدره. لو الملف مش تبع حزمة يبقى حد حطه بإيده.
+      expect: "`curl: /usr/bin/curl`، وبعدها `ELF 64-bit`."
+  verify: "من غير ما ترجع للدرس، قول فين تدور على: إعدادات SSH، سجلات النظام، بيانات Docker، وسكريبت أنت كاتبه لكل المستخدمين."
+  troubleshooting:
+    - p: "`file: command not found`"
+      s: "`sudo apt install -y file`"
+    - p: "`find` بيطبع عشرات رسايل `Permission denied`."
+      s: "ضيف `2>/dev/null` في الآخر، أو `sudo` لو محتاج النتيجة كاملة."
+  cleanup: "`rm -r ~/dir-lab`"
+  extra: "دور في `/etc` على كل الملفات اللي جواها كلمة `Port`، بأمر `grep -r`. هتلاقي واحد منهم إعدادات SSH لو متسطب."
+mistakes:
+  - m: "تحط ملفات مهمة في `/tmp`."
+    fix: "ممكن تتمسح لوحدها. بيانات الخدمات مكانها `/var/lib` أو `/srv`."
+  - m: "تعدل أمر جوه `/usr/bin` بإيدك."
+    fix: "أول تحديث هيرجعه. حط نسختك في `/usr/local/bin`."
+summary:
+  - "`/etc` إعدادات، و `/var/log` سجلات، و `/var/lib` بيانات خدمات."
+  - "`/proc` و `/sys` معلومات حية من الـ Kernel مش ملفات على الهارد."
+  - "`find` بيدور بالاسم والحجم والتاريخ."
+  - "اللي ضفته بإيدك مكانه `/usr/local`."
+terms:
+  - { t: "/etc", ar: "ملفات إعدادات النظام والخدمات." }
+  - { t: "/var", ar: "بيانات بتتغير زي السجلات وقواعد البيانات." }
+  - { t: "/proc", ar: "نافذة على معلومات الـ Kernel والعمليات الحية." }
+  - { t: "/dev/null", ar: "مكان بيبلع أي مخرج مش عاوزه." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: عاوز تعدل إعدادات خدمة. تروح فين؟
+    options: ["`/etc`", "`/tmp`", "`/dev`", "`/boot`"]
+    explain: القاعدة إن الإعدادات كلها هناك.
+  - kind: tf
+    level: 1
+    ref: 1
+    q: "الملفات في `/proc` واخدة مساحة من الهارد."
+    answer: false
+    explain: الـ Kernel بيولدها لحظة القراية.
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: كتبت سكريبت وعاوزه يشتغل كأمر لكل المستخدمين. أنسب مكان؟
+    options: ["`/usr/local/bin`", "`/usr/bin`", "`/tmp`", "`/root`"]
+    explain: "`/usr/bin` ملك مدير الحزم."
+  - kind: command
+    level: 2
+    ref: 2
+    q: "اكتب أمر يلاقي كل الملفات اللي اسمها بينتهي بـ `.log` جوه `/var/log`."
+    accept: ["find /var/log -name \"*.log\"", "find /var/log -name '*.log'", "sudo find /var/log -name \"*.log\"", "sudo find /var/log -name '*.log'", "find /var/log -type f -name \"*.log\"", "find /var/log -type f -name '*.log'", "find /var/log/ -name \"*.log\"", "find /var/log/ -name '*.log'"]
+    explain: التنصيص حوالين النمط مهم.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: خدمة كانت شغالة امبارح ووقفت النهاردة ومحدش معترف إنه غير حاجة. أنهي أمر يساعدك؟
+    options: ["`sudo find /etc -type f -mtime -1`", "`ls /dev`", "`find / -name fix`", "`cat /proc/cpuinfo`"]
+    explain: بيوريك كل ملف إعدادات اتعدل في آخر 24 ساعة.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: "Docker بيخزن الـ Images والـ Volumes افتراضيًا فين؟"
+    options: ["`/var/lib/docker`", "`/etc/docker`", "`/home/docker`", "`/opt/docker/images`"]
+    explain: "`/etc/docker` فيه الإعدادات بس."
+  - kind: bug
+    level: 3
+    ref: 2
+    q: "وأنت واقف في مجلد فيه `a.conf` و `b.conf`، الأمر ده طلع خطأ. ليه؟"
+    code: find /etc -name *.conf
+    options: [الـ Shell فك النجمة قبل ما find يشوفها, find مش بيدعم النجمة, لازم sudo, "`/etc` مفيهاش conf"]
+    explain: "وصل لـ find: `-name a.conf b.conf`، وده مش صحيح. الحل `\"*.conf\"`."
+  - kind: tf
+    level: 2
+    ref: 3
+    q: "في Ubuntu 24.04 المسار `/bin` رابط لـ `/usr/bin`."
+    answer: true
+    explain: "شوفها بـ `ls -l /`."
+exercise:
+  q: "مطلوب منك Backup لسيرفر عليه Nginx و PostgreSQL. أنهي مجلدات تاخدها، وأنهي مجلدات مالهاش لازمة وليه؟"
+  answer: |
+    **تاخد:** `/etc` (الإعدادات)، و `/var/www` أو مكان ملفات الموقع، و `/home`، وسكريبتاتك في `/usr/local/bin`، وقاعدة البيانات بـ `pg_dump` بدل ما تنسخ `/var/lib/postgresql` وهي شغالة، لأن النسخة هتطلع ناقصة.
+
+    **متاخدش:** `/proc` و `/sys` و `/dev` لأنها مش ملفات حقيقية، و `/tmp` مؤقتة، و `/usr` بترجع من مدير الحزم.
+sources:
+  - { t: "Filesystem Hierarchy Standard", url: "https://refspecs.linuxfoundation.org/FHS_3.0/fhs/index.html" }
+  - { t: "find (Ubuntu Manpages)", url: "https://manpages.ubuntu.com/manpages/noble/en/man1/find.1.html" }

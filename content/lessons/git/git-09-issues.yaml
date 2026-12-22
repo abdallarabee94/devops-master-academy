@@ -1,0 +1,190 @@
+id: git-09
+title: الـ Issues والـ Projects، نظم الشغل قبل الكود
+en: GitHub Issues and Projects
+level: beginner
+minutes: 20
+topics: [GitHub Issues, GitHub Projects]
+prereqs: [git-08]
+objectives:
+  - تكتب Issue أي حد يقدر يشتغل منه
+  - تستخدم Labels و Milestones و Assignees صح
+  - تعمل لوحة Kanban وتربطها بالـ PRs
+  - تطبق ده على مشاريعك الشخصية
+simple: |
+  في أي ورشة فيه لوحة على الحيطة: عربيات مستنية، وعربيات بتتصلح، وعربيات خلصت. وكل عربية معاها ورقة فيها الشكوى بالظبط.
+
+  الورقة هي الـ **Issue**، واللوحة هي الـ **Project**.
+why: |
+  "ابقى صلح الموضوع ده" في رسالة WhatsApp هيتنسي. الـ Issue بيقول إيه المشكلة ومين عليها ووصلت لفين، وبيفضل موجود بعد سنة لما حد يسأل ليه عملنا كده.
+where: |
+  - شغل أي فريق على GitHub.
+  - متابعة أعطال ومهام الـ Operations.
+  - مشاريعك في الـ Portfolio، بتوري إنك منظم.
+example: |
+  Issue عنوانه "الموقع بطيء". فضل مفتوح 4 شهور لأن محدش عارف يبدأ منين. اتكتب من جديد: "صفحة البحث بتاخد 9 ثواني مع أكتر من 10 آلاف منتج، والمطلوب أقل من ثانية". اتحل في يومين بـ Index في قاعدة البيانات.
+sections:
+  - h: Issue كويس
+    md: |
+      للـ **Bug** اكتب:
+
+      1. اللي حصل، ومعاه رسالة الخطأ نص مش صورة.
+      2. اللي كان المفروض يحصل.
+      3. خطوات تعيد المشكلة من الصفر.
+      4. البيئة: الإصدار ونظام التشغيل.
+
+      للـ **ميزة** اكتب: مين محتاجها وليه، ومعيار نعرف بيه إنها خلصت (**Acceptance Criteria**).
+  - h: أدوات التنظيم
+    md: |
+      - **Labels:** نوع وأولوية، زي `bug` و `infra` و `priority: high`. خليهم أقل من 15.
+      - **Assignee:** شخص واحد مسؤول. لو اتنين يبقى محدش.
+      - **Milestone:** مجموعة Issues لإصدار أو تاريخ.
+      - **Sub-issues:** تقسيم شغلانة كبيرة لأجزاء.
+      - **Templates:** نموذج جاهز في `.github/ISSUE_TEMPLATE/`.
+  - h: لوحة الشغل
+    md: |
+      **GitHub Projects** بيعرض الـ Issues والـ PRs كجدول أو لوحة أو خط زمني. اللوحة الأشهر اسمها **Kanban**.
+    diagram:
+      type: flow
+      title: أعمدة كفاية
+      items:
+        - { t: Backlog, s: "أفكار ومهام" }
+        - { t: Ready, s: "واضحة وجاهزة" }
+        - { t: In progress, s: "2 بالكتير للشخص" }
+        - { t: In review, s: "PR مفتوح" }
+        - { t: Done, s: "اتدمج واتنشر" }
+  - h: قاعدة WIP
+    md: |
+      أهم فكرة في Kanban: حدد **الشغل المفتوح في نفس الوقت** (Work In Progress). 6 مهام بـ 50% مفيدتش حد. مهمتين بـ 100% وصلوا للناس.
+
+      لو عمود In review زحمة، الحل مش تبدأ مهمة جديدة. الحل تراجع.
+  - h: الربط
+    md: |
+      - اكتب `#12` في أي مكان بيعمل لينك للـ Issue.
+      - `Closes #12` في الـ PR بيقفله بعد الدمج.
+      - من صفحة الـ Issue فيه زر Create a branch بيعمل فرع باسمه.
+      - Workflows جوه الـ Project بتنقل الكارت لـ Done لوحدها لما الـ Issue يتقفل.
+commands:
+  - c: gh issue create
+    ex: gh issue create --title "Search takes 9s" --label bug --body "Steps..."
+    d: بيفتح Issue من الـ Terminal.
+  - c: gh issue list
+    ex: gh issue list --label bug --assignee @me
+    d: الـ Issues المفتوحة عليك.
+  - c: gh issue develop
+    ex: gh issue develop 12 --checkout
+    d: بيعمل فرع مربوط بالـ Issue وينقلك عليه.
+lab:
+  title: لوحة شغل لرحلتك في DevOps
+  goal: "هتحول خطة تعلمك لـ Issues ولوحة حقيقية، وتقفل واحد بـ PR."
+  tools: [المتصفح, حساب GitHub مجاني]
+  minutes: 20
+  steps:
+    - do: "اعمل Repository اسمه `my-devops-journey` مع README. من تاب Issues افتح أول Issue: عنوان `Finish the Git stage`، وفي الوصف قايمة بالدروس."
+      where: المتصفح
+      explain: "كل سطر يبدأ بـ `- [ ]` هيبقى مربع ينفع تعلم عليه."
+      expect: Issue رقم 1 وفيه عداد مهام.
+    - do: "اعمل 4 Issues كمان: Docker، و CI/CD، و Terraform، ومشروع Portfolio. وضيف Label اسمه `learning` والتاني `project`."
+      where: المتصفح
+      explain: Labels من صفحة Labels جنب زر New issue.
+      expect: 5 Issues مفتوحة.
+    - do: "من تاب Projects في الـ Repository اعمل Project جديد من نوع Board، وضيف الـ 5 Issues."
+      where: المتصفح
+      explain: "في آخر أي عمود دوس Add item واكتب `#` هيطلعلك القايمة."
+      expect: الكروت كلها ظهرت في اللوحة.
+    - do: "ضيف عمود In review، وحط حد 2 على عمود In progress من إعدادات العمود (Set limit)."
+      where: المتصفح
+      explain: لو عديت الحد الرقم بيتلون عشان ينبهك.
+    - do: "افتح ملف README من الموقع، عدله بسطر عن خطتك، واختار Create a new branch. في وصف الـ PR اكتب `Closes #1` وادمج."
+      where: المتصفح
+      explain: التعديل من الموقع مناسب للحاجات الصغيرة.
+      expect: "Issue 1 اتقفل لوحده، وجنبه لينك الـ PR."
+  verify: "الكارت بتاع Issue 1 بقى في Done، سواء لوحده أو نقلته أنت. وتقدر من الـ Issue توصل للـ PR وللـ Commit."
+  troubleshooting:
+    - p: "الـ Issue متقفلش بعد الدمج."
+      s: "الكلمة لازم تبقى في وصف الـ PR أو رسالة Commit، والدمج في الفرع الافتراضي."
+    - p: "مش لاقي تاب Projects."
+      s: "ادخل على بروفايلك، تاب Projects، واعمله من هناك واربطه بالـ Repository."
+  extra: "اعمل نموذج Bug من Settings وبعدها Features وبعدها Set up templates."
+mistakes:
+  - m: "Issue عنوانه 'مشكلة' ووصفه صورة شاشة."
+    fix: "نص الخطأ يتنسخ ويتبحث عنه. والعنوان يقول العرض والمكان."
+  - m: 40 مهمة في In progress.
+    fix: "حد أقصى 2 للشخص. رجع الباقي لـ Ready."
+summary:
+  - Issue كويس يعني حد غيرك يقدر يحله من غير ما يسألك.
+  - شخص واحد مسؤول.
+  - اللوحة بتوري الزحمة فين.
+  - "`Closes #N` بيربط الكود بالسبب."
+terms:
+  - { t: Issue, ar: "مهمة أو مشكلة مكتوبة ومتابعة." }
+  - { t: Kanban, ar: "لوحة أعمدة بتوري الشغل ماشي فين." }
+  - { t: WIP, ar: "الشغل المفتوح في نفس الوقت." }
+  - { t: Acceptance Criteria, ar: "شروط نعرف بيها إن المهمة خلصت." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: أحسن عنوان Issue؟
+    options: ["Login returns 500 when the email has a plus sign", "Login problem", "HELP!!", "bug in site"]
+    explain: بيقول المكان والعرض والحالة.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: عمود In review فيه 9 كروت و In progress فيه 1. تعمل إيه؟
+    options: [تراجع PRs قبل ما تبدأ جديد, تبدأ 3 مهام, تمسح الكروت, تزود عمود]
+    explain: الزحمة هي اللي بتأخر الكل.
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: ليه الأفضل Assignee واحد؟
+    options: [عشان المسؤولية تبقى واضحة, عشان GitHub بيمنع غير كده, أسرع في التحميل, مفيش سبب]
+    explain: لما الكل مسؤول محدش بيتحرك.
+  - kind: tf
+    level: 1
+    ref: 4
+    q: "كتابة `#12` في تعليق بتعمل لينك للـ Issue."
+    answer: true
+    explain: وكمان بتظهر إشارة جوه الـ Issue نفسه.
+  - kind: order
+    level: 1
+    ref: 2
+    q: رتب رحلة الكارت.
+    items: [Backlog, Ready, In progress, In review, Done]
+    explain: Ready يعني واضح كفاية إن أي حد يبدأه.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: "Issue بيقول: اعمل الموقع أسرع. ناقصه إيه عشان يبقى قابل للتنفيذ؟"
+    options: [رقم ومكان ومعيار نهاية, صورة, Label أحمر, اسم المدير]
+    explain: "زي: صفحة كذا من 9 ثواني لأقل من 1."
+  - kind: fill
+    level: 1
+    ref: 1
+    q: اسم التجميعة اللي بتربط Issues بإصدار أو تاريخ في GitHub؟
+    accept: [Milestone, Milestones, milestone]
+    explain: وبتعرض نسبة اللي خلص.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: فايدة حد الـ WIP؟
+    options: [يخلي الفريق يخلص قبل ما يبدأ جديد, يقلل عدد الموظفين, يمنع الـ Bugs, يسرع الـ CI]
+    explain: المهام بتوصل للناس أسرع.
+exercise:
+  q: "اكتب Issue كامل للمشكلة دي: كل يوم الساعة 3 الفجر الموقع بيرد 502 لمدة دقيقتين."
+  answer: |
+    **العنوان:** Site returns 502 for 2 minutes at 03:00 daily
+
+    **اللي بيحصل:** من 03:00 لـ 03:02 كل يوم، كل الصفحات بترد 502. بدأ يوم 14.
+
+    **المتوقع:** الموقع يفضل شغال.
+
+    **الدليل:** سطور من Nginx error.log: `connect() failed (111: Connection refused) while connecting to upstream`. الـ Cron فيه نسخ احتياطي الساعة 3 بيعمل restart للتطبيق.
+
+    **معايير النهاية:**
+    - مفيش 502 في نفس الوقت لمدة 3 أيام.
+    - النسخ الاحتياطي لسه بيتعمل وبيترجع.
+
+    Labels: `bug` و `infra` و `priority: high`.
+sources:
+  - { t: "GitHub Docs: About issues", url: "https://docs.github.com/en/issues/tracking-your-work-with-issues/about-issues" }
+  - { t: "GitHub Docs: About Projects", url: "https://docs.github.com/en/issues/planning-and-tracking-with-projects/learning-about-projects/about-projects" }

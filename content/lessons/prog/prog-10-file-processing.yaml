@@ -1,0 +1,247 @@
+id: prog-10
+course: bash
+title: "معالجة الملفات: grep و sed و awk و jq"
+en: File processing with grep, sed, awk and jq
+level: intermediate
+minutes: 30
+topics: [File Processing]
+prereqs: [prog-09]
+objectives:
+  - تطلع اللي محتاجه من Log كبير في سطر
+  - تعدل ملفات إعدادات بأمان
+  - تحسب مجاميع ومتوسطات بـ awk
+  - تقرا JSON بـ jq
+simple: |
+  خط إنتاج: أول عامل بيختار الصناديق الحمرا، والتاني بيمسح الملصق القديم، والتالت بيوزن ويجمع. كل واحد بيعمل حاجة واحدة وبيسلم للي بعده.
+
+  دي `grep` و `sed` و `awk`، والحزام اللي بينهم اسمه Pipe.
+why: |
+  ملف Log حجمه 5 جيجا مش هيفتح في VS Code. الأدوات دي بتمشي عليه سطر سطر من غير ما تحمله في الذاكرة، وبتجاوبك في ثواني وأنت على السيرفر نفسه.
+where: |
+  - تحقيق سريع وقت عطل.
+  - تعديل إعدادات في Dockerfile أو Pipeline.
+  - تحويل مخرج أداة لمدخل أداة تانية.
+example: |
+  الموقع بطيء. سطر awk واحد على access.log طلع إن 71% من الطلبات من IP واحد بيسحب الصور. اتحظر، وكل ده في دقيقتين من غير أي نظام مراقبة.
+sections:
+  - h: grep، اختار السطور
+    md: |
+      ```bash
+      grep -i "error" app.log          # any letter case
+      grep -v "healthz" app.log        # everything except
+      grep -c "500" app.log            # count lines
+      grep -A3 -B1 "panic" app.log     # lines around it
+      grep -E "50[0-9]|timeout" app.log
+      grep -rn "DB_HOST" /etc/app      # in all files, with line numbers
+      ```
+
+      ونمط ثابت فيه نقط زي IP: استخدم `-F` عشان النقطة متتفهمش "أي حرف".
+  - h: cut و sort و uniq
+    md: |
+      أشهر تركيبة في الدنيا، بتجاوب "إيه الأكتر تكرار؟":
+
+      ```bash
+      cut -d' ' -f1 access.log | sort | uniq -c | sort -rn | head
+      ```
+
+      `uniq` بتشوف السطور **المتجاورة** بس، فلازم `sort` قبلها.
+    diagram:
+      type: flow
+      title: أكتر IP بيطلب
+      items:
+        - { t: "cut -f1", s: "العمود الأول بس" }
+        - { t: sort, s: "المتشابه جنب بعض" }
+        - { t: "uniq -c", s: "عد كل مجموعة" }
+        - { t: "sort -rn", s: "الأكبر فوق" }
+  - h: sed، عدل
+    md: |
+      ```bash
+      sed 's/old/new/g' file            # prints the result, file unchanged
+      sed -i.bak 's/^#Port 22$/Port 2222/' sshd_config
+      sed -n '10,20p' file              # only lines 10 to 20
+      sed '/^#/d; /^$/d' nginx.conf     # without comments and blanks
+      ```
+
+      `-i.bak` بتعدل في الملف وتسيب نسخة. ولو فيه `/` في النص استخدم فاصل تاني: `s|/old|/new|`.
+  - h: awk، احسب
+    md: |
+      بيقسم كل سطر لأعمدة `$1` و `$2`، و `NF` عددهم و `$NF` آخر واحد:
+
+      ```bash
+      awk '$9 >= 500 {print $7}' access.log
+      awk '{sum += $10} END {print sum / 1024 / 1024 " MB"}' access.log
+      awk '{hits[$1]++} END {for (ip in hits) print hits[ip], ip}' access.log
+      ```
+
+      الشكل: `شرط { فعل }`. و `END` بعد آخر سطر. والتالت dictionary كامل في سطر.
+  - h: jq للـ JSON
+    md: |
+      ```bash
+      jq '.name' f.json                      # a field
+      jq -r '.items[].name' f.json           # each item, no quotes
+      jq '.items[] | select(.cpu > 80)' f.json
+      jq '[.items[].cpu] | add / length' f.json
+      ```
+
+      متحاولش تقرا JSON بـ grep. أول مسافة زيادة هتكسرك.
+commands:
+  - c: grep -E
+    ex: "grep -E 'error|fatal' app.log"
+    d: بحث بأكتر من نمط.
+  - c: awk
+    ex: "awk '{print $1, $NF}' access.log"
+    d: أعمدة وحسابات على ملف نصي.
+  - c: sed -i.bak
+    ex: "sed -i.bak 's/8080/9090/' app.conf"
+    d: يعدل الملف ويسيب نسخة باسم app.conf.bak.
+  - c: jq -r
+    ex: "docker inspect web | jq -r '.[0].State.Status'"
+    d: "يطلع قيمة من JSON نص عادي. سطبه بـ `sudo apt install jq`."
+  - c: tee
+    ex: "./build.sh | tee build.log"
+    d: يعرض ويكتب في ملف في نفس الوقت.
+lab:
+  title: تحقيق في access.log
+  goal: "هتولد Log فيه 5,000 طلب وفيهم مشكلة مزروعة، وتلاقيها بالأدوات بس."
+  tools: [WSL Ubuntu, jq]
+  minutes: 30
+  steps:
+    - do: ولد الملف.
+      cmd: |
+        command -v jq >/dev/null || sudo apt install -y jq
+        mkdir -p ~/logs && cd ~/logs
+        awk 'BEGIN {
+          srand(7); split("/ /cart /api/products /login /img/logo.png", p, " ")
+          for (i = 0; i < 5000; i++) {
+            ip = "10.0.0." int(rand() * 40 + 1); path = p[int(rand() * 5) + 1]; code = 200; ms = int(rand() * 90) + 10
+            if (rand() < 0.02) code = 404
+            if (i > 3000 && path == "/cart" && rand() < 0.6) { code = 502; ms = 3000 + int(rand() * 500) }
+            if (rand() < 0.15) ip = "203.0.113.66"
+            printf "%s - - [22/Dec/2026:%02d:%02d:%02d] \"GET %s HTTP/1.1\" %d %d %d\n", ip, 10 + int(i / 1500), int(i / 25) % 60, i % 60, path, code, int(rand() * 9000), ms
+          }
+        }' > access.log
+        wc -l access.log; head -2 access.log
+      explain: "الشكل قريب من Nginx، وآخر عمود الوقت بالملي ثانية."
+      expect: "`5000 access.log` وسطرين مثال."
+    - do: الصورة العامة. كام طلب لكل كود؟
+      cmd: |
+        awk '{print $8}' access.log | sort | uniq -c | sort -rn
+      explain: "awk بيقسم على المسافات، والكود هنا العمود 8. عد الأعمدة في أول سطر واتأكد."
+      expect: 200 الأغلبية، وفيه 502 بالمئات.
+    - do: الـ 502 منين وامتى؟
+      cmd: |
+        echo "path:"; awk '$8 == 502 {print $6}' access.log | sort | uniq -c
+        echo "hour:"; awk '$8 == 502 {print substr($4, 14, 2)}' access.log | sort | uniq -c
+        echo "first:"; grep -m1 '" 502 ' access.log | cut -d' ' -f4,6
+      explain: "`substr` بتاخد الساعة من الوقت. و `-m1` بتقف عند أول نتيجة."
+      expect: "كلها `/cart`، وبدأت الساعة 12."
+    - do: متوسط الوقت لكل صفحة، ومين أكتر IP.
+      cmd: |
+        awk '{n[$6]++; t[$6] += $NF} END {for (p in n) printf "%6d ms  %5d  %s\n", t[p] / n[p], n[p], p}' access.log | sort -rn
+        echo; cut -d' ' -f1 access.log | sort | uniq -c | sort -rn | head -3
+      explain: "سطر awk الأول عمل dictionaries للعدد والمجموع."
+      expect: "`/cart` فوق بفرق كبير. و `203.0.113.66` أضعاف أي حد تاني."
+    - do: حوله لتقرير JSON، واسأله بـ jq.
+      cmd: |
+        awk '{n[$6]++; if ($8 >= 500) e[$6]++} END {for (p in n) printf "{\"path\":\"%s\",\"hits\":%d,\"errors\":%d}\n", p, n[p], e[p]}' access.log | jq -s 'sort_by(-.errors)' > report.json
+        jq -r '.[0] | "worst page: \(.path) with \(.errors * 100 / .hits | floor)% errors"' report.json
+        jq '[.[].hits] | add' report.json
+      explain: "`-s` بتجمع السطور في قايمة واحدة. و `\\( )` بتحط قيمة جوه نص."
+      expect: "`worst page: /cart with ...% errors` و `5000`"
+    - do: عدل إعدادات بأمان.
+      cmd: |
+        printf '# web\nport = 8080\n\nupstream = http://old-api:3000/v1\n' > app.conf
+        sed -i.bak -e 's/^port = .*/port = 9090/' -e 's|old-api:3000|new-api:4000|' app.conf
+        diff app.conf.bak app.conf
+        sed '/^#/d; /^$/d' app.conf
+      explain: "`^port = .*` بتغير مهما كانت القيمة القديمة. والفاصل `|` عشان النص فيه `/`."
+      expect: "`diff` بتوري السطرين اللي اتغيروا، وبعدهم الملف من غير تعليقات."
+  verify: "اكتب تقرير من 3 سطور: المشكلة فين، وبدأت امتى، وفيه حاجة تانية تستاهل نظرة؟ كل رقم ومعاه الأمر اللي طلعه."
+  troubleshooting:
+    - p: "`uniq -c` بتطلع نفس القيمة كذا مرة."
+      s: "ناقص `sort` قبلها."
+    - p: "`jq: parse error`"
+      s: "المدخل مش JSON سليم. اطبعه الأول، غالبًا فيه رسالة خطأ في الأول."
+  extra: "اطبع الـ p95 لوقت `/`: رتب الأوقات وخد السطر اللي عند 95% من العدد."
+  cleanup: |
+    ```Ubuntu
+    rm -rf ~/logs
+    ```
+mistakes:
+  - m: "`cat file | grep x | awk ...` بـ 6 مراحل."
+    fix: "awk لوحده بيعمل البحث والعمود. و `grep x file` من غير cat."
+  - m: "`sed 's/a/b/' f > f`"
+    fix: "بيفضي الملف قبل ما يتقرا. استخدم `-i.bak`."
+summary:
+  - grep يختار، و sed يعدل، و awk يحسب.
+  - "`sort | uniq -c | sort -rn` لأكتر تكرار."
+  - "sed من غير `-i` بيطبع بس. جرب كده الأول."
+  - JSON شغلة jq.
+terms:
+  - { t: Stream, ar: "بيانات بتعدي سطر سطر من غير ما تتخزن." }
+  - { t: Field, ar: "عمود في السطر." }
+  - { t: Regular Expression, ar: "نمط بيوصف نص." }
+  - { t: jq, ar: "أداة قراية وتعديل JSON من الـ Terminal." }
+quiz:
+  - kind: order
+    level: 1
+    ref: 1
+    q: رتب أوامر أكتر IP طلبًا.
+    items: ["cut -d' ' -f1 access.log", "sort", "uniq -c", "sort -rn", "head"]
+    explain: التجميع محتاج ترتيب الأول.
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: عاوز كل السطور ماعدا اللي فيها healthz.
+    options: ["`grep -v healthz`", "`grep -x healthz`", "`grep -c healthz`", "`grep healthz !`"]
+    explain: v من invert.
+  - kind: code
+    level: 2
+    ref: 3
+    q: بيطبع إيه؟
+    code: |
+      awk '$3 > 80 {print $1}' disks.txt
+    options: [أول عمود للسطور اللي عمودها التالت فوق 80, السطر رقم 80, أول 80 سطر, عمود 3 كله]
+    explain: شرط وبعده فعل.
+  - kind: bug
+    level: 2
+    ref: 2
+    q: "الأمر بيدي `unknown option to s`. السبب؟"
+    code: |
+      sed 's/http://old/http://new/' app.conf
+    options: ["الـ `/` جوه النص، غير الفاصل", ناقص sudo, sed مش بيدعم http, ناقص -i]
+    explain: "`s|http://old|http://new|`."
+  - kind: command
+    level: 2
+    ref: 4
+    q: "اطبع حقل `status` من `r.json` من غير علامات تنصيص بـ jq."
+    accept: ["jq -r .status r.json", "jq -r '.status' r.json", "jq -r \".status\" r.json", "jq --raw-output .status r.json"]
+    explain: r من raw.
+  - kind: tf
+    level: 1
+    ref: 2
+    q: "`sed 's/a/b/' file` بيغير الملف نفسه."
+    answer: false
+    explain: بيطبع بس. التعديل بـ -i.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: "`grep 10.0.0.1 log` بتجيب كمان 10.0.0.15 و 10x0y0z1. إزاي تدقق؟"
+    options: ["`grep -Fw 10.0.0.1`", "`grep -i`", "`grep -v`", "`grep -c`"]
+    explain: F نص حرفي، و w كلمة كاملة.
+  - kind: fill
+    level: 1
+    ref: 3
+    q: "في awk، إزاي تكتب قيمة آخر عمود؟"
+    accept: ["$NF", "$(NF)"]
+    explain: NF عدد الأعمدة، و $NF قيمة آخرهم.
+exercise:
+  q: "من access.log بتاع الـ Lab: كام ميجا اتبعتت لكل IP، أول 5؟ (الحجم في العمود 9)"
+  answer: |
+    ```bash
+    awk '{b[$1] += $9} END {for (ip in b) printf "%.1f MB %s\n", b[ip] / 1048576, ip}' access.log | sort -rn | head -5
+    ```
+sources:
+  - { t: "GNU awk manual", url: "https://www.gnu.org/software/gawk/manual/gawk.html" }
+  - { t: "GNU sed manual", url: "https://www.gnu.org/software/sed/manual/sed.html" }
+  - { t: "jq manual", url: "https://jqlang.org/manual/" }

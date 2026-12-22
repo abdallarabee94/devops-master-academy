@@ -1,0 +1,336 @@
+id: cicd-04
+title: "GitHub Actions بجد"
+en: GitHub Actions in depth
+level: intermediate
+minutes: 35
+topics: [GitHub Actions]
+prereqs: [cicd-03]
+objectives:
+  - تكتب Matrix و Services و Artifacts
+  - تعيد استخدام Workflow بدل النسخ
+  - تقلل الصلاحيات وتثبت الإصدارات
+  - تشغل الـ Workflow على جهازك بـ act
+simple: |
+  في مرحلة Git شغلت أول Workflow. هناك اتعلمت تسوق في الجراج. هنا هتطلع الطريق: كذا جهاز بالتوازي، وقاعدة بيانات جنبهم، وقفل على الباب عشان محدش يسرق المفاتيح.
+why: |
+  أكتر أداة CI هتقابلها. وأشهر حوادثها أمنية: Action من حد غريب اتغير، وسرق أسرار آلاف المشاريع.
+where: |
+  - أغلب المشاريع المفتوحة والشركات اللي على GitHub.
+  - نشر على AWS و Azure من غير مفاتيح.
+example: |
+  في مارس 2025 حد عدل Tags بتاعة Action مشهور اسمه `tj-actions/changed-files`. كل اللي كاتب `@v45` شغل كود جديد طبع أسراره في الـ Log. اللي كان مثبت على رقم commit كامل محصلوش حاجة.
+sections:
+  - h: Matrix و Services
+    md: |
+      ```yaml
+      jobs:
+        test:
+          runs-on: ubuntu-latest
+          strategy:
+            fail-fast: false
+            matrix:
+              python: ["3.12", "3.13"]
+          services:
+            db:
+              image: postgres:18-alpine
+              env: { POSTGRES_PASSWORD: test }
+              ports: ["5432:5432"]
+              options: >-
+                --health-cmd "pg_isready" --health-interval 2s --health-retries 20
+      ```
+
+      Job لكل نسخة بالتوازي، والقاعدة جاهزة قبل أول خطوة.
+  - h: البيانات بين الـ Jobs
+    md: |
+      كل Job جهاز جديد. مفيش ملف بيعدي لوحده:
+    diagram:
+      type: table
+      title: أنقل إيه بإيه؟
+      head: [عاوز تنقل, الطريقة]
+      rows:
+        - ["قيمة صغيرة", "outputs: ‏`echo tag=1 >> $GITHUB_OUTPUT`"]
+        - ["ملف للي بعده", "upload-artifact و download-artifact"]
+        - ["مكتبات للمرة الجاية", "actions/cache"]
+        - ["Image", "Registry"]
+  - h: إعادة الاستخدام
+    md: |
+      - **Reusable workflow:** ملف كامل بيتنادى بـ `uses: ./.github/workflows/deploy.yml` ومعاه `inputs` و `secrets`. مناسب لـ "نشر" أو "بناء Image" في كل المشاريع.
+      - **Composite action:** مجموعة خطوات جوه Job واحد.
+  - h: الأمان
+    md: |
+      5 حاجات في كل Workflow:
+
+      1. `permissions: contents: read` فوق، وزود للي محتاج بس.
+      2. Actions من بره GitHub مثبتة على **رقم commit كامل**، و Dependabot يحدثها.
+      3. متحطش `${{ github.event.pull_request.title }}` جوه `run:`. أي حد بيكتب عنوان يقدر يشغل أمر. مررها بـ `env:`.
+      4. دخول الـ Cloud بـ **OIDC** مش بمفتاح محفوظ.
+      5. خد بالك من `pull_request_target`: بيدي أسرارك لكود غريب لو استخدمته غلط.
+  - h: التحكم
+    md: |
+      ```yaml
+      concurrency:
+        group: deploy-${{ github.ref }}
+        cancel-in-progress: false
+      ```
+
+      للنشر: دور واحد ومتلغيش. للـ Pull request: خليها `true` عشان الـ Push الجديد يلغي القديم. ومعاها `timeout-minutes` لكل Job. الافتراضي 6 ساعات.
+commands:
+  - c: actionlint
+    d: "بيراجع كل الـ Workflows: أسماء غلط، ومتغيرات مش موجودة، وحقن أوامر."
+  - c: act
+    ex: act push -j test
+    d: يشغل الـ Workflow على جهازك في Docker.
+  - c: gh run watch
+    d: تابع آخر تشغيل من الـ Terminal.
+  - c: gh run view --log-failed
+    d: الـ Logs بتاعة اللي فشل بس.
+lab:
+  title: Workflow كامل على جهازك
+  goal: "هتكتب Workflow فيه Matrix وقاعدة بيانات و Artifact و Reusable workflow، وتمسك ثغرة بـ actionlint، وتشغله كله محليًا."
+  tools: [WSL Ubuntu, Docker, act, actionlint]
+  minutes: 40
+  steps:
+    - do: سطب act و actionlint.
+      cmd: |
+        mkdir -p ~/.local/bin && export PATH="$HOME/.local/bin:$PATH"
+        curl -sL https://github.com/nektos/act/releases/latest/download/act_Linux_x86_64.tar.gz | tar xz -C ~/.local/bin act
+        docker run --rm rhysd/actionlint:latest -version | head -1; act --version
+        mkdir -p ~/cicd/gha/.github/workflows ~/cicd/gha/tests && cd ~/cicd/gha && git init -q -b main 2>/dev/null
+        printf -- '-P ubuntu-latest=catthehacker/ubuntu:act-latest\n--pull=false\n--artifact-server-path=/tmp/act-artifacts\n' > .actrc
+        docker pull -q catthehacker/ubuntu:act-latest
+      explain: "act محتاج Image شبه جهاز GitHub. حجمها حوالي 600 ميجا تنزيل."
+      expect: نسختين، واسم الـ Image.
+    - do: اكتب المشروع والـ Workflow.
+      cmd: |
+        printf 'def slug(text):\n    return "-".join(text.lower().split())\n' > slug.py
+        cat > tests/test_all.py <<'EOF'
+        import os
+        import socket
+        import unittest
+
+        from slug import slug
+
+
+        class T(unittest.TestCase):
+            def test_slug(self):
+                self.assertEqual(slug("Hello  DevOps World"), "hello-devops-world")
+
+            def test_cache_answers(self):
+                with socket.create_connection((os.environ["CACHE_HOST"], 6379), 3) as s:
+                    s.sendall(b"PING\r\n")
+                    self.assertEqual(s.recv(16), b"+PONG\r\n")
+        EOF
+        cat > .github/workflows/package.yml <<'EOF'
+        name: package
+        on:
+          workflow_call:
+            inputs:
+              name: { type: string, required: true }
+            outputs:
+              file:
+                value: ${{ jobs.pack.outputs.file }}
+        permissions:
+          contents: read
+        jobs:
+          pack:
+            runs-on: ubuntu-latest
+            timeout-minutes: 5
+            outputs:
+              file: ${{ steps.tar.outputs.file }}
+            steps:
+              - uses: actions/checkout@v6
+              - id: tar
+                env:
+                  NAME: ${{ inputs.name }}
+                run: |
+                  file="$NAME-${GITHUB_SHA::7}.tgz"
+                  tar czf "$file" slug.py
+                  echo "file=$file" >> "$GITHUB_OUTPUT"
+        EOF
+        cat > .github/workflows/ci.yml <<'EOF'
+        name: ci
+        on:
+          push: { branches: [main] }
+          pull_request:
+        permissions:
+          contents: read
+        concurrency:
+          group: ci-${{ github.ref }}
+          cancel-in-progress: true
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            timeout-minutes: 10
+            strategy:
+              fail-fast: false
+              matrix:
+                python: ["3.12", "3.13"]
+            container: python:${{ matrix.python }}-slim
+            services:
+              cache:
+                image: redis:8-alpine
+            steps:
+              - uses: actions/checkout@v6
+              - run: python3 --version && python3 -m unittest -v tests.test_all
+                env:
+                  CACHE_HOST: cache
+          package:
+            needs: test
+            uses: ./.github/workflows/package.yml
+            with: { name: slug }
+          summary:
+            needs: package
+            runs-on: ubuntu-latest
+            steps:
+              - env:
+                  FILE: ${{ needs.package.outputs.file }}
+                run: echo "ready to publish $FILE" | tee -a "$GITHUB_STEP_SUMMARY"
+        EOF
+        docker run --rm -v "$PWD:/r:ro" -w /r rhysd/actionlint:latest && echo "actionlint: clean"
+      explain: "الـ Service اسمه `cache` والـ Job جوه Container، فبيوصله بالاسم. لو الـ Job على الجهاز نفسه بتستخدم `localhost` والـ ports."
+      expect: "`actionlint: clean`"
+    - do: شغله.
+      cmd: |
+        git add -A && git -c user.name=me -c user.email=me@example.com commit -qm "ci"
+        act push 2>&1 | grep -E "Python 3|ok$|OK|ready to|Job (succeeded|failed)" | sed 's/^\[//' | sort | uniq
+      explain: "نسختين Python بالتوازي، وبعدهم الـ Package، وبعده الملخص. act قريب من GitHub ومش زيه بالظبط، فآخر حكم للحقيقي."
+      expect: "نسختين Python، و 4 مرات `Job succeeded`، و `ready to publish slug-....tgz`."
+    - do: امسك ثغرة قبل ما تنزل.
+      cmd: |
+        cat > .github/workflows/greet.yml <<'EOF'
+        name: greet
+        on: pull_request_target
+        jobs:
+          hi:
+            runs-on: ubuntu-latest
+            steps:
+              - run: echo "Thanks for ${{ github.event.pull_request.title }}"
+              - run: echo ${{ steps.nope.outputs.x }}
+        EOF
+        docker run --rm -v "$PWD:/r:ro" -w /r rhysd/actionlint:latest -oneline
+        title='x"; echo STOLEN $SECRET; echo "'; SECRET=abc123 bash -c "echo \"Thanks for $title\""
+        SECRET=abc123 TITLE=$title bash -c 'echo "Thanks for $TITLE"'; rm .github/workflows/greet.yml
+      explain: "السطر اللي في النص هو اللي بيحصل: عنوان الـ PR بقى أمر. والأخير هو الإصلاح: القيمة في متغير، ومش جزء من السكريبت."
+      expect: "actionlint بيقول untrusted input، و `STOLEN abc123`، وبعدها النص اتطبع زي ما هو."
+    - do: ثبت الإصدارات.
+      cmd: |
+        cat > pin.sh <<'EOF'
+        #!/usr/bin/env bash
+        # turns owner/action@tag into owner/action@<commit> # tag
+        set -euo pipefail
+        grep -rhoE 'uses: [A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+@v[0-9.]+' .github | sort -u | while read -r _ use; do
+          repo=$(cut -d@ -f1 <<<"$use" | cut -d/ -f1-2) tag=${use##*@}
+          sha=$(git ls-remote "https://github.com/$repo" "refs/tags/$tag^{}" "refs/tags/$tag" | sort -k2 -r | head -1 | cut -f1)
+          sed -i -E "s|$use( .*)?$|${use%@*}@$sha # $tag|" .github/workflows/*.yml
+        done
+        EOF
+        chmod +x pin.sh; ./pin.sh; grep -rh 'uses: actions' .github | sort -u
+        docker run --rm -v "$PWD:/r:ro" -w /r rhysd/actionlint:latest && echo "still valid"
+      explain: "الـ Tag ممكن يتنقل، والـ commit لأ. والتعليق بيخلي Dependabot يعرف النسخة ويقترح التحديث."
+      expect: "`actions/checkout@<40 حرف> # v6` و `still valid`."
+  verify: "ضيف Job اسمه `lint` قبل `test`، وخلي أي تعديل في `docs/` بس ميشغلش الـ Workflow (`paths-ignore`)."
+  troubleshooting:
+    - p: "act: `Cannot connect to the Docker daemon`."
+      s: "شغل Docker Desktop."
+    - p: "على GitHub: `Resource not accessible by integration`."
+      s: "الـ Job محتاج صلاحية زيادة، زي `packages: write`. زودها للـ Job ده بس."
+  extra: "اكتب Job نشر بـ OIDC على AWS: ‏`permissions: id-token: write` و `aws-actions/configure-aws-credentials`. الـ Role هناك المفروض يثق في أنهي Repo و Branch؟"
+  cleanup: |
+    ```Ubuntu
+    docker ps -aq --filter name=act- | xargs -r docker rm -f; rm -rf ~/cicd/gha /tmp/act-artifacts
+    ```
+  cost: |
+    على GitHub: مجاني للمستودعات العامة، وللخاصة حصة دقايق شهرية حسب الخطة. أجهزة macOS و Windows بتستهلك دقايق أكتر. حط حد صرف صفر من Settings ثم Billing لو قلقان.
+mistakes:
+  - m: "`uses: someone/action@main`"
+    fix: "رقم commit كامل."
+  - m: "Workflow منسوخ في 15 مشروع."
+    fix: "Reusable workflow في مستودع واحد."
+  - m: "Permissions الافتراضية الواسعة."
+    fix: "`contents: read` فوق الملف."
+summary:
+  - Matrix للنسخ، و Services للقواعد.
+  - outputs و artifacts و cache لكل نوع بيانات.
+  - commit كامل، وأقل صلاحية، و OIDC.
+  - actionlint و act قبل الـ Push.
+terms:
+  - { t: Matrix, ar: "نفس الـ Job بقيم مختلفة بالتوازي." }
+  - { t: Service Container, ar: "قاعدة أو خدمة شغالة جنب الـ Job." }
+  - { t: Reusable Workflow, ar: "Workflow بيتنادى من غيره." }
+  - { t: OIDC, ar: "هوية مؤقتة للـ Pipeline عند الـ Cloud من غير مفتاح." }
+quiz:
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: أأمن طريقة لاستخدام Action من حد غريب؟
+    options: [رقم commit كامل, "@main", "@v1", "@latest"]
+    explain: مبيتغيرش.
+  - kind: bug
+    level: 3
+    ref: 3
+    q: "الثغرة فين؟"
+    code: |
+      - run: ./notify.sh "${{ github.event.issue.title }}"
+    options: ["عنوان الـ Issue بيدخل السكريبت كأوامر", "ناقص shell", "الاسم طويل", "مفيش"]
+    explain: "مرره بـ `env:` واستخدم `\"$TITLE\"`."
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: Job البناء عمل ملف، و Job النشر مش لاقيه. ليه؟
+    options: [كل Job جهاز جديد، محتاج Artifact, الـ Cache مليان, ناقص needs بس, الاسم غلط]
+    explain: "`needs` بيرتب ومبينقلش ملفات."
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: "`fail-fast: false` في الـ Matrix؟"
+    options: [باقي النسخ تكمل حتى لو واحدة فشلت, تتجاهل الفشل, أسرع, تلغي الـ Matrix]
+    explain: عشان تعرف الفشل في أنهي نسخ.
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: دمجين ورا بعض والنشرين اشتغلوا مع بعض وخبطوا. الحل؟
+    options: [concurrency group, Matrix, Cache, timeout]
+    explain: واحد في المرة.
+  - kind: fill
+    level: 2
+    ref: 1
+    q: "كمل: عشان خطوة تطلع قيمة، بتكتبها في الملف اللي اسمه في المتغير `$______`."
+    accept: ["GITHUB_OUTPUT", "$GITHUB_OUTPUT"]
+    explain: "`echo \"k=v\" >> \"$GITHUB_OUTPUT\"`."
+  - kind: tf
+    level: 2
+    ref: 3
+    q: OIDC محتاج تحفظ مفتاح AWS في Secrets.
+    answer: false
+    explain: بياخد هوية مؤقتة كل تشغيل.
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: نفس خطوات النشر في 12 مستودع. الأنضف؟
+    options: [Reusable workflow, نسخ ولصق, سكريبت على جهازك, Matrix بـ 12]
+    explain: إصلاح واحد يوصل للكل.
+exercise:
+  q: "اكتب Workflow يشتغل كل ليلة الساعة 3 الفجر بتوقيت القاهرة الشتوي ويشغل `./audit.sh`، ومعاه زرار تشغيل يدوي."
+  answer: |
+    ```yaml
+    name: nightly
+    on:
+      schedule:
+        - cron: "0 1 * * *"      # UTC, 03:00 in Cairo in winter
+      workflow_dispatch:
+    permissions:
+      contents: read
+    jobs:
+      audit:
+        runs-on: ubuntu-latest
+        timeout-minutes: 15
+        steps:
+          - uses: actions/checkout@v6
+          - run: ./audit.sh
+    ```
+
+    الـ cron دايمًا UTC وممكن يتأخر دقايق. وفي الصيف الساعة هتبقى 4.
+sources:
+  - { t: "GitHub Actions docs", url: "https://docs.github.com/actions" }
+  - { t: "Security hardening for GitHub Actions", url: "https://docs.github.com/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions" }
+  - { t: "act", url: "https://nektosact.com/" }

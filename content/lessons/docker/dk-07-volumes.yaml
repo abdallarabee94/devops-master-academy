@@ -1,0 +1,227 @@
+id: dk-07
+title: Docker Volumes، بياناتك متضيعش
+en: Docker volumes
+level: intermediate
+minutes: 25
+topics: [Docker Volumes]
+objectives:
+  - تفرق بين Volume و Bind Mount و tmpfs
+  - تخلي بيانات قاعدة البيانات تعيش بعد مسح الـ Container
+  - تاخد Backup من Volume وترجعه
+  - تحل مشاكل الصلاحيات
+simple: |
+  الـ Container أوضة في فندق: لما تمشي بيرموا كل اللي سبته. الـ **Volume** مخزن باسمك في الفندق. تسيب الأوضة وتاخد غيرها، وحاجتك في المخزن زي ما هي.
+why: |
+  قاعدة بيانات من غير Volume معناها إن أول `docker rm` أو تحديث إصدار هيمسح كل العملاء. دي أغلى غلطة للمبتدئين مع Docker.
+where: |
+  - بيانات PostgreSQL و MySQL.
+  - ملفات بيرفعها المستخدمين.
+  - كودك وأنت بتطور، عن طريق Bind Mount.
+example: |
+  شركة ناشئة حدثت MySQL بـ `docker rm` و `docker run` جديد، زي ما بتعمل مع الـ API. الموقع قام بقاعدة فاضية. من حسن الحظ كان فيه نسخة من بالليل. من بعدها أي خدمة فيها بيانات لازم سطر Volume يتراجع قبل النشر.
+sections:
+  - h: 3 أنواع
+    md: |
+      اسأل: مين محتاج يشوف الملفات دي؟
+    diagram:
+      type: table
+      head: [النوع, مثال, امتى]
+      rows:
+        - [Volume, "-v dbdata:/var/lib/postgresql", بيانات التطبيق وفي الإنتاج]
+        - [Bind Mount, "-v ./src:/app", كودك وأنت بتطور أو ملف إعدادات]
+        - [tmpfs, "--tmpfs /tmp", مؤقت في الذاكرة وبيضيع]
+  - h: Volume بيشتغل إزاي؟
+    md: |
+      Docker بيعمل مجلد يديره بنفسه، غالبًا تحت `/var/lib/docker/volumes`. الفرق بين الشكلين هو أول حرف:
+
+      - `-v dbdata:/data` اسم، يبقى Volume.
+      - `-v ./data:/data` أو `/home/...` مسار، يبقى Bind Mount.
+
+      فرق مهم: لو Volume **جديد وفاضي** والمجلد في الـ Image فيه ملفات، Docker بينسخها جواه. الـ Bind Mount لأ، بيغطي اللي في الـ Image حتى لو مجلدك فاضي.
+
+      > على Windows حط ملفات المشروع جوه WSL (`~/project`) مش `/mnt/c`. الـ Bind Mount هناك أبطأ بكتير، ومشاكل الصلاحيات أكتر.
+  - h: الصلاحيات
+    md: |
+      الـ Linux بيقارن **أرقام** UID مش أسماء. لو الـ Container شغال بـ UID 1000 والمجلد على جهازك ملك 0، هتاخد Permission denied.
+
+      الحلول: `sudo chown 1000:1000 ./data`، أو شغل الـ Container بنفس رقمك `--user $(id -u):$(id -g)`، أو استخدم Volume بدل Bind Mount. ومش 777.
+
+      وللملفات اللي للقراية بس ضيف `:ro` زي `-v ./nginx.conf:/etc/nginx/nginx.conf:ro`.
+  - h: النسخ الاحتياطي
+    md: |
+      فكرة ظريفة: شغل Container مؤقت، ركب عليه الـ Volume ومجلد عندك، وخليه يعمل tar.
+
+      ده كويس للملفات. لقاعدة بيانات شغالة استخدم أداتها زي `pg_dump` لأن نسخ ملفاتها وهي بتكتب مش مضمون.
+
+      > `docker volume rm` و `docker volume prune` و `docker compose down -v` بيمسحوا بيانات من غير سلة مهملات.
+commands:
+  - c: docker volume create
+    ex: docker volume create dbdata
+    d: "بيعمل Volume. اختياري، لأن `-v name:` بيعمله لوحده."
+  - c: docker volume ls
+    d: كل الـ Volumes.
+  - c: docker volume inspect
+    ex: docker volume inspect dbdata
+    d: مكانه الفعلي وتفاصيله.
+  - c: docker run -v
+    ex: docker run -v dbdata:/var/lib/postgresql postgres:18-alpine
+    d: "بيركب Volume. الشكل الأطول `--mount type=volume,src=dbdata,dst=...` أوضح."
+  - c: docker volume rm
+    ex: docker volume rm dbdata
+    d: "**بيمسح البيانات نهائيًا.** بيرفض لو فيه Container بيستخدمه."
+lab:
+  title: قاعدة بيانات بتعيش بعد المسح
+  goal: هتخسر بيانات مرة بقصد، وتحميها بـ Volume، وتاخد منها Backup وترجعه في Volume جديد.
+  tools: [Docker]
+  minutes: 25
+  steps:
+    - do: قاعدة من غير تفكير في التخزين.
+      cmd: |
+        docker run -d --rm --name pg -e POSTGRES_PASSWORD=dev postgres:18-alpine
+        until docker exec pg psql -U postgres -h 127.0.0.1 -c "select 1" >/dev/null 2>&1; do sleep 1; done
+        docker exec pg psql -U postgres -c "create table t(name text)" -c "insert into t values ('important')"
+        docker stop pg
+        docker run -d --rm --name pg -e POSTGRES_PASSWORD=dev postgres:18-alpine
+        until docker exec pg psql -U postgres -h 127.0.0.1 -c "select 1" >/dev/null 2>&1; do sleep 1; done
+        docker exec pg psql -U postgres -c "select * from t"
+        docker stop pg
+      explain: "`until` بيستنى القاعدة تبقى جاهزة. الـ `--rm` مسح الـ Container ومعاه البيانات."
+      expect: "`relation \"t\" does not exist`. البيانات راحت."
+    - do: نفس الشيء مع Volume.
+      cmd: |
+        docker run -d --rm --name pg -e POSTGRES_PASSWORD=dev -v pgdata:/var/lib/postgresql postgres:18-alpine
+        until docker exec pg psql -U postgres -h 127.0.0.1 -c "select 1" >/dev/null 2>&1; do sleep 1; done
+        docker exec pg psql -U postgres -c "create table t(name text)" -c "insert into t values ('important')"
+        docker stop pg
+        docker run -d --rm --name pg -e POSTGRES_PASSWORD=dev -v pgdata:/var/lib/postgresql postgres:18-alpine
+        until docker exec pg psql -U postgres -h 127.0.0.1 -c "select 1" >/dev/null 2>&1; do sleep 1; done
+        docker exec pg psql -U postgres -c "select * from t"
+      explain: "في صورة PostgreSQL 18 المسار `/var/lib/postgresql`. في 17 وأقدم كان `/var/lib/postgresql/data`."
+      expect: "`important`"
+    - do: خد Backup بأداة القاعدة نفسها.
+      cmd: |
+        mkdir -p ~/vol-lab && cd ~/vol-lab
+        docker exec pg pg_dump -U postgres postgres > dump.sql
+        grep -A 1 "COPY public.t" dump.sql
+      explain: الـ `>` هنا مقصودة على جهازك، عشان النسخة تبقى بره الـ Container.
+      expect: سطر COPY وبعده important.
+    - do: الكارثة، وبعدها الاسترجاع.
+      cmd: |
+        docker stop pg && docker volume rm pgdata
+        docker run -d --rm --name pg -e POSTGRES_PASSWORD=dev -v pgdata2:/var/lib/postgresql postgres:18-alpine
+        until docker exec pg psql -U postgres -h 127.0.0.1 -c "select 1" >/dev/null 2>&1; do sleep 1; done
+        docker exec -i pg psql -q -U postgres < dump.sql > /dev/null
+        docker exec pg psql -U postgres -c "select * from t"
+      explain: "`-i` عشان الملف يدخل للأمر جوه الـ Container."
+      expect: "`important` رجعت في Volume جديد."
+    - do: Bind Mount لموقع بتعدله من بره.
+      cmd: |
+        mkdir -p site && echo "<h1>v1</h1>" > site/index.html
+        docker run -d --rm --name web -p 8081:80 -v ./site:/usr/share/nginx/html:ro nginx:1.30-alpine
+        sleep 1; curl -s localhost:8081
+        echo "<h1>v2</h1>" > site/index.html
+        curl -s localhost:8081
+        docker exec web sh -c 'echo hack > /usr/share/nginx/html/index.html' || echo "read-only works"
+      explain: عدلت على جهازك والموقع اتغير في لحظتها، ومن جوه مقفول للكتابة.
+      expect: "`v1` وبعدها `v2` وبعدها `read-only works`."
+    - do: انسخ Volume عادي بـ Container مؤقت.
+      cmd: |
+        docker volume create files >/dev/null
+        docker run --rm -v files:/data alpine:3.23 sh -c 'echo photo > /data/a.txt'
+        docker run --rm -v files:/data:ro -v ./:/backup alpine:3.23 tar -czf /backup/files.tar.gz -C /data .
+        tar -tzf files.tar.gz
+      explain: ركبنا الاتنين في نفس الـ Container، وهو اللي عمل النسخة.
+      expect: "`./a.txt`"
+  verify: "البيانات عاشت بعد مسح الـ Container، ورجعت بعد مسح الـ Volume. لو مسحت dump.sql كمان كنت هتعمل إيه؟ ده درس 3-2-1."
+  troubleshooting:
+    - p: "PostgreSQL 18 مش راضي يقوم مع `-v ...:/var/lib/postgresql/data`."
+      s: "المسار اتغير في 18. اركب على `/var/lib/postgresql`."
+    - p: "الـ Bind Mount طالع فاضي."
+      s: "المسار غلط و Docker عمل مجلد جديد فاضي. اتأكد أنت واقف في أنهي مجلد."
+  cleanup: |
+    ```Ubuntu
+    docker rm -f pg web
+    docker volume rm pgdata2 files
+    rm -r ~/vol-lab
+    ```
+  extra: "شغل Container بـ `--user 1000:1000` وخليه يكتب في مجلد ملك root، وصلحها من غير 777."
+mistakes:
+  - m: قاعدة بيانات من غير Volume.
+    fix: قبل أي بيانات حقيقية، اعمل اختبار `rm` وتشغيل تاني وشوف البيانات.
+  - m: "`docker compose down -v` كعادة."
+    fix: "`-v` بتمسح الـ Volumes. استخدم `down` لوحدها."
+summary:
+  - Volume للبيانات، و Bind Mount للكود والإعدادات.
+  - "الاسم يعني Volume، والمسار يعني Bind Mount."
+  - "`:ro` لأي حاجة مش محتاجة كتابة."
+  - قاعدة البيانات نسختها بأداتها.
+terms:
+  - { t: Volume, ar: "تخزين Docker بيديره وبيعيش بعد الـ Container." }
+  - { t: Bind Mount, ar: "ربط مجلد من جهازك جوه الـ Container." }
+  - { t: tmpfs, ar: "تخزين في الذاكرة بيختفي مع الإيقاف." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: أنسب نوع لبيانات PostgreSQL في الإنتاج؟
+    options: [Volume, tmpfs, طبقة الكتابة بتاعة الـ Container, "Bind Mount على `/mnt/c`"]
+    explain: Docker بيديره وبيعيش بعد الـ Container.
+  - kind: code
+    level: 1
+    ref: 1
+    q: "ده نوعه إيه؟"
+    code: docker run -v ./config:/etc/app nginx
+    options: [Bind Mount, Volume, tmpfs, Secret]
+    explain: بدأ بمسار.
+  - kind: tf
+    level: 1
+    ref: 0
+    q: "`docker rm` لوحده بيمسح الـ Volume اللي ليه اسم."
+    answer: false
+    explain: "محتاج `docker volume rm` صريح."
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: "التطبيق بيشتغل بـ UID 1000 وبيقول Permission denied على Bind Mount ملك root. أنضف حل؟"
+    options: ["`chown 1000:1000` للمجلد", "`chmod 777`", تشغيل التطبيق كـ root, مسح المجلد]
+    explain: Linux بيقارن الأرقام.
+  - kind: bug
+    level: 2
+    ref: 1
+    q: "ركبت مجلد فاضي على `/usr/share/nginx/html` والموقع بيرجع 403. ليه؟"
+    code: docker run -p 80:80 -v ./html:/usr/share/nginx/html nginx
+    options: [الـ Bind Mount غطى صفحات الـ Image ومجلدك فاضي, Nginx وقع, البورت غلط, لازم :ro]
+    explain: "حط `index.html` في مجلدك."
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: Backup لقاعدة PostgreSQL شغالة. الأصح؟
+    options: ["`pg_dump` عن طريق `docker exec`", "`tar` على الـ Volume وهي شغالة", "`docker commit`", نسخ الـ Image]
+    explain: docker commit مش بياخد الـ Volumes أصلًا.
+  - kind: command
+    level: 1
+    q: اكتب الأمر اللي يعرض كل الـ Volumes.
+    accept: ["docker volume ls", "docker volume list"]
+    explain: "ومعاه `docker system df -v` للأحجام."
+  - kind: scenario
+    level: 3
+    q: "حدثت من postgres:17 لـ postgres:18 على نفس الـ Volume والقاعدة مش راضية تقوم. ليه؟"
+    options: [شكل ملفات البيانات بيتغير بين الإصدارات الكبيرة ومحتاج ترقية, الـ Volume اتمسح, الباسورد اتغير, الـ RAM قليلة]
+    explain: "`pg_dump` من القديم واسترجاع في Volume جديد، أو `pg_upgrade`."
+exercise:
+  q: "اكتب سكريبت `backup-volume.sh NAME` بيعمل tar.gz بتاريخ النهاردة لأي Volume، ويرفض لو مش موجود."
+  answer: |
+    ```bash
+    #!/bin/bash
+    set -euo pipefail
+    vol="${1:?usage: backup-volume.sh NAME}"
+    docker volume inspect "$vol" > /dev/null || exit 1
+    file="$vol-$(date +%F).tar.gz"
+    docker run --rm -v "$vol:/data:ro" -v "$PWD:/backup" alpine:3.23 tar -czf "/backup/$file" -C /data .
+    tar -tzf "$file" > /dev/null && echo "saved $file"
+    ```
+
+    من غير سطر `inspect`، Docker كان هيعمل Volume فاضي بالاسم الغلط وياخد نسخة منه وتفتكرها سليمة.
+sources:
+  - { t: "Volumes (Docker Docs)", url: "https://docs.docker.com/engine/storage/volumes/" }
+  - { t: "Bind mounts (Docker Docs)", url: "https://docs.docker.com/engine/storage/bind-mounts/" }

@@ -1,0 +1,216 @@
+id: dk-03
+title: تشغيل وإدارة الـ Containers
+en: Running and managing containers
+level: beginner
+minutes: 30
+topics: [Docker Containers, Docker Commands]
+objectives:
+  - تشغل Container في الخلفية وتوصله من المتصفح
+  - تقرا سجله وتدخل جواه وتوقفه وتمسحه
+  - تفهم دورة حياته وليه بيقف لوحده
+  - تحدد موارده وسياسة إعادة تشغيله
+simple: |
+  الـ **Image** وصفة كيكة. والـ **Container** الكيكة نفسها. من وصفة واحدة تعمل 10 كيكات، وكل واحدة تاكل منها من غير ما الباقي يتأثر. ولو رميت الكيكة، الوصفة لسه عندك.
+why: |
+  الأوامر دي هتكتبها كل يوم: شغل، شوف الـ Log، ادخل بص، وقف، امسح. ولما حاجة تقع في Kubernetes هتلاقي نفس الأفكار بأسماء شبهها.
+where: |
+  - قاعدة بيانات مؤقتة للتجربة.
+  - تشغيل نفس إصدار الإنتاج على جهازك.
+  - أداة سطر أوامر من غير ما تسطبها.
+example: |
+  مشكلة ظهرت بس مع PostgreSQL 17 وأنت عندك 18. بدل ما تشيل وتسطب، شغلت 17 في Container على بورت تاني، وعملت الاختبار، ومسحته. خمس دقايق وجهازك زي ما هو.
+sections:
+  - h: تشريح docker run
+    md: |
+      `docker run -d --name web -p 8080:80 nginx:1.30-alpine`
+
+      - `-d` في الخلفية.
+      - `--name web` اسم بدل اسم عشوائي.
+      - `-p 8080:80` بورت **جهازك** الأول، وبعده بورت **الـ Container**.
+      - `nginx:1.30-alpine` الاسم والإصدار (Tag).
+
+      خيارات تانية بتتكرر: `--rm` امسحه لما يقف، و `-it` تفاعلي مع Terminal، و `-e KEY=value` متغير بيئة، و `-v` تخزين.
+  - h: دورة الحياة
+    md: |
+      `run` بيعمل حاجتين: `create` وبعده `start`. الـ Container بيفضل عايش طول ما **العملية الأساسية (PID 1)** شغالة. خلصت أو وقعت؟ الـ Container يقف.
+
+      عشان كده `docker run ubuntu` بيقف في لحظة: شغل bash، و bash ملقاش Terminal فخلص. ده مش عطل.
+    diagram:
+      type: flow
+      items:
+        - { t: created, s: اتعمل ولسه }
+        - { t: running, s: PID 1 شغال }
+        - { t: exited, s: وقف وملفاته موجودة }
+        - { t: removed, s: اتمسح باللي كتبه جواه }
+  - h: تبص جواه
+    md: |
+      - `docker ps` الشغالين. و `docker ps -a` الكل حتى اللي وقف.
+      - `docker logs -f web` السجل. الصور الكويسة بتكتب على الشاشة مش في ملف.
+      - `docker exec -it web sh` تدخل Shell جواه. صور alpine فيها `sh` مش `bash`.
+      - `docker inspect web` كل التفاصيل JSON.
+      - `docker stats` استهلاك حي.
+
+      > أي تعديل تعمله بإيدك جوه الـ Container بيضيع لما تمسحه. التعديل الدايم مكانه الـ Dockerfile.
+  - h: وقف، موارد، ورجوع تلقائي
+    md: |
+      `docker stop` بيبعت SIGTERM ويستنى 10 ثواني وبعدها SIGKILL. و `docker kill` على طول.
+
+      - `--memory 256m` و `--cpus 0.5` حدود. لو عدى الذاكرة هيتقتل، وتلاقي `OOMKilled: true` في inspect و Exit Code 137.
+      - `--restart unless-stopped` يرجع لو وقع أو الجهاز اتفتح، إلا لو أنت وقفته.
+
+      أكواد الخروج: 0 خلص طبيعي، و 1 خطأ من التطبيق، و 126 مش قابل للتنفيذ، و 127 الأمر مش موجود، و 137 اتقتل، و 143 استجاب للـ TERM.
+commands:
+  - c: docker run
+    ex: docker run -d --name web -p 8080:80 nginx:1.30-alpine
+    d: بيعمل Container ويشغله.
+  - c: docker ps
+    ex: docker ps -a --format "table {{.Names}}\t{{.Status}}\t{{.Ports}}"
+    d: "بيعرض الـ Containers. `--format` بيختار الأعمدة."
+  - c: docker logs
+    ex: docker logs --tail 50 -f web
+    d: آخر 50 سطر ومتابعة حية.
+  - c: docker exec
+    ex: docker exec -it web sh
+    d: بينفذ أمر جوه Container شغال.
+  - c: docker stop / docker rm
+    ex: docker rm -f web
+    d: "`rm -f` بيوقف ويمسح في خطوة. اللي مكتوب جوه الـ Container بيضيع."
+  - c: docker cp
+    ex: docker cp web:/etc/nginx/nginx.conf .
+    d: بينسخ ملف من أو إلى Container.
+  - c: docker container prune
+    d: "بيمسح **كل** الـ Containers الواقفة بعد ما يسألك."
+lab:
+  title: موقع Nginx من أمر واحد
+  goal: هتشغل موقع، وتعدله من جوه، وتشوف التعديل بيضيع، وتجرب حد الذاكرة، وتفهم Exit Codes.
+  tools: [Docker]
+  minutes: 25
+  steps:
+    - do: شغل Nginx وافتحه.
+      cmd: |
+        docker run -d --name web -p 8080:80 nginx:1.30-alpine
+        docker ps
+        sleep 1
+        curl -s http://localhost:8080 | grep "<title>"
+      explain: "افتح كمان `http://localhost:8080` من متصفح Windows."
+      expect: "`Up` في الحالة، و `Welcome to nginx!`."
+    - do: شوف سجل الزيارات.
+      cmd: docker logs --tail 3 web
+      explain: كل طلب عملته ليه سطر.
+      expect: "سطر فيه `GET / HTTP/1.1` و 200."
+    - do: عدل الصفحة من جوه.
+      cmd: |
+        docker exec web sh -c 'echo "<h1>Edited inside</h1>" > /usr/share/nginx/html/index.html'
+        curl -s http://localhost:8080
+      explain: "`sh -c` عشان الـ `>` تتنفذ جوه الـ Container مش عندك."
+      expect: "`<h1>Edited inside</h1>`"
+    - do: امسحه واعمل واحد جديد من نفس الـ Image.
+      cmd: |
+        docker rm -f web
+        docker run -d --name web -p 8080:80 nginx:1.30-alpine
+        sleep 1
+        curl -s http://localhost:8080 | grep "<title>"
+      explain: الكيكة القديمة اترمت، والوصفة متغيرتش.
+      expect: رجعت `Welcome to nginx!` والتعديل راح.
+    - do: شوف Container بيقف لوحده وليه.
+      cmd: |
+        docker run --name once alpine:3.23 echo "job done"
+        docker run --name bad alpine:3.23 nosuchcommand
+        docker ps -a --filter name=once --filter name=bad --format '{{.Names}}: {{.Status}}'
+      explain: الأول خلص شغله، والتاني الأمر مش موجود أصلًا.
+      expect: "`once: Exited (0)`، و `bad: Created` مع رسالة `executable file not found`."
+    - do: جرب حد الذاكرة.
+      cmd: |
+        docker run --name hungry --memory 50m python:3.14-slim python -c "x = bytearray(200 * 1024 * 1024)"
+        docker inspect hungry --format 'exit={{.State.ExitCode}} oom={{.State.OOMKilled}}'
+      explain: طلب 200 ميجا وحده 50. الـ Kernel قتله.
+      expect: "`exit=137 oom=true`"
+    - do: نضف.
+      cmd: |
+        docker rm -f web once bad hungry
+        docker ps -a
+      explain: "مسحنا بالاسم. أأمن من `prune` لو عندك حاجات تانية."
+  verify: "اعمل Container من redis:8-alpine اسمه cache على بورت 6379، ونفذ جواه `redis-cli ping`، وامسحه، من غير ما تبص على الدرس."
+  troubleshooting:
+    - p: "`Bind for 0.0.0.0:8080 failed: port is already allocated`"
+      s: "البورت محجوز. شوف `docker ps`، أو غير الرقم الأول `-p 8081:80`."
+    - p: "`The container name \"/web\" is already in use`"
+      s: "فيه واحد قديم واقف بنفس الاسم. `docker rm web`."
+    - p: "حد الذاكرة مش شغال و exit=0."
+      s: "بعض البيئات مفيهاش cgroup للذاكرة. شوف التحذيرات في آخر `docker info`."
+  extra: "شغل Container بـ `--restart on-failure:3` وأمر بيفشل `sh -c 'exit 1'`، وتابع `docker ps -a` لحد ما يبطل يحاول."
+mistakes:
+  - m: "تعكس `-p`، تكتب `80:8080`."
+    fix: جهازك الأول وبعده الـ Container.
+  - m: تعدل جوه الـ Container وتعتبر المشكلة اتحلت.
+    fix: التعديل في الـ Image أو في ملف متركب، عشان يفضل بعد إعادة الإنشاء.
+summary:
+  - "`-p host:container`، و `-d` خلفية، و `--rm` تنضيف."
+  - الـ Container عايش طول ما PID 1 عايش.
+  - "`logs` و `exec` و `inspect` هما عينك جواه."
+  - 137 اتقتل، و 127 أمر مش موجود، و 0 خلص.
+terms:
+  - { t: Image, ar: "قالب للقراية بس بيتعمل منه Containers." }
+  - { t: Port Mapping, ar: "ربط بورت على جهازك ببورت جوه الـ Container." }
+  - { t: OOMKilled, ar: "اتقتل لأنه عدى حد الذاكرة." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: "`-p 9000:80`. تفتح الموقع إزاي من جهازك؟"
+    options: ["`localhost:9000`", "`localhost:80`", "`localhost:9080`", "`container:9000`"]
+    explain: الرقم الأول بتاع جهازك.
+  - kind: command
+    level: 1
+    ref: 2
+    q: "اكتب الأمر اللي يفتح `sh` تفاعلي جوه Container اسمه `api`."
+    accept: ["docker exec -it api sh", "docker exec -ti api sh", "docker container exec -it api sh", "docker exec -it api /bin/sh"]
+    explain: "`-i` مدخل مفتوح و `-t` Terminal."
+  - kind: scenario
+    level: 1
+    ref: 1
+    q: "`docker run -d ubuntu:24.04` والـ Container وقف فورًا. ليه؟"
+    options: [bash ملقاش حاجة يعملها فخلص, الـ Image تالفة, الـ RAM خلصت, البورت محجوز]
+    explain: PID 1 خلص، فالـ Container خلص.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: "Exit Code 137 و `OOMKilled: true`. يعني إيه؟"
+    options: [عدى حد الذاكرة واتقتل, خلص شغله, الأمر مش موجود, البورت محجوز]
+    explain: 137 هو 128 + 9، يعني SIGKILL.
+  - kind: tf
+    level: 1
+    ref: 2
+    q: ملف عملته جوه Container بيفضل موجود بعد `docker rm`.
+    answer: false
+    explain: بيفضل بعد stop بس، وبيضيع مع rm.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: عاوز الـ Container يرجع بعد إعادة تشغيل السيرفر، إلا لو أنت وقفته بنفسك.
+    options: ["`--restart unless-stopped`", "`--rm`", "`--restart no`", "`-it`"]
+    explain: "`always` بيرجعه حتى لو كنت وقفته، بعد إعادة تشغيل الـ Daemon."
+  - kind: bug
+    level: 2
+    q: "الأمر ده كتب الملف فين؟"
+    code: docker exec web echo hello > /tmp/note.txt
+    options: [على جهازك مش جوه الـ Container, جوه الـ Container, في الـ Image, في Docker Hub]
+    explain: "الـ `>` نفذها الـ Shell بتاعك. الصح `docker exec web sh -c 'echo hello > /tmp/note.txt'`."
+  - kind: order
+    level: 1
+    ref: 2
+    q: "رتب خطوات تشخيص Container واقف."
+    items: ["`docker ps -a` وشوف الـ Exit Code", "`docker logs`", "`docker inspect`", تشغيله بـ sh عشان تبص جواه]
+    explain: "الأخيرة بـ `docker run -it --entrypoint sh image`."
+exercise:
+  q: "اكتب أمر واحد يشغل PostgreSQL 18 للتجربة: اسمه `testdb`، وبورت 5433 على جهازك، وباسورد من متغير، وحد ذاكرة 512 ميجا، ويتمسح لما يقف."
+  hint: "المتغير اسمه POSTGRES_PASSWORD."
+  answer: |
+    ```bash
+    docker run -d --rm --name testdb -p 5433:5432 -e POSTGRES_PASSWORD=dev-only --memory 512m postgres:18-alpine
+    docker exec testdb psql -U postgres -c "select version();"
+    ```
+
+    استنى كام ثانية قبل الأمر التاني لحد ما القاعدة تقوم. والباسورد ده للتجربة بس.
+sources:
+  - { t: "docker container run (Docker Docs)", url: "https://docs.docker.com/reference/cli/docker/container/run/" }

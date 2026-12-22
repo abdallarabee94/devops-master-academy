@@ -1,0 +1,219 @@
+id: git-04
+title: الفروع، جرب من غير ما تكسر
+en: Branches
+level: beginner
+minutes: 20
+topics: [Branches]
+prereqs: [git-02]
+objectives:
+  - تفهم الفرع هو إيه فعلًا جوه Git
+  - تعمل فرع وتنتقل وتقارن وتمسح
+  - تسمي الفروع بطريقة الفريق يفهمها
+  - تعرف Detached HEAD وتخرج منها
+simple: |
+  بتكتب رواية ووصلت لنص حلو، وجاتلك فكرة نهاية مختلفة. بتاخد نسخة وتكتب فيها النهاية الجديدة، والأصل زي ما هو. لو عجبتك تدمجها، ولو لأ ترميها.
+
+  الفرع كده، بس من غير نسخ. Git بيعمله في لحظة.
+why: |
+  الفرع main لازم يفضل شغال دايمًا، لأن منه بيتنشر. فأي ميزة أو تصليح بيتعمل في فرع لوحده، يتراجع ويتجرب، وبعدها يدخل. من غير كده شغل ناقص بيوصل للعملاء.
+where: |
+  - كل ميزة جديدة أو Bug.
+  - تجربة تعديل Terraform قبل ما يتطبق.
+  - تجهيز إصدار من غير ما توقف باقي الشغل.
+example: |
+  فريق من 4 بيشتغلوا كلهم على main. كل يوم حد بيبعت كود ناقص والباقي بيقف. بدأوا فرع لكل مهمة، و main بقى محمي. في أسبوع مبقاش حد مستني حد.
+sections:
+  - h: الفرع مجرد إشارة
+    md: |
+      كل Commit عارف اللي قبله. الفرع ملف صغير فيه رقم Commit واحد، آخر واحد. لما تعمل Commit جديد الإشارة بتتحرك قدام لوحدها.
+
+      عشان كده عمل فرع مش بينسخ أي ملفات، ومفيش مشكلة تعمل 100 فرع.
+    diagram:
+      type: tree
+      title: فرعين من نفس الأصل
+      text: |
+        A---B---C        main
+             \
+              D---E      feature/login   <- HEAD
+  - h: التنقل
+    md: |
+      - `git switch -c feature/login` اعمل فرع وانتقل له.
+      - `git switch main` ارجع.
+      - `git switch -` ارجع للي كنت عليه قبلها.
+
+      لما تنتقل، ملفاتك بتتغير على القرص للنسخة بتاعة الفرع ده. الأمر القديم `git checkout` بيعمل نفس الحاجة وأكتر، وهتشوفه في شروحات كتير.
+  - h: أسماء مفهومة
+    md: |
+      اختار نظام والتزم بيه: النوع، وبعده وصف قصير، ويفضل رقم المهمة.
+
+      - `feature/123-password-reset`
+      - `fix/cart-total`
+      - `docs/install-guide`
+
+      من غير مسافات ولا عربي. والفرع قصير العمر، يوم أو اتنين. كل ما يطول الدمج يبقى أصعب.
+  - h: قارن وامسح
+    md: |
+      - `git log main..feature` اللي في الفرع ومش في main.
+      - `git diff main...feature` الفرق من ساعة ما اتفرع.
+      - `git branch --merged` اللي دخل خلاص وينفع يتمسح.
+      - `git branch -d NAME` بيمسح، وبيرفض لو فيه شغل مدخلش. و `-D` بتمسح غصب.
+  - h: Detached HEAD
+    md: |
+      لو انتقلت لـ Commit قديم بدل فرع، Git هيقولك `detached HEAD`. مش خطأ. معناها أنت بتتفرج، وأي Commit هتعمله مش على فرع وممكن يضيع.
+
+      - عاوز ترجع: `git switch main`.
+      - عاوز تكمل من هنا: `git switch -c new-branch`.
+commands:
+  - c: git switch -c
+    ex: git switch -c feature/login
+    d: بيعمل فرع وينتقل ليه.
+  - c: git branch
+    ex: git branch -vv
+    d: الفروع المحلية وآخر Commit في كل واحد.
+  - c: git branch -d
+    ex: git branch -d feature/login
+    d: بيمسح فرع اتدمج.
+  - c: git log A..B
+    ex: git log --oneline main..feature/login
+    d: الـ Commits اللي في B ومش في A.
+lab:
+  title: ميزة وتصليح عاجل في نفس الوقت
+  goal: هتشتغل على ميزة، وتوقف في النص لتصليح على main، وترجع تكمل كأن مفيش حاجة حصلت.
+  tools: [WSL Ubuntu]
+  minutes: 20
+  steps:
+    - do: جهز المشروع.
+      cmd: |
+        mkdir -p ~/branches && cd ~/branches && git init -q
+        echo "price: 100" > shop.txt && git add . && git commit -qm "First version"
+        git branch
+      explain: "النجمة بتقول أنت على أنهي فرع."
+      expect: "`* main`"
+    - do: ابدأ ميزة في فرع.
+      cmd: |
+        git switch -c feature/discount
+        echo "discount: 10%" > discount.txt
+        git add . && git commit -qm "Add the discount file"
+        ls
+      explain: main لسه زي ما هو، والملف الجديد على الفرع بس.
+      expect: "`discount.txt  shop.txt`"
+    - do: ارجع main وشوف الملفات.
+      cmd: |
+        git switch main
+        ls
+      explain: الملف مضاعش. هو على الفرع التاني ومستنيك.
+      expect: "`shop.txt` بس."
+    - do: صلح مشكلة عاجلة على فرع لوحدها.
+      cmd: |
+        git switch -qc fix/price
+        sed -i 's/100/120/' shop.txt && git commit -qam "Fix the price"
+        git log --oneline --graph --all
+      explain: "الشكل بيوريك إن الفرعين طالعين من نفس المكان."
+      expect: "شكل فيه `fix/price` و `feature/discount` متفرعين من `main`."
+    - do: قارن الفروع بـ main.
+      cmd: |
+        git log --oneline main..feature/discount
+        git diff main...fix/price
+      explain: "بنقطتين للـ Commits، وبتلاتة للفرق من ساعة التفرع."
+      expect: "`Add the discount file`، وفرق السعر من 100 لـ 120."
+    - do: دخل التصليح وامسح فرعه، وحاول تمسح الميزة.
+      cmd: |
+        git switch -q main && git merge -q fix/price
+        git branch -d fix/price
+        git branch -d feature/discount
+      explain: الدمج هنشرحه في الدرس الجاي. المهم إن Git رفض يمسح شغل لسه مدخلش.
+      expect: "`Deleted branch fix/price`، وبعدها `error: the branch 'feature/discount' is not fully merged`."
+    - do: ادخل الماضي واطلع منه.
+      cmd: |
+        git switch --detach HEAD~1 2>&1 | head -n 1; cat shop.txt
+        git switch main 2>&1 | tail -n 1; cat shop.txt
+      explain: "`--detach` بتقول لـ Git أنا عارف إني مش على فرع."
+      expect: "`price: 100` في الماضي، و `price: 120` في main."
+  verify: "شغل `git log --oneline --graph --all` وارسم الشكل على ورقة، وحط مكان كل فرع ومكان HEAD."
+  troubleshooting:
+    - p: "`error: Your local changes to the following files would be overwritten`"
+      s: "عندك تعديل متحفظش هيتعارض. Commit أو stash وبعدها انتقل."
+    - p: "عملت Commits على main بالغلط."
+      s: "`git branch feature/x` بيحفظهم في فرع، وبعدها على main اعمل `git reset --hard HEAD~N` لو لسه متبعتوش."
+  extra: "ارجع لفرع الميزة وضيف Commit كمان، وشوف `git log --graph --all` اتغير إزاي."
+  cleanup: |
+    ```Ubuntu
+    rm -rf ~/branches
+    ```
+mistakes:
+  - m: فرع عايش شهر كامل.
+    fix: "قسم الميزة لأجزاء صغيرة تدخل كل يوم أو اتنين."
+  - m: تشتغل على main مباشرة.
+    fix: "أول أمر في أي مهمة `git switch -c`. وعلى GitHub فعل حماية main."
+summary:
+  - الفرع إشارة لـ Commit، مش نسخة ملفات.
+  - "`git switch -c` لكل مهمة، و main يفضل شغال."
+  - "`-d` بيحميك من مسح شغل مدخلش."
+  - "Detached HEAD يعني بتتفرج، ارجع بـ `git switch main`."
+terms:
+  - { t: Branch, ar: "خط شغل منفصل، إشارة لآخر Commit فيه." }
+  - { t: main, ar: "الفرع الأساسي." }
+  - { t: Detached HEAD, ar: "واقف على Commit من غير فرع." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: الفرع في Git هو إيه؟
+    options: [إشارة لـ Commit واحد, نسخة كاملة من الفولدر, سيرفر جديد, ملف مضغوط]
+    explain: عشان كده بيتعمل في لحظة.
+  - kind: command
+    level: 1
+    ref: 1
+    q: "اكتب أمر يعمل فرع `fix/login` وينتقل له في خطوة واحدة."
+    accept: ["git switch -c fix/login", "git checkout -b fix/login", "git switch --create fix/login"]
+    explain: "`checkout -b` الطريقة القديمة ولسه شغالة."
+  - kind: scenario
+    level: 1
+    ref: 1
+    q: رجعت على main والملف اللي عملته اختفى. حصل إيه؟
+    options: [الملف محفوظ على الفرع التاني, الملف اتمسح نهائي, الـ Repo خرب, لازم إنترنت]
+    explain: ارجع للفرع وهتلاقيه.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: "`git branch -d x` بيقول `not fully merged`. تعمل إيه؟"
+    options: ["تشوف `git log main..x` الأول", "`-D` على طول", تمسح main, تعمل clone]
+    explain: اتأكد إنك مش محتاج اللي هيضيع.
+  - kind: tf
+    level: 2
+    ref: 4
+    q: "Detached HEAD معناها إن المشروع خرب."
+    answer: false
+    explain: أنت واقف على Commit من غير فرع. ارجع أو اعمل فرع.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: أحسن اسم فرع؟
+    options: ["feature/214-export-pdf", "new branch", "test2", "ahmed"]
+    explain: النوع ورقم المهمة ووصف.
+  - kind: fill
+    level: 2
+    ref: 3
+    q: "اكتب المدى اللي يعرض الـ Commits اللي في `dev` ومش في `main` مع `git log`."
+    accept: ["main..dev", "^main dev"]
+    explain: بنقطتين، والقديم الأول.
+  - kind: order
+    level: 1
+    ref: 2
+    q: رتب بداية أي مهمة جديدة.
+    items: [ارجع main, هات آخر نسخة, اعمل فرع للمهمة, اشتغل واعمل Commits]
+    explain: عشان تبدأ من أحدث كود.
+exercise:
+  q: "عملت 3 Commits على main بالغلط ولسه متبعتوش، والمفروض يبقوا في `feature/report`. اكتب الأوامر من غير ما تخسر حاجة."
+  hint: "الفرع إشارة. اعمل إشارة جديدة، وبعدها حرك القديمة."
+  answer: |
+    ```bash
+    git status                    # لازم نضيف
+    git branch feature/report     # إشارة جديدة على نفس المكان
+    git reset --hard HEAD~3       # main رجع لورا 3
+    git switch feature/report     # الـ 3 موجودين هنا
+    ```
+
+    `reset --hard` هنا آمن لأن الـ Commits بقى ليها فرع ماسكها، ولأنها لسه متبعتتش لحد.
+sources:
+  - { t: "Pro Git: Branches in a Nutshell", url: "https://git-scm.com/book/en/v2/Git-Branching-Branches-in-a-Nutshell" }

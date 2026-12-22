@@ -1,0 +1,210 @@
+id: it-07
+title: Windows من عين مهندس تشغيل
+en: Windows fundamentals
+level: beginner
+minutes: 25
+topics: [Windows Fundamentals]
+objectives:
+  - تعرف أماكن ومجلدات Windows المهمة
+  - تستخدم PowerShell في المهام الأساسية
+  - تراقب الخدمات والعمليات والـ Event Log
+  - تفهم علاقة Windows بـ WSL وإزاي الملفات بتتنقل بينهم
+simple: |
+  Windows فيه ناحيتين: الشبابيك اللي بتستخدمها كل يوم، وناحية تانية المهندسين بيشتغلوا منها: **PowerShell** والخدمات والـ Event Viewer.
+
+  الدرس ده بيفتحلك الناحية التانية، لأن جهازك Windows 11 وهو قاعدة شغلك: منه هتشغل WSL و Docker و VS Code.
+why: |
+  شركات كتير عندها سيرفرات Windows لتسجيل دخول الموظفين والملفات. وحتى لو كل شغلك Linux، جهازك أنت Windows، ومشكلة زي "بورت محجوز" أو "خدمة WSL واقفة" هتحلها من هنا.
+where: |
+  - تشخيص مشاكل Docker Desktop و WSL على جهازك.
+  - إدارة مستخدمين وخدمات على Windows Server.
+  - سكريبتات PowerShell في Azure، لأن Microsoft بتعتمد عليها.
+example: |
+  شغلت Container على بورت 80 وظهرت رسالة إن البورت مستخدم. بأمر واحد في PowerShell عرفت إن خدمة IIS شغالة عليه من أيام مشروع قديم، وقفتها والـ Container اشتغل.
+sections:
+  - h: خريطة الأماكن المهمة
+    md: |
+      - `C:\Windows` ملفات النظام. متلمسهاش.
+      - `C:\Program Files` البرامج.
+      - `C:\Users\اسمك` ملفاتك، وفيها مجلد مخفي `AppData` فيه إعدادات البرامج.
+      - **Registry** قاعدة إعدادات النظام. أي تعديل غلط ممكن يوقف حاجة، فاعمل نسخة قبله.
+
+      مسارات Windows بتستخدم `\` وبتبدأ بحرف القسم، و Linux بيستخدم `/` وكل حاجة تحت جذر واحد. و Windows عادة مبيفرقش بين الحروف الكبيرة والصغيرة في أسماء الملفات، و Linux بيفرق.
+    diagram:
+      type: table
+      title: نفس المهمة في النظامين
+      head: [المهمة, PowerShell, Ubuntu]
+      rows:
+        - [محتوى المجلد, Get-ChildItem, ls]
+        - [العمليات, Get-Process, ps aux]
+        - [الخدمات, Get-Service, systemctl]
+        - [محتوى ملف, Get-Content, cat]
+        - [سجلات النظام, Get-WinEvent, journalctl]
+  - h: PowerShell بيفكر إزاي
+    md: |
+      أسماء الأوامر كلها **فعل-اسم**: `Get-Service` يعني هات الخدمات، و `Stop-Service` يعني وقف خدمة. لو عرفت الفعل والاسم تقدر تخمن الأمر.
+
+      الفرق الكبير عن bash: الأوامر بتبعت لبعضها **Objects** فيها خصائص، مش سطور نص. عشان كده تقدر تقول:
+
+      ```PowerShell
+      Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 5 Name, Id
+      ```
+
+      يعني هات العمليات، رتبها بخاصية الذاكرة تنازلي، واختار أول 5 واعرض الاسم والرقم.
+  - h: الخدمات والـ Event Log
+    md: |
+      **Service** برنامج شغال في الخلفية من غير نافذة وبيقوم مع الجهاز. زي systemd في Linux.
+
+      لما حاجة تقع، Windows بيسجلها في **Event Log**. أهم سجلين: `System` للنظام والأجهزة، و `Application` للبرامج. وكل سطر ليه مستوى: Information أو Warning أو Error.
+  - h: Windows و WSL مع بعض
+    md: |
+      **WSL 2** بيشغل Linux Kernel حقيقي جوه Virtual Machine خفيفة. النظامين بيشوفوا ملفات بعض:
+
+      - من Ubuntu، قسم C موجود في `/mnt/c`.
+      - من Windows، ملفات Ubuntu في `\\wsl.localhost\Ubuntu-24.04`.
+
+      > حط مشاريعك جوه Ubuntu في مجلدك الشخصي `~`. الشغل على `/mnt/c` من جوه Ubuntu أبطأ بكتير لأن كل ملف بيعدي على جسر بين النظامين.
+commands:
+  - c: Get-Process
+    ex: Get-Process | Sort-Object CPU -Descending | Select-Object -First 5
+    d: بيعرض العمليات. هنا أول 5 حسب وقت الـ CPU اللي استهلكوه من ساعة ما اشتغلوا.
+  - c: Get-Service
+    ex: Get-Service | Where-Object Status -eq 'Running'
+    d: "بيعرض الخدمات. `Where-Object` بتفلتر، و `-eq` معناها يساوي."
+  - c: Get-NetTCPConnection
+    ex: Get-NetTCPConnection -LocalPort 80 -State Listen | Select-Object LocalAddress, OwningProcess
+    d: بيعرض مين فاتح بورت معين. الرقم في `OwningProcess` هو الـ PID. لو مفيش حد هيطلع رسالة إنه ملقاش حاجة.
+  - c: Get-WinEvent
+    ex: Get-WinEvent -FilterHashtable @{LogName='System'; Level=2} -MaxEvents 5
+    d: "آخر 5 أخطاء في سجل النظام. المستوى 2 معناه Error."
+  - c: wsl -l -v
+    d: بيعرض توزيعات Linux المتسطبة، وشغالة ولا لأ، ونسخة WSL بتاعتها 1 ولا 2.
+lab:
+  title: تحقيق في جهازك بـ PowerShell
+  goal: هتعرف أكتر برامج واخدة ذاكرة، وآخر أخطاء النظام، ومين فاتح البورتات، وتنقل ملف بين Windows و Ubuntu.
+  tools: [Windows 11, PowerShell, WSL Ubuntu]
+  minutes: 20
+  steps:
+    - do: افتح PowerShell وشوف أكبر 5 برامج في الذاكرة.
+      where: PowerShell
+      cmd: "Get-Process | Sort-Object WorkingSet64 -Descending | Select-Object -First 5 Name, Id, @{n='MB';e={[int]($_.WorkingSet64/1MB)}}"
+      explain: "`WorkingSet64` الذاكرة بالبايت. الجزء الأخير بيعمل عمود اسمه MB ويقسم الرقم على ميجا."
+      expect: 5 سطور. غالبًا هتلاقي المتصفح، وممكن `vmmemWSL` وده اللي بيمثل ذاكرة WSL.
+    - do: شوف آخر 5 أخطاء في النظام.
+      where: PowerShell
+      cmd: Get-WinEvent -FilterHashtable @{LogName='System'; Level=2} -MaxEvents 5 | Select-Object TimeCreated, ProviderName, Message
+      explain: "`FilterHashtable` بتحدد السجل والمستوى. `ProviderName` هو البرنامج اللي سجل الخطأ."
+      expect: سطور بتاريخ ومصدر ورسالة. وجود كام خطأ قديم طبيعي في أي جهاز.
+    - do: مين مستني اتصالات على جهازك؟
+      where: PowerShell
+      cmd: Get-NetTCPConnection -State Listen | Sort-Object LocalPort | Select-Object -First 10 LocalPort, OwningProcess
+      explain: "`Listen` يعني برنامج فاتح بورت ومستني حد يكلمه."
+      expect: قايمة بورتات، غالبًا فيها 135 و 445.
+    - do: "حول رقم من عمود OwningProcess لاسم برنامج. غير 1234 للرقم اللي عندك."
+      where: PowerShell
+      cmd: Get-Process -Id 1234
+      explain: "`-Id` بتجيب العملية برقمها."
+      expect: اسم البرنامج، زي `svchost`.
+    - do: من Ubuntu اعمل ملف واحد يشوفه Windows.
+      cmd: |
+        echo "hello from Ubuntu" > ~/from-linux.txt
+        cd ~ && explorer.exe .
+      explain: "`echo` مع `>` بتكتب جملة في ملف. و `explorer.exe .` بتفتح مجلد Ubuntu الحالي في نافذة Windows عادية. النقطة معناها المكان اللي أنا فيه."
+      expect: نافذة Explorer مفتوحة وفيها `from-linux.txt`.
+  verify: "افتح الملف من نافذة Windows بدوستين. لازم تقرا الجملة. وتقدر تقول أنهي برنامج فاتح بورت 445."
+  troubleshooting:
+    - p: "`No events were found that match`"
+      s: خبر كويس، مفيش أخطاء بالمستوى ده. جرب `Level=3` عشان التحذيرات.
+    - p: "`explorer.exe` مفتحش حاجة أو قال command not found."
+      s: "افتح المسار بإيدك من Explorer: اكتب `\\\\wsl.localhost` في شريط العنوان."
+  extra: "اكتب سطر PowerShell واحد يعرض الخدمات اللي نوع تشغيلها Automatic بس حالتها Stopped. تلميح: خاصية `StartType`."
+mistakes:
+  - m: تشغل PowerShell كـ Administrator طول الوقت.
+    fix: استخدمها بس لما الأمر يطلب. أي غلطة بصلاحية المدير ضررها أكبر.
+  - m: تحط مشروعك في `/mnt/c/Users/...` وتشتكي إن Docker أو npm بطيء.
+    fix: انقله لمجلدك في Ubuntu وافتحه من هناك بـ `code .`
+summary:
+  - "أوامر PowerShell شكلها فعل-اسم، وبتبعت Objects مش نص."
+  - الـ Service بيشتغل في الخلفية، والـ Event Log أول مكان تدور فيه على سبب العطل.
+  - "`Get-NetTCPConnection` يقولك مين حاجز البورت."
+  - ملفات المشاريع مكانها جوه Ubuntu مش على `/mnt/c`.
+terms:
+  - { t: PowerShell, ar: "سطر أوامر ولغة سكريبت من Microsoft." }
+  - { t: Service, ar: "برنامج شغال في الخلفية من غير واجهة." }
+  - { t: Event Log, ar: "سجل Windows للأحداث والأخطاء." }
+  - { t: Registry, ar: "قاعدة بيانات إعدادات Windows." }
+  - { t: WSL, ar: "Windows Subsystem for Linux، بيشغل Linux جوه Windows." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: من شكل الأوامر، أنهي واحد بيعيد تشغيل خدمة؟
+    options: ["`Restart-Service`", "`Service-Restart`", "`Get-Service`", "`Do-Restart`"]
+    explain: القاعدة فعل وبعده اسم.
+  - kind: tf
+    level: 1
+    ref: 0
+    q: "في Linux الملفين `Report.txt` و `report.txt` نفس الملف."
+    answer: false
+    explain: Linux بيفرق بين الحروف، و Windows عادة لأ. الفرق ده بيوقع مشاريع لما تتنقل من جهاز لسيرفر.
+  - kind: mcq
+    level: 1
+    ref: 3
+    q: من جوه Ubuntu في WSL، قسم C بتاع Windows موجود فين؟
+    options: ["`/mnt/c`", "`C:\\`", "`/windows`", "`~/c`"]
+    explain: كل الأقسام بتظهر تحت `/mnt`.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: خدمة على Windows وقفت بالليل ومحدش عارف ليه. تبص فين الأول؟
+    options: [Event Log, Recycle Bin, Control Panel للشاشة, إعدادات الـ Wi-Fi]
+    explain: سجل System و Application بيبقى فيهم وقت الوقوع والسبب.
+  - kind: scenario
+    level: 2
+    q: "شغلت Container على بورت 8080 وقالك `port is already allocated` أو مستخدم. أنهي أمر يعرفك مين واخده من Windows؟"
+    options:
+      - "`Get-NetTCPConnection -LocalPort 8080`"
+      - "`Get-ChildItem 8080`"
+      - "`wsl -l -v`"
+      - "`Get-WinEvent -MaxEvents 8080`"
+    explain: بعدها خد رقم `OwningProcess` وحوله لاسم بـ `Get-Process -Id`.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: ليه `npm install` بيبقى أبطأ في `/mnt/c/project` عن `~/project`؟
+    options:
+      - كل ملف بيعدي على جسر بين Linux و Windows
+      - لأن C مليان
+      - لأن npm مش مدعوم على Windows
+      - لأن `~` في الـ RAM
+    explain: آلاف الملفات الصغيرة، وكل واحد بيدفع تكلفة العبور.
+  - kind: command
+    level: 2
+    ref: 3
+    q: اكتب أمر PowerShell اللي بيعرض توزيعات WSL ونسخة كل واحدة.
+    accept: ["wsl -l -v", "wsl --list --verbose", "wsl -v -l", "wsl -l --verbose", "wsl --list -v", "wsl.exe -l -v"]
+    explain: عمود VERSION بيقولك WSL 1 ولا 2.
+  - kind: code
+    level: 3
+    ref: 1
+    q: السطر ده بيعمل إيه؟
+    code: Get-Service | Where-Object Status -eq 'Stopped' | Measure-Object
+    options:
+      - بيعد الخدمات الواقفة
+      - بيشغل الخدمات الواقفة
+      - بيمسح الخدمات الواقفة
+      - بيقيس سرعة الخدمات
+    explain: "`Where-Object` بتفلتر، و `Measure-Object` بتعد. كل أوامر Get و Measure بتقرا بس."
+exercise:
+  q: "صاحبك بيقول إن Docker Desktop مش بيقوم. اكتب 4 حاجات تفحصها بالترتيب من PowerShell أو Task Manager قبل ما تعيد التسطيب."
+  hint: Docker Desktop على Windows معتمد على WSL 2، واللي بدوره معتمد على الـ Virtualization.
+  answer: |
+    1. الـ Virtualization شغال؟ من Task Manager، Performance، CPU.
+    2. `wsl -l -v`: فيه توزيعات و VERSION بـ 2؟
+    3. `wsl --status` وبعدها `wsl --update` لو الإصدار قديم.
+    4. `Get-WinEvent` على سجل Application لآخر أخطاء وقت المحاولة.
+
+    الترتيب من تحت لفوق: القطع، بعدها WSL، بعدها Docker نفسه.
+sources:
+  - { t: "أوامر WSL الأساسية (Microsoft Learn)", url: "https://learn.microsoft.com/en-us/windows/wsl/basic-commands" }
+  - { t: "العمل بين نظامي الملفات (Microsoft Learn)", url: "https://learn.microsoft.com/en-us/windows/wsl/filesystems" }

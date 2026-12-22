@@ -1,0 +1,237 @@
+id: prog-03
+course: fundamentals
+title: الـ Loops، نفس الشغلانة ألف مرة
+en: Loops
+level: beginner
+minutes: 25
+topics: [Loops]
+prereqs: [prog-02]
+objectives:
+  - تختار بين for و while
+  - تستخدم range و enumerate
+  - تخرج أو تعدي بـ break و continue
+  - تكتب محاولات متكررة بحد أقصى
+simple: |
+  عندك 200 ظرف وعاوز تحط طابع على كل واحد. مش هتكتب 200 تعليمة. هتقول: "لكل ظرف في الكومة، حط طابع".
+
+  دي `for`. أما `while` فهي "طول ما فيه ناس في الطابور، افتح الشباك".
+why: |
+  الـ Loop هي سبب الأتمتة كله. اللي ينفع مع سيرفر ينفع مع 500 بنفس الكود. وهي كمان مصدر واحد من أشهر الأعطال: Loop مبتقفش وبتاكل الـ CPU.
+where: |
+  - المرور على سيرفرات أو ملفات أو سطور Log.
+  - انتظار خدمة لحد ما تقوم.
+  - إعادة المحاولة بعد خطأ شبكة.
+example: |
+  سكريبت نشر كان بيستنى التطبيق بـ `while` من غير حد أقصى. التطبيق وقع في نسخة، والسكريبت فضل مستني 9 ساعات والـ Pipeline واقفة. حد أقصى دقيقتين كان هيوريهم المشكلة في وقتها.
+sections:
+  - h: for
+    md: |
+      بتمشي على أي حاجة فيها عناصر:
+
+      ```python
+      for name in ["web01", "web02", "db01"]:
+          print("checking", name)
+      ```
+
+      و `range(3)` بتدي 0 و 1 و 2. النهاية **مش** داخلة. و `range(1, 6)` من 1 لـ 5.
+
+      لو محتاج الرقم والعنصر: `for i, name in enumerate(names, start=1)`.
+  - h: while
+    md: |
+      بتكرر طول ما الشرط صح. مناسبة لما متعرفش العدد:
+
+      ```python
+      while free_space() < 10:
+          delete_oldest_backup()
+      ```
+
+      اسأل نفسك دايمًا: إيه اللي جوه الـ Loop هيخلي الشرط يبقى غلط؟ لو مفيش، هتلف للأبد. توقفها بـ `Ctrl+C`.
+  - h: break و continue
+    md: |
+      - `break` اخرج من الـ Loop خالص.
+      - `continue` سيب العنصر ده وروح للي بعده.
+      - `else` على الـ Loop بتشتغل لو خلصت **من غير** break. غريبة، بس مفيدة في البحث.
+    diagram:
+      type: table
+      title: "web01 تمام، web02 واقع، web03 تمام"
+      head: [الكلمة, هيتفحص إيه]
+      rows:
+        - ["`break` عند الواقع", "web01 و web02 بس"]
+        - ["`continue` عند الواقع", "الـ 3، وبيعدي الواقع"]
+  - h: إعادة المحاولة
+    md: |
+      الشبكة بتقطع لحظة وترجع. فبنجرب كذا مرة، وبنستنى أكتر كل مرة عشان منضغطش على خدمة تعبانة. دي اسمها **Exponential Backoff**:
+
+      ```python
+      for attempt in range(1, 6):
+          if is_up():
+              break
+          time.sleep(2 ** attempt)
+      else:
+          sys.exit("gave up after 5 tries")
+      ```
+
+      3 حاجات لازم تبقى موجودة: حد أقصى، وانتظار، ورسالة لما تيأس.
+  - h: Loop جوه Loop
+    md: |
+      بيئات × سيرفرات. 3 في 100 يبقى 300 لفة. و 1000 في 1000 يبقى مليون، ولو كل لفة طلب شبكة هتقعد ساعات. قبل ما تكتبها احسب العدد.
+commands:
+  - c: range()
+    ex: "python3 -c \"print(list(range(0, 100, 25)))\""
+    d: "أرقام من وإلى وبخطوة. النهاية مش داخلة."
+  - c: time.sleep()
+    ex: "python3 -c \"import time; time.sleep(2); print('done')\""
+    d: بيستنى عدد ثواني.
+  - c: Ctrl+C
+    d: بيوقف برنامج واقف في Loop. هتشوف `KeyboardInterrupt`.
+lab:
+  title: استنى الخدمة لحد ما تقوم
+  goal: هتكتب انتظار ذكي بحد أقصى، وتجربه على خدمة بتقوم متأخر وعلى خدمة مش بتقوم.
+  tools: [WSL Ubuntu, Python 3]
+  minutes: 25
+  steps:
+    - do: اتمرن على for و break و continue.
+      cmd: |
+        python3 -c "
+        servers = {'web01': 200, 'web02': 500, 'db01': 200, 'old01': 0}
+        for i, (name, code) in enumerate(servers.items(), start=1):
+            if code == 0:
+                print(i, name, 'skipped')
+                continue
+            print(i, name, 'ok' if code == 200 else 'BROKEN')
+        for n in range(10, 0, -4): print(n, end=' ')
+        print()"
+      explain: "`.items()` بتدي الاسم والقيمة مع بعض. و `range(10, 0, -4)` بتنزل."
+      expect: "`web02 BROKEN` و `old01 skipped`، وبعدهم `10 6 2`."
+    - do: اكتب برنامج الانتظار.
+      cmd: |
+        mkdir -p ~/py && cd ~/py
+        cat > wait_for.py <<'EOF'
+        import socket, sys, time
+        host, port, limit = sys.argv[1], int(sys.argv[2]), float(sys.argv[3])
+        start, delay, attempt = time.time(), 0.2, 0
+        while time.time() - start < limit:
+            attempt += 1
+            with socket.socket() as s:
+                s.settimeout(1)
+                if s.connect_ex((host, port)) == 0:
+                    print(f"up after {time.time() - start:.1f}s and {attempt} tries")
+                    break
+            print(f"try {attempt}: not yet, waiting {delay:.1f}s")
+            time.sleep(delay)
+            delay = min(delay * 2, 2)
+        else:
+            sys.exit(f"gave up after {limit:.0f}s")
+        EOF
+        echo saved
+      explain: "`connect_ex` بترجع 0 لو الـ Port مفتوح. والانتظار بيتضاعف لحد ثانيتين. والـ `else` بتشتغل لو الوقت خلص من غير break."
+      expect: "`saved`"
+    - do: جربه على خدمة بتقوم بعد 2 ثانية.
+      cmd: |
+        cd ~/py
+        (sleep 2; timeout 6 python3 -m http.server 8099 >/dev/null 2>&1) &
+        python3 wait_for.py 127.0.0.1 8099 10; echo "exit $?"
+      explain: ده بالظبط اللي بيحصل بعد `docker run` أو restart.
+      expect: "كام سطر `not yet`، وبعدهم `up after 3.0s` تقريبًا و `exit 0`."
+    - do: وجربه على خدمة عمرها ما هتقوم.
+      cmd: |
+        cd ~/py
+        python3 wait_for.py 127.0.0.1 8098 3; echo "exit $?"
+      explain: "وقف لوحده بعد 3 ثواني ورجع 1. الـ Pipeline هتفشل بسرعة وبرسالة."
+      expect: "`gave up after 3s` و `exit 1`."
+  verify: "غير الحد الأقصى للانتظار لـ 0.5 ثانية وعد المحاولات. زادت ولا قلت؟ وقول ليه ده ممكن يأذي خدمة تعبانة."
+  troubleshooting:
+    - p: الجهاز بطيء والبرنامج مبيخلصش.
+      s: "`Ctrl+C`، واتأكد إن فيه حاجة جوه الـ while بتقرب من النهاية."
+    - p: "`Address already in use`"
+      s: "التجربة اللي فاتت لسه شغالة. استنى 6 ثواني أو غير الـ Port."
+  extra: "خلي البرنامج ياخد أكتر من `host:port` ويستنى لحد ما كلهم يقوموا."
+mistakes:
+  - m: "`while True` من غير break ولا حد أقصى."
+    fix: "حط وقت أو عدد محاولات دايمًا."
+  - m: تمسح من القايمة وأنت ماشي عليها.
+    fix: "هتعدي عناصر. اعمل قايمة جديدة: `alive = [s for s in servers if s.up]`."
+summary:
+  - "`for` لما تعرف العناصر، و `while` لما تعرف الشرط."
+  - نهاية range مش داخلة.
+  - "إعادة المحاولة: حد أقصى، وانتظار بيزيد، ورسالة."
+  - احسب عدد اللفات قبل Loop جوه Loop.
+terms:
+  - { t: Iteration, ar: "لفة واحدة من الـ Loop." }
+  - { t: Infinite loop, ar: "لوب مبتقفش." }
+  - { t: Exponential Backoff, ar: "انتظار بيتضاعف بين المحاولات." }
+quiz:
+  - kind: code
+    level: 1
+    ref: 0
+    q: المخرج إيه؟
+    code: |
+      for i in range(2, 5):
+          print(i, end=" ")
+    options: ["2 3 4", "2 3 4 5", "0 1 2 3 4", "3 4 5"]
+    explain: 5 مش داخلة.
+  - kind: bug
+    level: 1
+    ref: 1
+    q: البرنامج ده مش بيقف. ليه؟
+    code: |
+      n = 5
+      while n > 0:
+          print(n)
+    options: ["`n` مش بتقل", "ناقص else", "range غلط", "print جوه while ممنوعة"]
+    explain: "ضيف `n -= 1`."
+  - kind: code
+    level: 2
+    ref: 2
+    q: هيطبع كام سطر؟
+    code: |
+      for name in ["a", "b", "c", "d"]:
+          if name == "c":
+              break
+          print(name)
+    options: ["2", "3", "4", "1"]
+    explain: a و b، وعند c خرج.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: API بترد 503 لحظات وترجع. أحسن تصرف؟
+    options: [5 محاولات بانتظار بيزيد, محاولات من غير توقف, تستسلم من أول مرة, تنام ساعة]
+    explain: وبحد أقصى واضح.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: "`else` اللي على `for` بتشتغل امتى؟"
+    options: ["لو الـ Loop خلصت من غير break", دايمًا قبل الـ Loop, لو حصل خطأ, لو القايمة فاضية بس]
+    explain: ولو القايمة فاضية بتشتغل برضه، لأن مفيش break حصل.
+  - kind: tf
+    level: 1
+    ref: 2
+    q: "`continue` بتخرج من الـ Loop خالص."
+    answer: false
+    explain: دي break. continue بتعدي اللفة دي بس.
+  - kind: fill
+    level: 2
+    ref: 4
+    q: "Loop على 40 سيرفر، وجواها Loop على 25 فحص. كام لفة في المجموع؟"
+    accept: ["1000", "1,000", "١٠٠٠"]
+    explain: لو كل فحص ثانية يبقى حوالي 17 دقيقة. شغلهم على التوازي.
+  - kind: order
+    level: 2
+    ref: 3
+    q: رتب خطوات المحاولة المتكررة.
+    items: [جرب, لو نجحت اخرج, استنى مدة, زود المدة, لو الحد خلص ارجع خطأ]
+    explain: من غير آخر خطوة هتبقى Loop للأبد.
+exercise:
+  q: "اطبع جدول نشر: لكل بيئة من dev و staging و prod، ولكل خدمة من api و web، سطر `deploy api to dev`. وعدي `web` في `prod`."
+  answer: |
+    ```python
+    for env in ["dev", "staging", "prod"]:
+        for service in ["api", "web"]:
+            if env == "prod" and service == "web":
+                continue
+            print(f"deploy {service} to {env}")
+    ```
+
+    5 سطور.
+sources:
+  - { t: "Python Tutorial: for Statements", url: "https://docs.python.org/3/tutorial/controlflow.html#for-statements" }

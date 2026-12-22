@@ -1,0 +1,279 @@
+id: iac-11
+course: ansible
+title: "المتغيرات والأسرار و Roles"
+en: Variables, vault and roles
+level: intermediate
+minutes: 35
+topics: [Variables, Roles]
+prereqs: [iac-10]
+objectives:
+  - تحط كل متغير في مكانه وتعرف مين بيكسب
+  - تشفر الأسرار بـ Vault
+  - تقسم الشغل لـ Roles بمدخلات متأكد منها
+  - تستخدم Roles و Collections جاهزة بإصدار ثابت
+simple: |
+  الـ Playbook الطويل زي وصفة 12 صفحة. الـ Role بيقسمها: "العجينة" في كارت، و"الصوص" في كارت، وأي وصفة تانية تستخدمهم. والمتغيرات هي "حسب الذوق"، وكل فرع بيكتب ذوقه في ورقته.
+why: |
+  لما الملف يوصل 400 سطر محدش بيفتحه، والباسوردات بتتكتب جواه عشان "مؤقتًا".
+where: |
+  - أي مشروع Ansible أكبر من ملف واحد.
+  - Roles مشتركة: hardening و monitoring agent.
+example: |
+  نفس الـ Role بتاع Nginx شغال في 3 شركات عميلة. كل شركة عندها `group_vars` بتاعها، والـ Role نفسه مستودع واحد بإصدارات. تصليح أمان واحد وصل للتلاتة بتغيير رقم.
+sections:
+  - h: مين بيكسب؟
+    md: |
+      22 مستوى في التوثيق. اللي هتحتاجه من الأضعف للأقوى:
+    diagram:
+      type: layers
+      items:
+        - { t: "role defaults", s: "القيمة لو محدش قال حاجة" }
+        - { t: "group_vars/all", s: "للكل" }
+        - { t: "group_vars/web", s: "لمجموعة" }
+        - { t: "host_vars/web1", s: "لسيرفر" }
+        - { t: "vars في الـ Play", s: "لتشغيلة واحدة" }
+        - { t: "-e في الأمر", s: "بيكسب الكل" }
+  - h: شكل المشروع
+    md: |
+      ```text
+      ansible.cfg
+      site.yaml
+      requirements.yaml            collections and roles, with versions
+      inventory/
+        hosts.yaml
+        group_vars/all.yaml
+        group_vars/web/main.yaml
+        group_vars/web/vault.yaml  encrypted
+      roles/nginx/
+        defaults/main.yaml         what the user may change
+        tasks/main.yaml
+        handlers/main.yaml
+        templates/
+        meta/argument_specs.yaml   checks the inputs
+      ```
+  - h: Vault
+    md: |
+      بيشفر ملفات بـ AES256 بباسورد واحد، فتقدر تحطها في Git.
+
+      الاتفاق المشهور: `db_password: "{{ vault_db_password }}"` في الملف العادي، والقيمة في `vault.yaml`. كده `grep` بيلاقي المتغير من غير ما يفك التشفير.
+
+      وأي مهمة بتلمس سر: `no_log: true`. وفي شركات أكبر: `lookup` من AWS Secrets Manager أو HashiCorp Vault بدل ملف.
+  - h: Collections و Galaxy
+    md: |
+      ```yaml
+      # requirements.yaml
+      collections:
+        - { name: community.postgresql, version: "4.1.0" }
+      ```
+
+      ‏`ansible-galaxy collection install -r requirements.yaml`. ثبت الإصدار دايمًا، واقرا الـ Role قبل ما تشغله بـ root.
+commands:
+  - c: ansible-vault encrypt
+    ex: ansible-vault encrypt inventory/group_vars/web/vault.yaml
+    d: يشفر ملف. و `edit` و `view` و `rekey`.
+  - c: ansible-playbook --ask-vault-pass
+    ex: ansible-playbook site.yaml --vault-password-file ~/.vault-pass
+    d: يفك وقت التشغيل.
+  - c: ansible-galaxy init
+    ex: ansible-galaxy init roles/nginx
+    d: هيكل Role فاضي.
+  - c: ansible-inventory --host
+    ex: ansible-inventory --host web1
+    d: القيمة النهائية لكل متغير على سيرفر.
+lab:
+  title: Role بأسرار مشفرة
+  goal: "هتقسم المشروع لـ Role، وتشوف ترتيب المتغيرات بعينك، وتشفر باسورد، وتخلي الـ Role يرفض مدخل غلط."
+  tools: [WSL Ubuntu, Docker, Ansible]
+  needs: ["الفولدر `~/ansible/lab` من iac-09"]
+  minutes: 40
+  steps:
+    - do: ابني الـ Role.
+      cmd: |
+        . ~/ansible/.venv/bin/activate; ~/ansible/lab/up.sh; mkdir -p ~/ansible/roles-lab && cd ~/ansible/roles-lab
+        mkdir -p inventory/{group_vars/web,host_vars} roles/nginx/{defaults,tasks,handlers,templates,meta}
+        sed 's#{{ inventory_dir }}#{{ inventory_dir }}/../../lab#g' ../lab/hosts.yaml > inventory/hosts.yaml
+        printf '[defaults]\ninventory = inventory/hosts.yaml\ninterpreter_python = auto_silent\nroles_path = roles\n' > ansible.cfg
+        cat > roles/nginx/defaults/main.yaml <<'EOF'
+        nginx_title: Default title
+        nginx_workers: 1
+        nginx_admin_password: ""
+        EOF
+        cat > roles/nginx/meta/argument_specs.yaml <<'EOF'
+        argument_specs:
+          main:
+            short_description: Nginx with one page and a private area
+            options:
+              nginx_title: { type: str }
+              nginx_workers: { type: int, choices: [1, 2, 4] }
+              nginx_admin_password: { type: str, required: true, no_log: true }
+        EOF
+        cat > roles/nginx/tasks/main.yaml <<'EOF'
+        - name: Nginx is installed
+          ansible.builtin.apt:
+            name: nginx
+            state: present
+            update_cache: true
+            cache_valid_time: 3600
+
+        - name: Page
+          ansible.builtin.copy:
+            content: "{{ nginx_title }} ({{ inventory_hostname }})\n"
+            dest: /var/www/html/index.html
+            mode: "0644"
+
+        - name: Private area password
+          ansible.builtin.copy:
+            content: "admin:{{ nginx_admin_password | password_hash('sha512', salt='labsalt1') }}\n"
+            dest: /etc/nginx/htpasswd
+            owner: www-data
+            mode: "0400"
+          no_log: true
+
+        - name: Site
+          ansible.builtin.template:
+            src: site.j2
+            dest: /etc/nginx/sites-enabled/default
+            mode: "0644"
+          notify: Reload nginx
+
+        - name: Nginx is running
+          ansible.builtin.service:
+            name: nginx
+            state: started
+            enabled: true
+        EOF
+        printf -- '- name: Reload nginx\n  ansible.builtin.service:\n    name: nginx\n    state: reloaded\n' > roles/nginx/handlers/main.yaml
+        printf 'server {\n    listen 80 default_server;\n    root /var/www/html;\n    location /admin/ {\n        auth_basic "private";\n        auth_basic_user_file /etc/nginx/htpasswd;\n        try_files /index.html =404;\n    }\n}\n' > roles/nginx/templates/site.j2
+        printf -- '- name: Web servers\n  hosts: web\n  become: true\n  roles:\n    - role: nginx\n' > site.yaml
+        find . -name '*.yaml' | sort
+      explain: "أي متغير باسم `nginx_` في الأول، عشان ميتخبطش مع Role تاني. و `argument_specs` بيفحص المدخلات قبل أول مهمة."
+      expect: "شجرة الملفات."
+    - do: شفر الباسورد.
+      cmd: |
+        umask 077; [ -f ~/ansible/vault-pass ] || head -c 24 /dev/urandom | base64 > ~/ansible/vault-pass
+        export ANSIBLE_VAULT_PASSWORD_FILE=~/ansible/vault-pass
+        echo 'nginx_admin_password: "{{ vault_nginx_admin_password }}"' > inventory/group_vars/web/main.yaml
+        echo 'vault_nginx_admin_password: Lab-Only-Pass-1' > inventory/group_vars/web/vault.yaml
+        ansible-vault encrypt inventory/group_vars/web/vault.yaml 2>/dev/null; head -2 inventory/group_vars/web/vault.yaml | cut -c1-60
+        ansible-vault view inventory/group_vars/web/vault.yaml 2>/dev/null
+      explain: "ملف الـ vault يروح Git. ملف `vault-pass` لأ: في مدير باسوردات، وفي Secret جوه الـ CI."
+      expect: "`$ANSIBLE_VAULT;1.1;AES256`، وبعدها القيمة لأن معاك المفتاح."
+    - do: مين بيكسب؟
+      cmd: |
+        show() { ansible web -m debug -a 'var=nginx_title' "$@" 2>/dev/null | grep nginx_title; }
+        run() { ansible-playbook site.yaml "$@" >/tmp/run.log 2>&1 || tail -5 /tmp/run.log; curl -s localhost:8081; curl -s localhost:8082; echo --; }
+        run; echo 'nginx_title: From group_vars all' > inventory/group_vars/all.yaml; run
+        echo 'nginx_title: From group web' >> inventory/group_vars/web/main.yaml; echo 'nginx_title: From host web1' > inventory/host_vars/web1.yaml; run
+        run -e nginx_title=From_command
+      explain: "كل مستوى غطى اللي تحته. ولو احترت: ‏`ansible-inventory --host web1` بيوريك الناتج."
+      expect: "Default، وبعدها all، وبعدها web1 لوحده و web2 من المجموعة، وفي الآخر From_command."
+    - do: الجزء المحمي، والأسرار في الـ Logs.
+      cmd: |
+        run >/dev/null; for u in "" "-u admin:wrong" "-u admin:Lab-Only-Pass-1"; do curl -s -o /dev/null -w '%{http_code}\n' $u localhost:8081/admin/; done
+        ansible-playbook site.yaml -vvv 2>&1 | grep -c "Lab-Only-Pass-1"
+      explain: "حتى بـ `-vvv` الباسورد مظهرش، بسبب `no_log`."
+      expect: "401، و 401، و 200، و `0`."
+    - do: مدخل غلط، وباسورد Vault غلط.
+      cmd: |
+        ansible-playbook site.yaml -e nginx_workers=3 2>/dev/null | grep -oE "value of nginx_workers[^\"]*" | head -1
+        echo wrong > /tmp/bad; env -u ANSIBLE_VAULT_PASSWORD_FILE ansible-playbook site.yaml --vault-password-file /tmp/bad 2>&1 | grep -iE "decrypt" | head -1; rm /tmp/bad
+        ansible-lint -q 2>/dev/null && echo "lint ok"
+      explain: "الرفض حصل قبل ما أي سيرفر يتلمس."
+      expect: "`must be one of: 1, 2, 4`، و `Decryption failed`، و `lint ok`."
+  verify: "ضيف Role تاني اسمه `motd` بمتغير واحد، وشغل الاتنين من نفس الـ Playbook."
+  troubleshooting:
+    - p: "المتغير بياخد قيمة مش عارف منين."
+      s: "`ansible-inventory --host X`، وبعدها دور على `set_fact` و `-e`."
+    - p: "`Attempting to decrypt but no vault secrets found`"
+      s: "حدد `ANSIBLE_VAULT_PASSWORD_FILE` أو `--ask-vault-pass`."
+  extra: "جرب `molecule` لاختبار Role لوحده على Container."
+  cleanup: |
+    ```Ubuntu
+    docker rm -f an-web1 an-web2 an-db1; rm -f /tmp/run.log
+    ```
+mistakes:
+  - m: "باسورد في `group_vars` من غير تشفير."
+    fix: "Vault، ومعاه فحص أسرار في الـ CI."
+  - m: "قيم في `vars/main.yaml` جوه الـ Role."
+    fix: "حطها في `defaults` عشان اللي بيستخدمه يقدر يغيرها."
+  - m: "متغيرات بأسماء عامة زي `port`."
+    fix: "`nginx_port`."
+summary:
+  - defaults أضعف، و -e أقوى.
+  - group_vars و host_vars جنب الـ Inventory.
+  - Vault للأسرار و no_log للمخرجات.
+  - Role بأسماء واضحة وفحص مدخلات.
+terms:
+  - { t: Role, ar: "مجموعة مهام وقوالب ومتغيرات قابلة للاستخدام تاني." }
+  - { t: Ansible Vault, ar: "تشفير ملفات المتغيرات." }
+  - { t: Collection, ar: "حزمة Modules و Roles." }
+  - { t: Variable Precedence, ar: "ترتيب مين بيغطي على مين." }
+quiz:
+  - kind: order
+    level: 2
+    ref: 0
+    q: رتب من الأضعف للأقوى.
+    items: [role defaults, group_vars/all, group_vars/web, host_vars, "-e"]
+    explain: كل ما كان أخص، كسب.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: عاوز web1 بس ياخد 4 workers. فين؟
+    options: [host_vars/web1, group_vars/web, defaults, نسخة من الـ Role]
+    explain: سيرفر واحد.
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: ملف متشفر بـ Vault، ينفع يروح Git؟
+    options: ["آه، من غير الباسورد", "لأ أبدًا", "آه، ومعاه الباسورد", "بس على Private"]
+    explain: الباسورد يعيش بره.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: "`no_log: true` بتعمل إيه؟"
+    options: [تخفي مدخلات ومخرجات المهمة, تلغي المهمة, توقف الـ Logs على السيرفر, تشفر الملف]
+    explain: "حتى مع `-vvv`."
+  - kind: bug
+    level: 3
+    ref: 1
+    q: "المستخدم حاطط `nginx_port` في group_vars ومبيتغيرش. ليه؟"
+    code: |
+      # roles/nginx/vars/main.yaml
+      nginx_port: 80
+    options: [vars جوه الـ Role أقوى من group_vars, group_vars مبتتقراش, الاسم غلط, محتاج restart]
+    explain: مكانها defaults.
+  - kind: tf
+    level: 1
+    ref: 3
+    q: Role من Galaxy بيشتغل بـ root عندك، فلازم تقراه وتثبت إصداره.
+    answer: true
+    explain: كود ناس تانية على سيرفراتك.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: مدخل غلط بيكسر الـ Role بعد 5 دقايق في النص. الأحسن؟
+    options: [argument_specs يرفض في الأول, ignore_errors, تكتب README بس, retries]
+    explain: افشل بدري.
+  - kind: command
+    level: 1
+    ref: 2
+    q: "شفر الملف `secrets.yaml`."
+    accept: ["ansible-vault encrypt secrets.yaml"]
+    explain: والتعديل بـ edit.
+exercise:
+  q: "الـ Role لازم يشتغل على Ubuntu و Rocky. اكتب بداية `tasks/main.yaml` بتختار حسب النظام."
+  answer: |
+    ```yaml
+    - name: Variables for this OS
+      ansible.builtin.include_vars: "{{ ansible_facts['os_family'] | lower }}.yaml"
+
+    - name: Nginx is installed
+      ansible.builtin.package:
+        name: "{{ nginx_package }}"
+        state: present
+    ```
+
+    و `vars/debian.yaml` و `vars/redhat.yaml` فيهم الفروق (اسم الحزمة، والمسارات، والمستخدم). والخطوات نفسها واحدة.
+sources:
+  - { t: "Roles", url: "https://docs.ansible.com/projects/ansible/latest/playbook_guide/playbooks_reuse_roles.html" }
+  - { t: "Vault", url: "https://docs.ansible.com/projects/ansible/latest/vault_guide/index.html" }

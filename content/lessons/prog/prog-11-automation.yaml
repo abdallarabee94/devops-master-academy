@@ -1,0 +1,262 @@
+id: prog-11
+course: bash
+title: سكريبتات أتمتة بتشتغل من غيرك
+en: Automation scripts and scheduled tasks
+level: intermediate
+minutes: 30
+topics: [Automation Scripts, Scheduled Tasks]
+prereqs: [prog-10]
+objectives:
+  - تكتب سكريبت Idempotent ينفع يتعاد
+  - تمنع تشغيله مرتين مع بعض
+  - تجدوله بـ systemd timer وتقارن بـ cron
+  - تعرف لما يفشل، مش بعد شهر
+simple: |
+  شغال الليل بيشتغل وأنت نايم. لازم يبقى معاه 3 حاجات: لو لقى الشغل معمول ميعملوش تاني، ولو فيه زميل شغال ميدخلش معاه، ولو حصلت مشكلة يتصل بيك.
+why: |
+  السكريبت اللي بتشغله بإيدك أنت شايف نتيجته. اللي بيشتغل لوحده محدش شايفه. فاللي ناقصه مش الشغل نفسه، ناقصه الأمان حوالين الشغل.
+where: |
+  - نسخ احتياطي وتنضيف وتقارير.
+  - تجديد شهادات.
+  - مزامنة ملفات.
+example: |
+  نسخ احتياطي كل ساعة. يوم البيانات كبرت بقى بياخد 70 دقيقة. نسختين اشتغلوا مع بعض، وبعدها 3 وبعدها 20، والسيرفر وقع. سطر `flock` واحد كان كفاية.
+sections:
+  - h: Idempotent
+    md: |
+      يعني تشغله مرة أو عشرة، النتيجة واحدة:
+
+      ```bash
+      mkdir -p /srv/app                                   # not: mkdir
+      id deploy &>/dev/null || sudo useradd -m deploy
+      grep -qxF "$line" file || echo "$line" >> file      # add only once
+      ln -sfn /srv/app-v2 /srv/current
+      ```
+
+      اسأل قبل كل سطر: لو اتنفذ تاني هيحصل إيه؟ دي نفس فكرة Terraform و Ansible.
+  - h: كتابة ملف بأمان
+    md: |
+      لو السكريبت وقع وهو بيكتب، هيسيب ملف نصه مكتوب. اكتب في ملف مؤقت وبعدها انقله، لأن `mv` جوه نفس الـ Disk لحظي:
+
+      ```bash
+      generate > "$out.tmp"
+      mv "$out.tmp" "$out"
+      ```
+  - h: نسخة واحدة بس
+    md: |
+      ```bash
+      exec 9> /tmp/sync.lock
+      flock -n 9 || { echo "already running"; exit 0; }
+      ```
+
+      القفل بيتشال لوحده لما السكريبت يموت، حتى لو اتقتل. عشان كده أحسن من "لو الملف موجود".
+  - h: cron ولا systemd timer؟
+    md: |
+      cron أخدته في مرحلة Linux. الـ **Timer** أحدث، وبيشغل Service عادية.
+    diagram:
+      type: table
+      title: المقارنة
+      head: [النقطة, cron, systemd timer]
+      rows:
+        - ["الكتابة", "سطر واحد", "ملفين"]
+        - ["السجلات", "أنت بتعملها", "`journalctl -u` جاهزة"]
+        - ["الجهاز كان مقفول", "بيضيع", "`Persistent=true` بيعوض"]
+        - ["تشغيل مرتين", "محتاج flock", "مش بيشغل Service شغالة"]
+        - ["تجربة فورية", "صعبة", "`systemctl start`"]
+  - h: اعرف لما يفشل، ولما ميشتغلش
+    md: |
+      حاجتين مختلفين:
+
+      - **فشل:** `trap` على ERR أو `OnFailure=` تبعت تنبيه.
+      - **ماشتغلش أصلًا:** محدش هيبعت حاجة. الحل **Heartbeat**: السكريبت يحدث ملف أو يبعت إشارة بعد كل نجاح، وحاجة تانية تنبه لو الإشارة اتأخرت.
+commands:
+  - c: flock
+    ex: flock -n /tmp/job.lock ./job.sh
+    d: "يشغل الأمر لو القفل متاح، و `-n` يعني متستناش."
+  - c: systemctl list-timers
+    d: كل المواعيد، وامتى آخر مرة وامتى الجاية.
+  - c: systemd-analyze calendar
+    ex: "systemd-analyze calendar 'Mon..Fri 03:00'"
+    d: بيشرح الميعاد ويقولك هيشتغل امتى بالظبط.
+  - c: timeout
+    ex: timeout 300 ./backup.sh
+    d: يقتل الأمر لو عدى المدة.
+lab:
+  title: وظيفة ليلية محترمة
+  goal: "هتكتب نسخ احتياطي Idempotent بقفل و Heartbeat وتدوير، وتجربه وهو بيتعارض ويفشل، وتجدوله."
+  tools: [WSL Ubuntu, systemd]
+  minutes: 30
+  steps:
+    - do: اكتب الوظيفة.
+      cmd: |
+        mkdir -p ~/job/data && cd ~/job && echo "v1" > data/a.txt
+        cat > backup.sh <<'EOF'
+        #!/usr/bin/env bash
+        # keeps the last KEEP archives of SRC, one run at a time
+        set -euo pipefail
+        cd "$(dirname "$0")"
+        SRC="${SRC:-data}" KEEP="${KEEP:-3}" DEST=backups
+        mkdir -p "$DEST"
+
+        exec 9> "$DEST/.lock"
+        flock -n 9 || { echo "another run is active, leaving"; exit 0; }
+        trap 'echo "BACKUP FAILED at line $LINENO" >&2' ERR
+
+        out="$DEST/$(date +%Y%m%d-%H%M%S).tar.gz"
+        tar -czf "$out.tmp" "$SRC"
+        tar -tzf "$out.tmp" > /dev/null
+        sleep "${SLOW:-0}"
+        mv "$out.tmp" "$out"
+        ls -1t "$DEST"/*.tar.gz | tail -n +$((KEEP + 1)) | xargs -r rm --
+        date +%s > "$DEST/last-success"
+        echo "saved $out, keeping $(ls "$DEST"/*.tar.gz | wc -l)"
+        EOF
+        chmod +x backup.sh && ./backup.sh
+      explain: "التدوير بيحصل بعد نجاح النسخة الجديدة. ولو النسخ فشل القديم مش بيتمسح."
+      expect: "`saved backups/... keeping 1`"
+    - do: شغله 5 مرات.
+      cmd: |
+        for i in 1 2 3 4 5; do sleep 1; ./backup.sh; done
+      explain: العدد لازم يقف عند 3.
+      expect: "`keeping 2` وبعدها `keeping 3` 4 مرات."
+    - do: جرب نسختين مع بعض.
+      cmd: |
+        SLOW=2 ./backup.sh & sleep 0.5
+        ./backup.sh; wait
+      explain: التاني لقى القفل فخرج بأدب من غير خطأ.
+      expect: "`another run is active, leaving` وبعدها `saved`."
+    - do: خليه يفشل، وراجع الـ Heartbeat.
+      cmd: |
+        before=$(cat backups/last-success); sleep 1
+        SRC=missing ./backup.sh; echo "exit $?"
+        [ "$before" = "$(cat backups/last-success)" ] && echo "heartbeat did not move"
+        ls backups/*.tar.gz | wc -l; ls backups/*.tmp
+      explain: "النسخ الـ 3 القديمة سليمة، والملف الناقص اسمه `.tmp` فمحدش هيفتكره نسخة."
+      expect: "`BACKUP FAILED at line ...` و exit غير صفر، و `heartbeat did not move` و `3`."
+    - do: اكتب المراقب اللي بيمسك "ماشتغلش".
+      cmd: |
+        cat > watchdog.sh <<'EOF'
+        #!/usr/bin/env bash
+        # watchdog.sh FILE MAX_SECONDS: complains when the last success is too old
+        age=$(( $(date +%s) - $(cat "$1" 2>/dev/null || echo 0) ))
+        if (( age > $2 )); then echo "ALERT: last success was ${age}s ago"; exit 1; fi
+        echo "fine, ${age}s ago"
+        EOF
+        chmod +x watchdog.sh
+        ./watchdog.sh backups/last-success 3600
+        echo 1000000000 > backups/last-success
+        ./watchdog.sh backups/last-success 3600 | cut -c1-24
+      explain: "المراقب مش بيهمه ليه. كل اللي يعرفه إن مفيش نجاح قريب."
+      expect: "`fine` وبعدها `ALERT: last success was`."
+    - do: جدوله بـ Timer على حسابك.
+      where: Ubuntu (WSL فيه systemd)
+      cmd: |
+        mkdir -p ~/.config/systemd/user && cd ~/.config/systemd/user
+        cat > backup.service <<'EOF'
+        [Service]
+        Type=oneshot
+        ExecStart=%h/job/backup.sh
+        EOF
+        cat > backup.timer <<'EOF'
+        [Timer]
+        OnCalendar=*-*-* 03:00
+        Persistent=true
+        [Install]
+        WantedBy=timers.target
+        EOF
+        systemctl --user daemon-reload
+        systemctl --user start backup.service
+        journalctl --user -u backup.service -n 3 --no-pager
+        systemctl --user enable --now backup.timer
+        systemctl --user list-timers | head -3
+      explain: "شغلنا الـ Service فورًا وشوفنا سجلها، وبعدها فعلنا الميعاد. على سيرفر حقيقي استخدم `/etc/systemd/system` من غير `--user`."
+      expect: "سطر `saved` في الـ journal، والـ Timer ميعاده 03:00."
+  verify: "ارسم جدول: لو السكريبت (نجح / فشل / اتقتل في النص / ماشتغلش) كل حالة هتعرفها منين؟"
+  troubleshooting:
+    - p: "`Failed to connect to bus`"
+      s: "systemd مش مفعل في WSL. ضيف `[boot]` و `systemd=true` في `/etc/wsl.conf`، وبعدها `wsl --shutdown` من PowerShell."
+    - p: "السكريبت شغال بإيدك وبيفشل في الميعاد."
+      s: "الـ PATH والفولدر الحالي مختلفين. عشان كده بدأنا بـ `cd \"$(dirname \"$0\")\"`."
+  extra: "ضيف `OnFailure=` بـ Service تانية بتكتب في ملف تنبيهات."
+  cleanup: |
+    ```Ubuntu
+    systemctl --user disable --now backup.timer
+    rm -r ~/job
+    rm ~/.config/systemd/user/backup.service ~/.config/systemd/user/backup.timer
+    ```
+mistakes:
+  - m: "`if [ -f lock ]` كقفل."
+    fix: "لو السكريبت اتقتل الملف هيفضل للأبد. `flock` بيتفك لوحده."
+  - m: تمسح النسخ القديمة قبل ما تعمل الجديدة.
+    fix: "الترتيب: اعمل، اتأكد، وبعدها امسح."
+summary:
+  - "Idempotent: التشغيل التاني مش بيضر."
+  - "اكتب في مؤقت وبعدها `mv`."
+  - flock لنسخة واحدة، و timeout للي بيعلق.
+  - راقب آخر نجاح، مش الفشل بس.
+terms:
+  - { t: Idempotent, ar: "تكراره بيدي نفس النتيجة." }
+  - { t: Lock, ar: "قفل بيمنع تشغيل نسختين." }
+  - { t: Timer, ar: "ميعاد في systemd بيشغل Service." }
+  - { t: Heartbeat, ar: "إشارة دورية معناها أنا شغال." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: أنهي سطر Idempotent؟
+    options: ["`mkdir -p /srv/app`", "`mkdir /srv/app`", "`echo x >> f`", "`useradd deploy`"]
+    explain: الباقي بيفشل أو بيكرر.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: وظيفة كل 5 دقايق بتاخد ساعات 7 دقايق. تضيف إيه؟
+    options: ["`flock -n`", "`sleep 300`", "sudo", "تشغلها كل دقيقة"]
+    explain: التاني يخرج لو الأول لسه شغال.
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: السيرفر اتشال منه الـ cron بالغلط. مين هيعرفك إن النسخ وقف؟
+    options: [مراقب بيبص على آخر نجاح, trap ERR, "`set -e`", محدش يقدر]
+    explain: مفيش سكريبت اشتغل عشان يقول إنه فشل.
+  - kind: tf
+    level: 2
+    ref: 3
+    q: "`Persistent=true` في الـ Timer بيشغل الميعاد اللي فات لما الجهاز يرجع."
+    answer: true
+    explain: cron العادي بيضيعه.
+  - kind: order
+    level: 2
+    ref: 1
+    q: رتب نسخ احتياطي آمن.
+    items: [اكتب في ملف مؤقت, اتأكد إنه سليم, انقله للاسم النهائي, امسح القديم, سجل النجاح]
+    explain: النجاح آخر حاجة.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: "ليه `mv file.tmp file` أأمن من الكتابة المباشرة؟"
+    options: [النقل لحظي فمحدش بيشوف ملف ناقص, أسرع في الكتابة, بيضغط, بيشفر]
+    explain: لازم يبقوا على نفس الـ Disk.
+  - kind: command
+    level: 2
+    ref: 2
+    q: "شغل `./sync.sh` واقتله لو عدى 60 ثانية."
+    accept: ["timeout 60 ./sync.sh", "timeout 60s ./sync.sh", "timeout 1m ./sync.sh"]
+    explain: بيرجع 124 لو الوقت خلص.
+  - kind: fill
+    level: 1
+    ref: 3
+    q: "الأمر اللي بيعرض كل مواعيد systemd؟"
+    accept: ["systemctl list-timers", "systemctl list-timers --all"]
+    explain: وفيه الميعاد الجاي والباقي عليه.
+exercise:
+  q: "سطر واحد بيضيف `vm.swappiness=10` لملف `/etc/sysctl.d/99-app.conf` لو مش موجود، وينفع يتشغل 100 مرة."
+  answer: |
+    ```bash
+    f=/etc/sysctl.d/99-app.conf; line="vm.swappiness=10"
+    sudo grep -qxF "$line" "$f" 2>/dev/null || echo "$line" | sudo tee -a "$f" > /dev/null
+    ```
+
+    `-x` السطر كله، و `-F` نص حرفي. و `sudo echo >> f` مش هتنفع لأن التوجيه بيحصل بصلاحياتك أنت.
+sources:
+  - { t: "systemd.timer", url: "https://www.freedesktop.org/software/systemd/man/latest/systemd.timer.html" }
+  - { t: "flock(1)", url: "https://man7.org/linux/man-pages/man1/flock.1.html" }

@@ -1,0 +1,276 @@
+id: dk-05
+title: اكتب أول Dockerfile
+en: Writing a Dockerfile
+level: intermediate
+minutes: 35
+topics: [Dockerfile]
+objectives:
+  - تكتب Dockerfile لتطبيق Python وتبنيه وتشغله
+  - ترتب السطور عشان الـ Cache يشتغل معاك
+  - تفرق بين CMD و ENTRYPOINT وبين RUN و CMD
+  - تستخدم .dockerignore وتشغل بمستخدم غير root
+simple: |
+  الـ **Dockerfile** ورقة الوصفة: هات العيش ده، حط عليه كذا، وفي الآخر قدمه بالشكل ده. أي حد معاه الورقة هيطلع نفس الساندوتش.
+why: |
+  ده الملف اللي بيحول تطبيقك لحاجة بتشتغل في أي مكان. هتكتبه لكل مشروع، وفي المقابلات غالبًا هيدوك واحد فيه أخطاء ويطلبوا تصلحه.
+where: |
+  - كل تطبيق هيتنشر على Kubernetes أو ECS.
+  - أدوات داخلية للفريق بنفس الإصدار.
+example: |
+  Build بياخد 4 دقايق مع كل تعديل سطر. السبب إن `COPY . .` كانت قبل تسطيب المكتبات، فأي تغيير في الكود بيعيد التسطيب. نقلنا سطرين مكان بعض وبقى 6 ثواني.
+sections:
+  - h: التعليمات الأساسية
+    md: |
+      ```dockerfile
+      FROM python:3.14-slim
+      WORKDIR /app
+      COPY requirements.txt .
+      RUN pip install --no-cache-dir -r requirements.txt
+      COPY . .
+      EXPOSE 8000
+      CMD ["python", "app.py"]
+      ```
+
+      - `FROM` الأساس. أول سطر.
+      - `WORKDIR` المجلد الحالي، وبيعمله لو مش موجود.
+      - `COPY` من جهازك للـ Image.
+      - `RUN` بيتنفذ **وقت البناء** ونتيجته بتتحفظ.
+      - `EXPOSE` توثيق للبورت بس. مش بيفتح حاجة.
+      - `CMD` بيتنفذ **وقت التشغيل**.
+  - h: الـ Cache وترتيب السطور
+    md: |
+      Docker بيحفظ نتيجة كل سطر. لو السطر وملفاته متغيرتش بيستخدم المحفوظ. **أول سطر يتغير، هو وكل اللي بعده بيتعادوا.**
+
+      القاعدة: اللي بيتغير قليل فوق، واللي بيتغير كتير تحت. المكتبات قبل الكود.
+    diagram:
+      type: flow
+      items:
+        - { t: Base Image, s: ثابت }
+        - { t: ملف المكتبات, s: بيتغير أحيانًا }
+        - { t: تسطيب المكتبات, s: بطيء فاحميه بالـ Cache }
+        - { t: الكود, s: بيتغير كل شوية }
+  - h: CMD و ENTRYPOINT
+    md: |
+      - `CMD` الأمر الافتراضي. أي حاجة تكتبها بعد اسم الـ Image بتستبدله.
+      - `ENTRYPOINT` الأمر الثابت. اللي تكتبه بعد الاسم بيبقى Arguments ليه.
+      - مع بعض: ENTRYPOINT البرنامج و CMD القيم الافتراضية.
+
+      اكتبهم بشكل القايمة `["python", "app.py"]`. شكل النص `CMD python app.py` بيشغل Shell في النص، والـ SIGTERM ممكن ميوصلش لتطبيقك، فكل `docker stop` ياخد 10 ثواني.
+  - h: .dockerignore
+    md: |
+      ملف جنب الـ Dockerfile بيقول إيه ميتنسخش:
+
+      ```
+      .git
+      .env
+      __pycache__
+      node_modules
+      *.log
+      ```
+
+      بيسرع البناء، والأهم إنه بيمنع أسرارك تدخل الـ Image. أي حد معاه الـ Image يقدر يطلع كل ملفاتها.
+  - h: مستخدم غير root
+    md: |
+      الافتراضي root. سطرين كفاية:
+
+      ```dockerfile
+      RUN useradd --create-home app
+      USER app
+      ```
+
+      لو حد اخترق التطبيق هيبقى معاه مستخدم محدود. خلي `USER` بعد أي تسطيب محتاج root.
+commands:
+  - c: docker build
+    ex: docker build -t myapp:1.0 .
+    d: "بيبني Image. `-t` الاسم. النقطة هي مجلد الملفات اللي COPY بتشوفه (Build Context)."
+  - c: docker build --no-cache
+    ex: docker build --no-cache -t myapp:1.0 .
+    d: بيبني كل السطور من الأول.
+  - c: docker build --progress=plain
+    ex: docker build --progress=plain -t myapp .
+    d: بيعرض مخرج كل خطوة كامل. مفيد وقت الأخطاء.
+lab:
+  title: من ملف Python لـ Image
+  goal: هتبني API، وتقيس فرق الـ Cache، وتشغله بمستخدم عادي، وتتأكد إن سر متسربش.
+  tools: [Docker]
+  minutes: 30
+  steps:
+    - do: اكتب التطبيق.
+      cmd: |
+        mkdir -p ~/docker-app && cd ~/docker-app
+        cat > app.py <<'EOF'
+        import os, getpass
+        from flask import Flask, jsonify
+
+        app = Flask(__name__)
+
+        @app.get("/")
+        def home():
+            return jsonify(message="Hello from Docker", user=getpass.getuser(), version=os.getenv("APP_VERSION", "dev"))
+
+        if __name__ == "__main__":
+            app.run(host="0.0.0.0", port=8000)
+        EOF
+        echo "flask==3.1.*" > requirements.txt
+        echo "API_KEY=do-not-ship-me" > .env
+      explain: "`host=\"0.0.0.0\"` مهمة جدًا. لو 127.0.0.1 محدش هيوصله من بره الـ Container."
+    - do: اكتب الـ Dockerfile و .dockerignore.
+      cmd: |
+        cat > Dockerfile <<'EOF'
+        FROM python:3.14-slim
+        WORKDIR /app
+        COPY requirements.txt .
+        RUN pip install --no-cache-dir -r requirements.txt
+        COPY . .
+        RUN useradd --create-home app
+        USER app
+        EXPOSE 8000
+        CMD ["python", "app.py"]
+        EOF
+        printf '.env\n.git\n__pycache__\nDockerfile\n.dockerignore\n' > .dockerignore
+      explain: المكتبات قبل الكود، والمستخدم بعد التسطيب.
+    - do: ابنيه وشغله.
+      cmd: |
+        docker build -q -t docker-app:1.0 .
+        docker run -d --name app -p 8000:8000 docker-app:1.0
+        sleep 2
+        curl -s http://localhost:8000
+      explain: "`-q` بيطبع الـ ID بس. شيلها لو عاوز تشوف الخطوات."
+      expect: "`Hello from Docker` و `user` قيمته `app`."
+    - do: عدل سطر كود وشوف الـ Cache.
+      cmd: |
+        sed -i 's/Hello from Docker/Hello again/' app.py
+        docker build --progress=plain -t docker-app:1.1 . 2>&1 | grep -E "CACHED|RUN|COPY"
+      explain: لاحظ إن تسطيب المكتبات مكتوب قدامه CACHED.
+      expect: "`CACHED` لخطوة pip، و `COPY . .` اتنفذت من جديد."
+    - do: اتأكد إن السر مدخلش.
+      cmd: |
+        docker run --rm docker-app:1.1 ls -A /app
+        docker run --rm docker-app:1.1 cat /app/.env || echo "no secret inside"
+      explain: من غير .dockerignore كان الملف هيبقى جوه لأي حد ينزل الـ Image.
+      expect: "`app.py` و `requirements.txt` بس، و `no secret inside`."
+    - do: قيس سرعة الإيقاف.
+      cmd: |
+        time docker stop app
+        docker rm app
+      explain: "Flask للتطوير مش بيتعامل مع SIGTERM وهو PID 1، فـ Docker استنى المهلة. جرب تاني مع `docker run --init` وهتلاقيه أسرع."
+      expect: حوالي 10 ثواني.
+    - do: نفس الاختبار مع --init.
+      cmd: |
+        docker run -d --init --name app docker-app:1.1
+        sleep 1
+        time docker stop app
+        docker rm app
+      explain: "`--init` بيحط برنامج صغير PID 1 بيوصل الإشارات لتطبيقك."
+      expect: أقل من ثانية تقريبًا.
+  verify: "عندك Image إصدارين 1.0 و 1.1، والـ Build التاني استخدم CACHED، والتطبيق شغال بمستخدم app."
+  troubleshooting:
+    - p: "`curl: (52) Empty reply` أو `Connection reset`."
+      s: "التطبيق بيسمع على 127.0.0.1 جوه. لازم 0.0.0.0. أو لسه بيقوم، شوف `docker logs app`."
+    - p: "`COPY failed: file not found`"
+      s: "الملف بره المجلد اللي بعد `docker build`، أو مكتوب في `.dockerignore`."
+  cleanup: "`docker image rm docker-app:1.0 docker-app:1.1` والملفات سيبها، هنكمل عليها."
+  extra: "اعكس الترتيب: حط `COPY . .` قبل pip، وابني مرتين مع تعديل سطر، وقيس الفرق بـ `time`."
+mistakes:
+  - m: "`COPY . .` قبل تسطيب المكتبات."
+    fix: ملف المكتبات الأول، وبعده التسطيب، وبعده الكود.
+  - m: "تفتكر إن `EXPOSE` بيفتح البورت."
+    fix: "توثيق بس. اللي بيفتح هو `-p` وقت التشغيل."
+  - m: "تحط سر في `ENV` أو تنسخه وتمسحه في سطر بعده."
+    fix: الطبقة القديمة لسه فيها السر. الأسرار وقت التشغيل، أو Build Secrets.
+summary:
+  - "`RUN` وقت البناء، و `CMD` وقت التشغيل."
+  - اللي بيتغير قليل فوق.
+  - ".dockerignore بيحمي الأسرار ويسرع البناء."
+  - مستخدم عادي، وشكل القايمة في CMD.
+terms:
+  - { t: Build Context, ar: "المجلد اللي بيتبعت للـ Build و COPY بتشوف منه." }
+  - { t: Build Cache, ar: "نتايج الخطوات المحفوظة من Build سابق." }
+  - { t: Exec form, ar: "كتابة الأمر كقايمة من غير Shell في النص." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: أنهي تعليمة بتتنفذ وقت التشغيل؟
+    options: [CMD, RUN, COPY, FROM]
+    explain: الباقي وقت البناء.
+  - kind: order
+    level: 1
+    ref: 1
+    q: رتب Dockerfile لتطبيق Python عشان الـ Cache يفيد.
+    items: ["`FROM python:3.14-slim`", "`COPY requirements.txt .`", "`RUN pip install -r requirements.txt`", "`COPY . .`", "`CMD [\"python\", \"app.py\"]`"]
+    explain: تعديل الكود مش هيعيد pip.
+  - kind: bug
+    level: 2
+    q: "الـ Container شغال و `-p 8000:8000` مظبوط، بس مفيش رد. فين المشكلة؟"
+    code: app.run(host="127.0.0.1", port=8000)
+    options: ["لازم `0.0.0.0`", البورت غلط, لازم EXPOSE, الـ Image كبيرة]
+    explain: 127.0.0.1 جوه الـ Container هي الـ Container نفسه.
+  - kind: tf
+    level: 1
+    ref: 0
+    q: "`EXPOSE 80` كفاية عشان أفتح الموقع من جهازي."
+    answer: false
+    explain: "محتاج `-p`."
+  - kind: bug
+    level: 3
+    ref: 3
+    q: هل السر اتشال فعلًا من الـ Image؟
+    code: |
+      COPY .env .
+      RUN ./setup.sh && rm .env
+    options: [لأ لسه في طبقة COPY, أيوه اتمسح, أيوه لو عملت prune, لأ لأن rm ممنوع]
+    explain: كل طبقة محفوظة، والمسح في طبقة بعدها بيخبيه بس.
+  - kind: command
+    level: 1
+    q: "اكتب أمر بناء Image اسمها `shop` و Tag `2.0` من المجلد الحالي."
+    accept: ["docker build -t shop:2.0 .", "docker buildx build -t shop:2.0 .", "docker image build -t shop:2.0 .", "docker build --tag shop:2.0 ."]
+    explain: النقطة في الآخر أكتر حاجة بتتنسي.
+  - kind: code
+    level: 2
+    ref: 2
+    q: "الـ Image دي لو شغلتها بـ `docker run ping-tool google.com` هتنفذ إيه؟"
+    code: |
+      ENTRYPOINT ["ping", "-c", "3"]
+      CMD ["localhost"]
+    options: ["`ping -c 3 google.com`", "`google.com`", "`ping -c 3 localhost`", "`ping -c 3 localhost google.com`"]
+    explain: اللي بعد الاسم بيستبدل CMD ويتضاف لـ ENTRYPOINT.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: "ليه `CMD [\"node\", \"server.js\"]` أحسن من `CMD node server.js`؟"
+    options: [التطبيق يبقى PID 1 وبيستقبل SIGTERM مباشرة, أقصر, أسرع في التنزيل, بيشتغل على Windows بس]
+    explain: والتاني بيحط sh في النص.
+exercise:
+  q: |
+    صلح الملف ده وقول 5 مشاكل فيه:
+
+    ```dockerfile
+    FROM python:latest
+    COPY . /app
+    RUN pip install -r /app/requirements.txt
+    ENV DB_PASSWORD=secret123
+    CMD python /app/app.py
+    ```
+  answer: |
+    1. `latest` مش ثابت.
+    2. نسخ الكود قبل المكتبات بيكسر الـ Cache.
+    3. باسورد جوه الـ Image.
+    4. شغال كـ root.
+    5. CMD بشكل النص. وكمان مفيش WORKDIR ولا .dockerignore.
+
+    ```dockerfile
+    FROM python:3.14-slim
+    WORKDIR /app
+    COPY requirements.txt .
+    RUN pip install --no-cache-dir -r requirements.txt
+    COPY . .
+    RUN useradd --create-home app
+    USER app
+    CMD ["python", "app.py"]
+    ```
+
+    والباسورد يتبعت وقت التشغيل.
+sources:
+  - { t: "Dockerfile reference", url: "https://docs.docker.com/reference/dockerfile/" }
+  - { t: "Writing a Dockerfile (Docker Docs)", url: "https://docs.docker.com/get-started/docker-concepts/building-images/writing-a-dockerfile/" }

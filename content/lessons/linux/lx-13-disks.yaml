@@ -1,0 +1,233 @@
+id: lx-13
+title: الـ Disks والتقسيم والـ Mounting
+en: Disk management, file systems and mounting
+level: intermediate
+minutes: 30
+topics: [Disk Management, File Systems, Mounting]
+objectives:
+  - تعرض الـ Disks والأقسام وتفهم أسماءها
+  - تعمل نظام ملفات وتركبه وتشيله
+  - تخلي التركيب دايم بـ fstab بأمان
+  - تكبر نظام ملفات بعد ما الـ Disk كبر
+simple: |
+  في Linux مفيش حرف D: و E:. أي Disk جديد بتركبه على **مجلد**، زي ما تركب درج في مكتب. قبل التركيب المجلد فاضي، وبعده كل اللي تحطه فيه بيروح للـ Disk الجديد.
+
+  الخطوات تلاتة: **قسم**، **نظام ملفات**، **Mount**.
+why: |
+  سيرفر الـ Database مساحته قربت تخلص. هتضيف Disk من الـ Cloud في دقيقة، بس Linux مش هيستخدمه لوحده. لازم تعرف تجهزه وتركبه وتخليه يرجع بعد إعادة التشغيل.
+where: |
+  - إضافة EBS Volume في AWS أو Managed Disk في Azure.
+  - فصل `/var/lib/postgresql` أو `/var/log` على Disk لوحده.
+  - NFS وتخزين مشترك.
+example: |
+  مهندس ضاف سطر غلط في `/etc/fstab` وأعاد تشغيل السيرفر. السيرفر وقف في Emergency Mode لأنه مستني Disk مش موجود. لو كان كتب `sudo mount -a` قبل الـ Restart كان الخطأ ظهر قدامه وصلحه في ثانية.
+sections:
+  - h: أسماء الـ Disks
+    md: |
+      - `/dev/sda` أول Disk من نوع SATA أو SCSI، و `/dev/sda1` أول قسم عليه.
+      - `/dev/nvme0n1` NVMe، و `/dev/nvme0n1p1` أول قسم.
+      - `/dev/vda` جوه بعض الـ VMs.
+      - `/dev/loop0` ملف بيتصرف كأنه Disk. ده اللي هنستخدمه في الـ Lab.
+
+      > الأسماء ممكن تتغير بعد إعادة التشغيل لو زودت Disk. عشان كده في الإعدادات الدايمة بنستخدم **UUID**، وهو رقم ثابت لنظام الملفات نفسه.
+  - h: من Disk خام لمجلد
+    md: |
+      1. `lsblk` اعرف اسم الـ Disk الجديد. أهم خطوة، لأن اللي بعدها بيمسح.
+      2. تقسيم بـ `fdisk` أو `parted`. اختياري لو هتستخدم الـ Disk كله.
+      3. `mkfs.ext4 /dev/sdX1` اعمل نظام ملفات. **بيمسح أي بيانات عليه.**
+      4. `mkdir /data` مكان التركيب.
+      5. `mount /dev/sdX1 /data`.
+
+      > لو ركبت على مجلد فيه ملفات، الملفات القديمة بتستخبى مش بتتمسح. لما تعمل umount بترجع تظهر.
+    diagram:
+      type: flow
+      items:
+        - { t: "/dev/sdb", s: Disk خام }
+        - { t: "mkfs.ext4", s: نظام ملفات }
+        - { t: "mount /data", s: ظهر في الشجرة }
+        - { t: "/etc/fstab", s: يرجع بعد الإقلاع }
+  - h: التركيب الدايم fstab
+    md: |
+      سطر فيه 6 خانات:
+
+      `UUID=xxxx  /data  ext4  defaults,nofail  0  2`
+
+      الـ Disk، المكان، النوع، الخيارات، dump، وترتيب الفحص (1 للجذر و 2 للباقي و 0 متفحصش).
+
+      - `nofail` لو الـ Disk مش موجود كمل الإقلاع عادي. مهمة جدًا للـ Disks الإضافية.
+      - `noatime` متكتبش وقت كل قراية، بتقلل الكتابة.
+      - `ro` قراية بس.
+
+      بعد التعديل دايمًا: `sudo findmnt --verify` وبعدها `sudo mount -a`. لو الاتنين عدوا يبقى الإقلاع آمن.
+  - h: تكبير المساحة
+    md: |
+      كبرت الـ Disk من لوحة الـ Cloud ولسه `df -h` بيقول نفس الرقم؟ لازم تكبر الطبقات بالترتيب:
+
+      1. القسم: `sudo growpart /dev/sda 1`.
+      2. نظام الملفات: `sudo resize2fs /dev/sda1` لـ ext4، أو `sudo xfs_growfs /data` لـ XFS.
+
+      التكبير بيتم والنظام شغال. التصغير أصعب بكتير، و XFS مش بيتصغر، فابدأ صغير وكبر.
+commands:
+  - c: lsblk -f
+    d: "كل الـ Disks والأقسام ونوع نظام الملفات والـ UUID ومكان التركيب."
+  - c: blkid
+    ex: sudo blkid /dev/sdb1
+    d: بيطبع UUID ونوع نظام الملفات.
+  - c: mkfs.ext4
+    ex: sudo mkfs.ext4 -L data /dev/sdb1
+    d: "بيعمل نظام ملفات ext4. **بيمسح كل اللي على القسم.** راجع الاسم بـ `lsblk` قبله."
+  - c: mount
+    ex: sudo mount /dev/sdb1 /data
+    d: "بيركب نظام ملفات على مجلد. `sudo umount /data` بيفكه."
+  - c: findmnt
+    ex: findmnt /data
+    d: "بيعرض إيه المتركب على مسار. و `--verify` بيفحص fstab."
+lab:
+  title: Disk وهمي من الألف للياء
+  goal: هتعمل Disk من ملف عادي، وتجهزه وتركبه وتخليه دايم وتكبره، من غير أي خطر على جهازك.
+  tools: [WSL Ubuntu]
+  minutes: 30
+  steps:
+    - do: اعمل ملف 200 ميجا هيمثل Disk جديد.
+      cmd: |
+        mkdir -p ~/disk-lab && cd ~/disk-lab
+        truncate -s 200M disk.img
+        ls -lh disk.img
+      explain: "`truncate` بتعمل ملف بالحجم المطلوب من غير ما تملاه."
+    - do: اعمل عليه نظام ملفات. لاحظ إننا بنشتغل على الملف بتاعنا بس.
+      cmd: |
+        mkfs.ext4 -q -L data disk.img
+        blkid disk.img
+      explain: "`-q` هدوء، و `-L data` اسم. مش محتاج sudo لأن الملف ملكك."
+      expect: "سطر فيه `LABEL=\"data\"` و UUID و `TYPE=\"ext4\"`."
+    - do: ركبه على مجلد واكتب فيه.
+      cmd: |
+        sudo mkdir -p /mnt/data
+        sudo mount disk.img /mnt/data
+        df -h /mnt/data
+        echo "important" | sudo tee /mnt/data/file.txt
+      explain: "`mount` بيربط الملف بـ loop device لوحده ويركبه."
+      expect: نظام ملفات حجمه حوالي 180 ميجا.
+    - do: فكه وشوف الملف راح فين، وبعدها رجعه.
+      cmd: |
+        sudo umount /mnt/data
+        ls /mnt/data
+        sudo mount disk.img /mnt/data
+        cat /mnt/data/file.txt
+      explain: بعد الفك المجلد فاضي لأن البيانات على الـ Disk مش في المجلد.
+      expect: "ولا حاجة، وبعدها `important`."
+    - do: خليه دايم في fstab بأمان. بناخد نسخة الأول.
+      cmd: |
+        sudo umount /mnt/data
+        sudo cp /etc/fstab /etc/fstab.bak
+        echo "$HOME/disk-lab/disk.img /mnt/data ext4 loop,nofail 0 0" | sudo tee -a /etc/fstab
+        sudo mount -a && findmnt /mnt/data
+      explain: "`mount -a` بتركب كل اللي في fstab ومش متركب. لو فيه غلطة هتظهر هنا مش وقت الإقلاع."
+      expect: سطر فيه `/mnt/data` و ext4.
+    - do: كبر الـ Disk وهو متركب.
+      cmd: |
+        truncate -s 400M disk.img
+        LOOP=$(findmnt -no SOURCE /mnt/data)
+        sudo losetup -c $LOOP
+        sudo resize2fs $LOOP
+        df -h /mnt/data
+        cat /mnt/data/file.txt
+      explain: "`losetup -c` بتقول للنظام إن حجم الـ Disk اتغير، زي ما بيحصل في الـ Cloud. و `resize2fs` بتمد نظام الملفات للمساحة الجديدة."
+      expect: الحجم بقى حوالي 370 ميجا، والملف لسه موجود.
+  verify: "نظام الملفات كبر وهو شغال، والملف سليم. وتقدر تقول ليه `nofail` مهمة لـ Disk إضافي."
+  troubleshooting:
+    - p: "`target is busy` وقت الـ umount."
+      s: "فيه حد واقف جوه المجلد أو فاتح ملف. اخرج بـ `cd ~`، أو شوف مين بـ `sudo lsof +D /mnt/data`."
+    - p: "`mount -a` طلع خطأ."
+      s: "رجع النسخة فورًا: `sudo cp /etc/fstab.bak /etc/fstab`."
+    - p: "`resize2fs: Permission denied to resize filesystem`"
+      s: "بيئتك مانعة التكبير والـ Disk متركب. فكه بـ `sudo umount /mnt/data`، وبعدها `e2fsck -f disk.img` و `resize2fs disk.img`، وركبه تاني."
+  cleanup: |
+    ```Ubuntu
+    sudo umount /mnt/data
+    sudo cp /etc/fstab.bak /etc/fstab
+    rm -r ~/disk-lab
+    sudo rmdir /mnt/data
+    ```
+  extra: "املا الـ Disk الوهمي بـ `sudo dd if=/dev/zero of=/mnt/data/big bs=1M` لحد ما يقول No space، وشوف `df -h`. باقي النظام اتأثر؟ ليه ده سبب كويس تفصل `/var/log`؟"
+mistakes:
+  - m: "تشغل `mkfs` على الـ Disk الغلط."
+    fix: "`lsblk -f` قبله مباشرة، واتأكد إن الـ Disk فاضي ومش متركب. مفيش رجوع."
+  - m: "تعدل fstab وتعمل Restart من غير `mount -a`."
+    fix: جرب الأول، وحط `nofail` لأي Disk مش أساسي.
+summary:
+  - الـ Disk بيظهر في Linux لما يتركب على مجلد.
+  - "`lsblk`، وبعده `mkfs`، وبعده `mount`، وبعده fstab."
+  - "استخدم UUID و `nofail`، واختبر بـ `mount -a`."
+  - "التكبير: القسم الأول، وبعده `resize2fs` أو `xfs_growfs`."
+terms:
+  - { t: Partition, ar: "جزء من الـ Disk." }
+  - { t: Mount Point, ar: "المجلد اللي نظام الملفات متركب عليه." }
+  - { t: fstab, ar: "ملف بيحدد إيه يتركب مع الإقلاع." }
+  - { t: UUID, ar: "رقم مميز ثابت لنظام الملفات." }
+  - { t: Loop Device, ar: "ملف بيتعامل معاه النظام كأنه Disk." }
+quiz:
+  - kind: order
+    level: 1
+    ref: 1
+    q: رتب خطوات استخدام Disk جديد فاضي.
+    items: ["`lsblk` لمعرفة الاسم", "`mkfs.ext4`", "`mount` على مجلد", "إضافة سطر في fstab", "`mount -a` للتأكد"]
+    explain: أول خطوة بتحميك من مسح Disk غلط.
+  - kind: tf
+    level: 1
+    ref: 1
+    q: "`mkfs` بيحافظ على البيانات الموجودة."
+    answer: false
+    explain: بيعمل نظام ملفات جديد فاضي.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: ليه UUID أحسن من `/dev/sdb1` في fstab؟
+    options: [الاسم ممكن يتغير بعد الإقلاع والـ UUID ثابت, أسرع, بيشفر الـ Disk, "`/dev/sdb1` مش مسموح"]
+    explain: ترتيب اكتشاف الـ Disks مش مضمون.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: "خيار `nofail` بيعمل إيه؟"
+    options: [السيرفر يكمل إقلاع حتى لو الـ Disk مش موجود, يمنع تلف الـ Disk, يعمل Backup, يخليه قراية بس]
+    explain: من غيره السيرفر ممكن يقف في Emergency Mode.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: "كبرت الـ Volume في AWS من 20 لـ 50 جيجا، و `df -h` لسه 20. ناقص إيه؟"
+    options: ["`growpart` وبعدها `resize2fs`", "`mkfs.ext4` من جديد", Restart بس, تمسح Logs]
+    explain: القسم ونظام الملفات لسه بالحجم القديم. و mkfs هيمسح كل حاجة.
+  - kind: scenario
+    level: 2
+    q: "`umount: target is busy`. ليه؟"
+    options: [عملية بتستخدم ملف أو واقفة جوه المجلد, الـ Disk اتحرق, fstab غلط, لازم mkfs]
+    explain: "`lsof` أو `fuser` يقولولك مين."
+  - kind: command
+    level: 2
+    ref: 2
+    q: "اكتب الأمر اللي يركب كل اللي مكتوب في fstab ولسه مش متركب."
+    accept: ["sudo mount -a", "mount -a", "sudo mount --all"]
+    explain: أهم اختبار قبل أي إعادة تشغيل.
+  - kind: scenario
+    level: 3
+    ref: 1
+    q: "ركبت Disk جديد على `/var/www` وفجأة ملفات الموقع اختفت. راحت فين؟"
+    options:
+      - مستخبية تحت الـ Mount وهترجع بعد umount
+      - اتمسحت نهائيًا
+      - اتنقلت للـ Disk الجديد
+      - في سلة المهملات
+    explain: الصح إنك تنسخها للـ Disk الجديد الأول وبعدها تركبه.
+exercise:
+  q: "سيرفر عليه PostgreSQL في `/var/lib/postgresql` والمساحة بتخلص. معاك Disk جديد فاضي `/dev/sdb`. اكتب خطة النقل بأقل توقف."
+  answer: |
+    1. `sudo mkfs.ext4 /dev/sdb` بعد التأكد بـ `lsblk`.
+    2. تركيبه مؤقتًا: `sudo mount /dev/sdb /mnt/new`.
+    3. `sudo systemctl stop postgresql`.
+    4. `sudo rsync -a /var/lib/postgresql/ /mnt/new/` عشان الصلاحيات تتحفظ.
+    5. فك التركيب، ونغير اسم المجلد القديم كنسخة، ونضيف UUID في fstab على `/var/lib/postgresql`، ونعمل `mount -a`.
+    6. `sudo systemctl start postgresql` ونتأكد، ونمسح القديم بعد كام يوم.
+
+    لتقليل التوقف: شغل rsync مرة والخدمة شغالة، ومرة تانية قصيرة بعد ما تقف.
+sources:
+  - { t: "fstab (Ubuntu Manpages)", url: "https://manpages.ubuntu.com/manpages/noble/en/man5/fstab.5.html" }

@@ -1,0 +1,234 @@
+id: web-08
+course: main
+title: MySQL من التسطيب للتشغيل
+en: MySQL
+level: intermediate
+minutes: 25
+topics: [MySQL]
+prereqs: [web-07]
+objectives:
+  - تسطب MySQL وتدخل عليه صح
+  - تعمل قاعدة ومستخدم بأقل صلاحيات
+  - تفهم InnoDB و utf8mb4 وأهم الإعدادات
+  - تلاقي الاستعلام البطيء
+simple: |
+  MySQL عمارة فيها كذا شقة (قواعد)، وكل ساكن معاه مفتاح شقته بس، ومكتوب على المفتاح كمان هو جاي من أنهي باب. فـ `shop@localhost` و `shop@10.0.0.5` ساكنين مختلفين.
+why: |
+  MySQL وشقيقته MariaDB ورا WordPress ونص الويب. وأغلب مشاكلهم على السيرفرات واحدة من 3: صلاحيات الـ host، أو ترميز العربي، أو استعلام من غير Index.
+where: |
+  - WordPress و Laravel.
+  - "RDS و Azure Database for MySQL."
+  - أنظمة ERP كتير.
+example: |
+  موقع عربي كل الأسماء فيه علامات استفهام `????`. القاعدة كانت `latin1`. البيانات اللي اتحفظت كده راحت، مفيش أمر بيرجعها. الترميز بيتحدد أول يوم.
+sections:
+  - h: الدخول على Ubuntu
+    md: |
+      `root` هنا بيدخل بهوية النظام مش بباسورد:
+
+      ```bash
+      sudo mysql
+      ```
+
+      ده اسمه `auth_socket`. متغيروش لباسورد، واعمل مستخدم لكل تطبيق.
+  - h: قاعدة ومستخدم
+    md: |
+      ```sql
+      CREATE DATABASE shop CHARACTER SET utf8mb4;
+      CREATE USER 'shop'@'localhost' IDENTIFIED BY '...';
+      GRANT SELECT, INSERT, UPDATE, DELETE ON shop.* TO 'shop'@'localhost';
+      ```
+
+      - الهوية = الاسم **والمكان**. `'shop'@'10.0.%'` لأي جهاز في الشبكة.
+      - `localhost` في MySQL معناها ملف Socket، و `127.0.0.1` معناها TCP.
+      - التطبيق مش محتاج `DROP` ولا `CREATE`. مستخدم تاني للـ Migrations.
+  - h: أساسيات لازم تعرفها
+    md: |
+      - **InnoDB** المحرك الافتراضي: Transactions و Foreign keys. أي جدول `MyISAM` قديم لازم يتحول.
+      - **utf8mb4** هو UTF-8 الحقيقي. كلمة `utf8` القديمة ناقصة ومش بتشيل Emoji.
+  - h: الإعدادات
+    md: |
+      في `/etc/mysql/mysql.conf.d/mysqld.cnf`:
+    diagram:
+      type: table
+      title: أهم 4
+      head: [الإعداد, معناه, بداية]
+      rows:
+        - ["innodb_buffer_pool_size", "ذاكرة البيانات", "50 إلى 70% لو السيرفر لـ MySQL بس"]
+        - ["max_connections", "أقصى اتصالات", "151 الافتراضي، زوده بحساب"]
+        - ["bind-address", "بيسمع فين", "127.0.0.1 إلا لو محتاج الشبكة"]
+        - ["slow_query_log", "سجل البطيء", "ON"]
+  - h: الاستعلام البطيء
+    md: |
+      1. `SHOW FULL PROCESSLIST;` شغال إيه دلوقتي.
+      2. `EXPLAIN SELECT ...` ولو `type: ALL` يبقى بيقرا الجدول كله.
+      3. `CREATE INDEX` على عمود الـ WHERE أو الـ JOIN.
+
+      وفي `EXPLAIN` بص على `rows`: كام صف هيقراهم عشان يرجعلك واحد؟
+commands:
+  - c: sudo mysql
+    ex: "sudo mysql -e 'SHOW DATABASES'"
+    d: "دخول المدير. و `-e` أمر واحد."
+  - c: SHOW GRANTS
+    ex: "SHOW GRANTS FOR 'shop'@'localhost';"
+    d: صلاحيات مستخدم.
+  - c: SHOW FULL PROCESSLIST
+    d: الاتصالات والاستعلامات الشغالة ومدتها.
+  - c: EXPLAIN
+    ex: "EXPLAIN SELECT * FROM orders WHERE customer_id = 7;"
+    d: MySQL هيقرا البيانات إزاي.
+  - c: mysqladmin status
+    ex: sudo mysqladmin status
+    d: وقت التشغيل وعدد الاستعلامات والبطيء منها.
+lab:
+  title: قاعدة shop على MySQL
+  goal: هتسطب MySQL، وتعمل مستخدم محدود وتجرب حدوده، وتسرع استعلام على 200 ألف صف.
+  tools: [WSL Ubuntu]
+  minutes: 30
+  steps:
+    - do: سطب وادخل.
+      cmd: |
+        sudo apt install -y mysql-server >/dev/null 2>&1
+        systemctl is-active mysql; sudo mysql -e "SELECT VERSION(), @@default_storage_engine engine, @@character_set_server cs"
+        sudo ss -tlnp | awk '/mysqld/ {print $4}'
+      explain: "بيسمع على 127.0.0.1 بس، وده الأمان الافتراضي على Ubuntu."
+      expect: "`active` و `InnoDB` و `utf8mb4`، و `127.0.0.1:3306`."
+    - do: اعمل قاعدة ومستخدم.
+      cmd: |
+        sudo mysql <<'EOF'
+        CREATE DATABASE shop CHARACTER SET utf8mb4;
+        CREATE USER 'shop'@'localhost' IDENTIFIED BY 'lab-only-Pass1';
+        GRANT SELECT, INSERT, UPDATE, DELETE ON shop.* TO 'shop'@'localhost';
+        CREATE TABLE shop.orders (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          customer_id INT NOT NULL,
+          note VARCHAR(100),
+          total INT NOT NULL
+        );
+        EOF
+        printf '[client]\nuser=shop\npassword=lab-only-Pass1\n' > ~/.my.cnf && chmod 600 ~/.my.cnf
+        mysql shop -e "INSERT INTO orders (customer_id, note, total) VALUES (1, 'أول طلب 🎉', 500); SELECT * FROM orders"
+        mysql shop -e "DROP TABLE orders"
+      explain: "`~/.my.cnf` أأمن من `-p` في الأمر، لأن الأمر بيبان في `ps` والتاريخ. والمستخدم مقدرش يمسح الجدول، وده المطلوب."
+      expect: "العربي والـ Emoji سليمين، وبعدها `DROP command denied`."
+    - do: جرب فخ المكان.
+      cmd: |
+        ip=$(hostname -I | awk '{print $1}')
+        sudo sed -i 's/^bind-address.*/bind-address = 0.0.0.0/' /etc/mysql/mysql.conf.d/mysqld.cnf && sudo systemctl restart mysql
+        mysql -h "$ip" shop -e "SELECT 1"
+        sudo mysql -e "CREATE USER 'shop'@'%' IDENTIFIED BY 'lab-only-Pass1'; GRANT SELECT ON shop.* TO 'shop'@'%'"
+        mysql -h "$ip" shop -e "SELECT CURRENT_USER()"
+        sudo mysql -e "DROP USER 'shop'@'%'"
+        sudo sed -i 's/^bind-address.*/bind-address = 127.0.0.1/' /etc/mysql/mysql.conf.d/mysqld.cnf && sudo systemctl restart mysql
+      explain: "نفس الاسم والباسورد، بس الجهاز مش مسموحله. رسالة `Host ... is not allowed` أو `Access denied for 'shop'@'...'` معناها كده بالظبط. ورجعنا كل حاجة زي ما كانت."
+      expect: "`Host '...' is not allowed` أو `Access denied`، وبعدها `shop@%`."
+    - do: املى الجدول، وشوف الاستعلام البطيء.
+      cmd: |
+        sudo mysql shop -e "SET SESSION cte_max_recursion_depth = 200000; INSERT INTO orders (customer_id, total) WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200000) SELECT i % 5000, i % 900 FROM n; ANALYZE TABLE orders" > /dev/null
+        mysql shop -e "EXPLAIN SELECT SUM(total) FROM orders WHERE customer_id = 42\G" | grep -E "type|key:|rows"
+        mysql shop -e "EXPLAIN ANALYZE SELECT SUM(total) FROM orders WHERE customer_id = 42\G" | grep -o "Table scan.*" | head -1
+      explain: "بيقرا 200 ألف صف عشان يلاقي 40."
+      expect: "`type: ALL` و `key: NULL` و rows حوالي 200000."
+    - do: ضيف Index وقارن.
+      cmd: |
+        sudo mysql shop -e "CREATE INDEX idx_customer ON orders (customer_id)"
+        mysql shop -e "EXPLAIN SELECT SUM(total) FROM orders WHERE customer_id = 42\G" | grep -E "type|key:|rows"
+        sudo mysqladmin status
+      explain: "الـ Index زي فهرس الكتاب. تمنه: مساحة، وكتابة أبطأ شوية. فمتعملوش على كل عمود."
+      expect: "`type: ref` و `key: idx_customer` و `rows: 40`."
+  verify: "شغل في نافذة `sudo mysql -e 'SELECT SLEEP(60)'`، ومن نافذة تانية لاقيه في PROCESSLIST واقفله بـ `KILL رقمه`."
+  troubleshooting:
+    - p: "`ERROR 1698 (28000): Access denied for user 'root'@'localhost'`"
+      s: "استخدم `sudo mysql` من غير `-p`."
+    - p: "`Too many connections`"
+      s: "متزودش الرقم على طول. شوف مين فاتحهم في PROCESSLIST، غالبًا تطبيق مش بيقفل أو من غير Pool."
+    - p: "mysql مش بيقوم بعد تعديل الإعدادات."
+      s: "`sudo journalctl -u mysql -n 30` و `/var/log/mysql/error.log`."
+  extra: "فعل `slow_query_log` بـ `long_query_time = 0.05`، وشغل الاستعلام من غير Index، واقرا الملف."
+  cleanup: |
+    ```Ubuntu
+    sudo apt purge -y 'mysql-*' && sudo apt autoremove -y
+    sudo rm -r /var/lib/mysql /etc/mysql
+    rm ~/.my.cnf
+    ```
+
+    ده بيمسح كل قواعد MySQL على جهاز التجربة. متعملوش على سيرفر عليه بيانات.
+mistakes:
+  - m: "`GRANT ALL ON *.*` للتطبيق."
+    fix: "أربع صلاحيات على قاعدته بس."
+  - m: "`mysql -pPASSWORD` في سكريبت."
+    fix: "`~/.my.cnf` بصلاحية 600، أو `--defaults-extra-file`."
+  - m: "تفتح 3306 للإنترنت."
+    fix: "شبكة داخلية أو SSH Tunnel."
+summary:
+  - "المستخدم اسم ومكان."
+  - utf8mb4 و InnoDB من أول يوم.
+  - "EXPLAIN: ابعد عن type ALL."
+  - buffer pool أهم إعداد.
+terms:
+  - { t: InnoDB, ar: "محرك التخزين الافتراضي في MySQL." }
+  - { t: utf8mb4, ar: "ترميز بيشيل كل اللغات والـ Emoji." }
+  - { t: Index, ar: "فهرس بيوصل للصفوف من غير قراية الجدول كله." }
+  - { t: Buffer Pool, ar: "ذاكرة MySQL للبيانات الساخنة." }
+quiz:
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: "`Access denied for user 'app'@'10.0.0.7'` والباسورد متأكد منه. السبب الأقرب؟"
+    options: ["المستخدم معمول لـ `'app'@'localhost'` بس", MySQL واقف, الجدول ناقص, الترميز]
+    explain: الاسم والمكان مع بعض هما الهوية.
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: قاعدة هتشيل عربي و Emoji. الترميز؟
+    options: [utf8mb4, latin1, ascii, "utf8 القديمة"]
+    explain: من أول يوم.
+  - kind: code
+    level: 2
+    ref: 4
+    q: معنى النتيجة دي؟
+    code: |
+      type: ALL   key: NULL   rows: 1984233
+    options: [بيقرا الجدول كله ومحتاج Index, استعلام ممتاز, الجدول فاضي, فيه قفل]
+    explain: مفيش key مستخدم.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: سيرفر 16 جيجا لـ MySQL بس. أهم إعداد؟
+    options: ["`innodb_buffer_pool_size` حوالي 10G", "`max_connections = 10000`", "`bind-address = 0.0.0.0`", "`port = 80`"]
+    explain: الافتراضي 128 ميجا بس.
+  - kind: tf
+    level: 1
+    ref: 1
+    q: مستخدم التطبيق محتاج DROP عشان يشتغل.
+    answer: false
+    explain: القراية والكتابة بس. والـ Migrations بمستخدم تاني.
+  - kind: command
+    level: 1
+    ref: 4
+    q: اعرض كل الاستعلامات الشغالة دلوقتي بنصها الكامل.
+    accept: ["SHOW FULL PROCESSLIST", "SHOW FULL PROCESSLIST;"]
+    explain: وتقفل واحد بـ KILL.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: "الموقع بيقول Too many connections كل يوم الضهر. أول خطوة؟"
+    options: [تشوف مين فاتح الاتصالات وليه, تعمل restart كل يوم, تخليها 100000, تمسح الجداول]
+    explain: كل اتصال بياخد ذاكرة. الحل غالبًا Connection pool.
+  - kind: fill
+    level: 1
+    ref: 0
+    q: "أمر دخول المدير على MySQL في Ubuntu؟"
+    accept: ["sudo mysql"]
+    explain: بهوية النظام من غير باسورد.
+exercise:
+  q: "اعمل مستخدم `report` يقرا جدول `orders` بس، من شبكة `10.0.5.0/24` بس، وبحد 5 اتصالات."
+  answer: |
+    ```sql
+    CREATE USER 'report'@'10.0.5.%' IDENTIFIED BY '...' WITH MAX_USER_CONNECTIONS 5;
+    GRANT SELECT ON shop.orders TO 'report'@'10.0.5.%';
+    SHOW GRANTS FOR 'report'@'10.0.5.%';
+    ```
+sources:
+  - { t: "MySQL 8.4 Reference Manual", url: "https://dev.mysql.com/doc/refman/8.4/en/" }
+  - { t: "MySQL: Access Control and Account Management", url: "https://dev.mysql.com/doc/refman/8.4/en/access-control.html" }

@@ -1,0 +1,235 @@
+id: cloud-09
+course: aws
+title: "Load Balancer و Auto Scaling و Route 53"
+en: AWS load balancers and Route 53
+level: intermediate
+minutes: 35
+topics: [AWS Load Balancers, AWS Route 53]
+prereqs: [cloud-08]
+objectives:
+  - تختار بين ALB و NLB
+  - تربط Target group بـ Health check صح
+  - تخلي السيرفرات تزيد وتقل وتتصلح لوحدها
+  - تدير DNS بـ Route 53
+simple: |
+  - **Route 53** دليل التليفون: "عاوز المطعم؟ العنوان أهو".
+  - **Load Balancer** مدير الصالة: بيقعدك على ترابيزة فاضية.
+  - **Auto Scaling** مدير الورديات: زحمة؟ كلم جرسونات زيادة. وحد تعب؟ هات بديله.
+why: |
+  الـ 3 مع بعض بيعملوا نظام بيصلح نفسه الساعة 4 الفجر من غير ما تصحى. وده الفرق بين سيرفر و"خدمة".
+where: |
+  - أي موقع بأكتر من سيرفر.
+  - نشر من غير توقف.
+  - تحويل بين Regions وقت الكوارث.
+example: |
+  Health check على `/` والصفحة بتعمل 6 استعلامات. القاعدة بطأت شوية، فالفحص اتأخر، فالـ ALB اعتبر كل السيرفرات ميتة، فالـ Auto Scaling مسحهم كلهم وبدأ من الصفر. بطء بسيط بقى توقف كامل.
+sections:
+  - h: ALB ولا NLB؟
+    md: |
+      الفرق في الطبقة اللي شايفها:
+    diagram:
+      type: table
+      title: نوعين أساسيين
+      head: [النقطة, ALB, NLB]
+      rows:
+        - ["الطبقة", "7، ‏HTTP و HTTPS", "4، ‏TCP و UDP"]
+        - ["بيوزع على حسب", "المسار والاسم والـ Header", "الاتصال"]
+        - ["IP ثابت", "لأ، اسم DNS بس", "آه لكل AZ"]
+        - ["يناسب", "مواقع و APIs و Containers", "أداء عالي وبروتوكولات تانية"]
+  - h: الأجزاء
+    md: |
+      - **Listener:** ‏Port وبروتوكول، وقواعد. ‏80 يحول لـ 443.
+      - **Target group:** السيرفرات وفحصهم.
+      - **Certificate:** من ACM، مجانية للاستخدام مع ALB وبتتجدد لوحدها.
+      - **Deregistration delay:** بيستنى الطلبات اللي شغالة تخلص قبل ما يشيل سيرفر.
+  - h: Health check صح
+    md: |
+      - عنوان خفيف زي `/healthz` من غير قاعدة بيانات.
+      - Threshold زي 3 فشل × 10 ثواني.
+      - لو سيرفر بياخد 90 ثانية يقوم، حط **grace period** أكبر من كده، وإلا هيتمسح قبل ما يصحى، ويتعمل غيره ويتمسح، للأبد.
+  - h: Auto Scaling Group
+    md: |
+      `min` و `max` و `desired`، و Launch template. بيعمل 3 حاجات: يحافظ على العدد، ويوزع على الـ AZs، ويزود أو يقلل بقاعدة.
+
+      أسهل قاعدة: **Target tracking**: "خلي متوسط الـ CPU حوالي 50%".
+
+      والتحديث: نسخة جديدة من الـ Launch template وبعدها **Instance refresh** بيبدلهم على دفعات.
+  - h: Route 53
+    md: |
+      - **Hosted zone** لكل دومين.
+      - **Alias record** على ALB: زي CNAME بس بيشتغل على الدومين الأساسي (`shop.com`)، ومجاني في الاستعلام.
+      - سياسات: Simple، و **Weighted** (10% للنسخة الجديدة)، و **Failover**، و Latency.
+      - قبل أي نقل: نزل الـ TTL لدقيقة قبلها بيوم.
+commands:
+  - c: aws elbv2 describe-target-health
+    ex: "aws elbv2 describe-target-health --target-group-arn ARN --query 'TargetHealthDescriptions[].[Target.Id,TargetHealth.State,TargetHealth.Reason]'"
+    d: أول أمر مع 502 أو 503 من الـ ALB.
+  - c: aws autoscaling set-desired-capacity
+    ex: aws autoscaling set-desired-capacity --auto-scaling-group-name web --desired-capacity 4
+    d: تغيير العدد دلوقتي.
+  - c: aws autoscaling start-instance-refresh
+    ex: aws autoscaling start-instance-refresh --auto-scaling-group-name web --preferences MinHealthyPercentage=90
+    d: تبديل كل السيرفرات على دفعات.
+  - c: aws route53 change-resource-record-sets
+    d: إضافة أو تعديل سجل DNS.
+lab:
+  title: خدمة بتصلح نفسها
+  goal: "هتبني ALB و Target group و Auto Scaling على 2 AZ، وتقتل سيرفر وتشوف بديله، وتعمل Weighted DNS لنسخة تجريبية."
+  tools: [WSL Ubuntu, moto, AWS CLI]
+  needs: ["المعمل من درس cloud-01"]
+  minutes: 35
+  steps:
+    - do: جهز الشبكة والقالب.
+      cmd: |
+        source ~/aws-lab/on.sh; mkdir -p ~/cloud/scale && cd ~/cloud/scale
+        q() { aws "$@" --output text; }
+        vpc=$(q ec2 create-vpc --cidr-block 10.30.0.0/16 --query Vpc.VpcId)
+        s1=$(q ec2 create-subnet --vpc-id $vpc --cidr-block 10.30.0.0/24 --availability-zone eu-central-1a --query Subnet.SubnetId)
+        s2=$(q ec2 create-subnet --vpc-id $vpc --cidr-block 10.30.1.0/24 --availability-zone eu-central-1b --query Subnet.SubnetId)
+        igw=$(q ec2 create-internet-gateway --query InternetGateway.InternetGatewayId); aws ec2 attach-internet-gateway --internet-gateway-id $igw --vpc-id $vpc >/dev/null
+        lbsg=$(q ec2 create-security-group --group-name lb --description lb --vpc-id $vpc --query GroupId)
+        ami=$(q ssm get-parameter --name /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64 --query Parameter.Value)
+        aws ec2 create-launch-template --launch-template-name web --launch-template-data "{\"ImageId\":\"$ami\",\"InstanceType\":\"t3.micro\"}" --query LaunchTemplate.LatestVersionNumber
+      explain: "نفس دروس VPC و EC2، متجمعين."
+      expect: "`1`"
+    - do: ALB و Target group.
+      cmd: |
+        lb=$(q elbv2 create-load-balancer --name shop --subnets $s1 $s2 --security-groups $lbsg --query 'LoadBalancers[0].LoadBalancerArn')
+        tg=$(q elbv2 create-target-group --name shop-v1 --protocol HTTP --port 8080 --vpc-id $vpc --health-check-path /healthz --health-check-interval-seconds 10 --unhealthy-threshold-count 3 --query 'TargetGroups[0].TargetGroupArn')
+        aws elbv2 modify-target-group-attributes --target-group-arn $tg --attributes Key=deregistration_delay.timeout_seconds,Value=30 --query 'length(Attributes)' >/dev/null
+        lis=$(q elbv2 create-listener --load-balancer-arn $lb --protocol HTTP --port 80 --default-actions Type=forward,TargetGroupArn=$tg --query 'Listeners[0].ListenerArn')
+        aws elbv2 create-rule --listener-arn $lis --priority 10 --conditions Field=path-pattern,Values='/admin/*' --actions 'Type=fixed-response,FixedResponseConfig={StatusCode=403,ContentType=text/plain,MessageBody=no}' --query 'Rules[0].Priority'
+        aws elbv2 describe-load-balancers --names shop --query 'LoadBalancers[0].[DNSName,Type,length(AvailabilityZones)]' --output text
+      explain: "القاعدة بتقفل `/admin` من الباب من غير ما توصل للتطبيق. والـ ALB اسم مش IP، لأن العناوين بتتغير."
+      expect: "اسم DNS و `application 2`."
+    - do: Auto Scaling Group.
+      cmd: |
+        aws autoscaling create-auto-scaling-group --auto-scaling-group-name web --launch-template 'LaunchTemplateName=web,Version=$Latest' --min-size 2 --max-size 6 --desired-capacity 2 --vpc-zone-identifier "$s1,$s2" --target-group-arns $tg --health-check-type ELB --health-check-grace-period 120
+        aws autoscaling put-scaling-policy --auto-scaling-group-name web --policy-name cpu50 --policy-type TargetTrackingScaling --target-tracking-configuration '{"PredefinedMetricSpecification":{"PredefinedMetricType":"ASGAverageCPUUtilization"},"TargetValue":50}' --query PolicyARN >/dev/null
+        members() { aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names web --query 'AutoScalingGroups[0].Instances[].[InstanceId,LifecycleState]' --output text; }
+        members; aws elbv2 describe-target-health --target-group-arn $tg --query 'TargetHealthDescriptions[].TargetHealth.State' --output text
+      explain: "`health-check-type ELB` مهمة: من غيرها الـ ASG بيبص على الجهاز بس، والتطبيق ممكن يكون واقع."
+      expect: "سيرفرين `InService` و `healthy healthy`."
+    - do: اقتل واحد.
+      cmd: |
+        victim=$(members | head -1 | cut -f1); echo "killing $victim"
+        aws ec2 terminate-instances --instance-ids $victim --query 'TerminatingInstances[0].CurrentState.Name'
+        sleep 2; members
+        aws autoscaling set-desired-capacity --auto-scaling-group-name web --desired-capacity 5; members | wc -l
+      explain: "البديل اتعمل من غير ما تعمل حاجة، ودخل الـ Target group لوحده. وعلى الحساب الحقيقي أي عدد فوق السقف (6) بيترفض، والسقف ده حماية للفاتورة."
+      expect: "سيرفرين تاني وواحد منهم رقمه جديد، وبعدها `5`."
+    - do: DNS بأوزان لنسخة تجريبية.
+      cmd: |
+        zone=$(q route53 create-hosted-zone --name shop.example --caller-reference $RANDOM --query HostedZone.Id)
+        rec() { echo "{\"Action\":\"UPSERT\",\"ResourceRecordSet\":{\"Name\":\"www.shop.example\",\"Type\":\"A\",\"SetIdentifier\":\"$1\",\"Weight\":$2,\"TTL\":60,\"ResourceRecords\":[{\"Value\":\"$3\"}]}}"; }
+        aws route53 change-resource-record-sets --hosted-zone-id $zone --change-batch "{\"Changes\":[$(rec v1 90 203.0.113.10),$(rec v2 10 203.0.113.20)]}" --query ChangeInfo.Status
+        aws route53 list-resource-record-sets --hosted-zone-id $zone --query 'ResourceRecordSets[?Type==`A`].[SetIdentifier,Weight,ResourceRecords[0].Value]' --output text
+        python3 -c '
+        import random, collections
+        print(collections.Counter(random.choices(["v1", "v2"], [90, 10], k=1000)))'
+      explain: "10% من الناس على النسخة الجديدة. لو سليمة زود، ولو لأ رجعها صفر. بس الـ DNS متخزن عند الناس لحد الـ TTL، فالرجوع مش لحظي. الأسرع أوزان على الـ ALB نفسه."
+      expect: "`v1 90` و `v2 10`، والتوزيع قريب من 900 و 100."
+    - do: امسح بالترتيب الصح.
+      cmd: |
+        aws autoscaling delete-auto-scaling-group --auto-scaling-group-name web --force-delete
+        aws elbv2 delete-load-balancer --load-balancer-arn $lb; aws elbv2 delete-target-group --target-group-arn $tg
+        aws ec2 describe-instances --filters Name=instance-state-name,Values=running --query 'length(Reservations)'
+        aws elbv2 describe-load-balancers --query 'length(LoadBalancers)'
+      explain: "لو مسحت السيرفرات قبل الـ ASG هيعمل غيرهم. الأب الأول."
+      expect: "`0` و `0`"
+  verify: "ارسم الرحلة: Route 53، وبعدها Listener، وقاعدة، و Target group، وسيرفر. واكتب عند كل سهم: لو ده فشل المستخدم يشوف إيه؟"
+  troubleshooting:
+    - p: "ALB بيرجع 503."
+      s: "مفيش ولا Target سليم. `describe-target-health` هيقولك السبب."
+    - p: "ALB بيرجع 502."
+      s: "الـ Target قفل الاتصال. غالبًا keep-alive بتاع التطبيق أقصر من 60 ثانية بتاعة الـ ALB."
+    - p: "كل الـ Targets unhealthy والتطبيق شغال."
+      s: "Security group السيرفر مش سامح للـ ALB، أو المسار بيرجع 301 أو 401."
+  extra: "اعمل Listener rule بأوزان بين Target groupين (90 و 10)، وقارنها بالـ DNS."
+  cleanup: |
+    ```Ubuntu
+    pkill -f moto_server; rm -r ~/cloud/scale
+    ```
+  cost: |
+    على الحساب الحقيقي الـ ALB بالساعة حتى من غير زوار، وكل Hosted zone برسم شهري ثابت، والسيرفرات و Public IPs لوحدهم. اعمله في ساعة واحدة وامسح بنفس ترتيب آخر خطوة، وبعدها `aws route53 delete-hosted-zone`.
+mistakes:
+  - m: Health check بيلمس القاعدة.
+    fix: "`/healthz` خفيف. القاعدة ليها مراقبتها."
+  - m: "max-size كبير \"عشان نبقى في الأمان\"."
+    fix: "هجوم أو Loop ممكن يوصلك له، والفاتورة معاه. حد معقول وتنبيه."
+  - m: "Sticky sessions عشان الجلسات."
+    fix: "خلي التطبيق Stateless."
+summary:
+  - "ALB للـ HTTP، و NLB للـ TCP."
+  - "Health check خفيف، و grace period كافي."
+  - الـ ASG بيحافظ ويوزع ويزود.
+  - Alias و Weighted في Route 53.
+terms:
+  - { t: Target Group, ar: "السيرفرات اللي ورا الـ Load balancer وفحصهم." }
+  - { t: Listener, ar: "Port بيستقبل ومعاه قواعد." }
+  - { t: Auto Scaling Group, ar: "مجموعة سيرفرات بعدد بيتحافظ عليه." }
+  - { t: Target Tracking, ar: "زود وقلل عشان رقم يفضل ثابت." }
+  - { t: Alias Record, ar: "سجل DNS بيشاور على مورد AWS." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: "عاوز `/api` تروح لخدمة و `/` لخدمة تانية. تستخدم؟"
+    options: [ALB, NLB, Route 53 بس, NAT]
+    explain: توزيع بالمسار محتاج طبقة 7.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: السيرفرات بتتعمل وتتمسح كل دقيقتين من غير توقف. السبب الأقرب؟
+    options: [grace period أقصر من وقت القيام, max صغير, الـ DNS, الـ AMI كبيرة]
+    explain: بيتحكم عليها قبل ما تصحى.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: "503 من الـ ALB. أول أمر؟"
+    options: ["`aws elbv2 describe-target-health`", "`aws s3 ls`", "`terraform destroy`", "`nginx -t`"]
+    explain: مفيش Targets سليمة.
+  - kind: tf
+    level: 1
+    ref: 4
+    q: "تغيير DNS بيوصل لكل الناس فورًا."
+    answer: false
+    explain: القديم متخزن لحد الـ TTL.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: "Target tracking على CPU ‏50%، والمتوسط بقى 80%. يعمل إيه؟"
+    options: [يزود سيرفرات, يكبر الجهاز, يبعت إيميل بس, يقفل الموقع]
+    explain: لحد ما المتوسط يرجع قريب من 50.
+  - kind: bug
+    level: 3
+    ref: 3
+    q: "مسحت السيرفرات بإيدك ورجعوا تاني. ليه؟"
+    code: |
+      aws ec2 terminate-instances --instance-ids $all
+    options: [الـ ASG بيحافظ على العدد, الأمر فشل, Snapshot, الـ ALB بيعملهم]
+    explain: امسح الـ ASG الأول.
+  - kind: order
+    level: 2
+    ref: 1
+    q: رتب رحلة الطلب.
+    items: [Route 53, Listener, Rule, Target group, سيرفر]
+    explain: كل خطوة ليها شكل فشل مختلف.
+  - kind: mcq
+    level: 2
+    ref: 4
+    q: "الدومين الأساسي `shop.com` يشاور على ALB. إزاي؟"
+    options: [Alias record, CNAME, A بـ IP ثابت, MX]
+    explain: CNAME ممنوع على الأساس، والـ ALB ملوش IP ثابت.
+exercise:
+  q: "الموقع بياخد زحمة كل يوم 8 مساءً وبيبطأ 5 دقايق لحد ما الـ Auto Scaling يلحق. حلين؟"
+  answer: |
+    1. **Scheduled scaling:** زود الحد الأدنى الساعة 7:45 ونزله 11.
+       `aws autoscaling put-scheduled-update-group-action --auto-scaling-group-name web --scheduled-action-name evening --recurrence "45 17 * * *" --min-size 6` (الوقت بـ UTC افتراضيًا).
+    2. قلل وقت القيام: Golden AMI فيها كل حاجة جاهزة بدل تسطيب في user data، أو Warm pool.
+
+    و Predictive scaling بيتعلم النمط لوحده لو ثابت.
+sources:
+  - { t: "Elastic Load Balancing User Guide", url: "https://docs.aws.amazon.com/elasticloadbalancing/latest/userguide/" }
+  - { t: "Amazon EC2 Auto Scaling", url: "https://docs.aws.amazon.com/autoscaling/ec2/userguide/" }
+  - { t: "Route 53 routing policies", url: "https://docs.aws.amazon.com/Route53/latest/DeveloperGuide/routing-policy.html" }

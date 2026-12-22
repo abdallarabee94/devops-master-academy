@@ -1,0 +1,280 @@
+id: cicd-10
+title: "Canary: جرب على 5% الأول"
+en: Canary deployment
+level: advanced
+minutes: 30
+topics: [Canary Deployment]
+prereqs: [cicd-09, cloud-12]
+objectives:
+  - توزع نسبة من الطلبات على نسخة جديدة
+  - تقارن النسختين بأرقام مش بإحساس
+  - تكتب ترقية ورجوع أوتوماتيك
+  - تعرف امتى العينة صغيرة على الحكم
+simple: |
+  عمال المناجم كانوا بياخدوا عصفور كناري معاهم. لو العصفور تعب يطلعوا فورًا. النسخة الجديدة بتاخد 5% من الناس الأول. لو تعبت، 95% محسوش بحاجة.
+why: |
+  فيه أخطاء مش بتظهر غير بناس حقيقية وبيانات حقيقية. Canary بيخلي اكتشافها رخيص.
+where: |
+  - خدمات عليها عدد كبير.
+  - تغييرات في الأداء أو الخوارزمية.
+example: |
+  نسخة جديدة عدت كل الاختبارات. الـ Canary على 2% بيّن إن الأخطاء زي ما هي، بس **عدد الطلبات المكتملة** أقل 30%. زرار الشراء كان ورا إعلان على الموبايلات الصغيرة. مفيش Log واحد كان هيقولها.
+sections:
+  - h: الخطوات
+    md: |
+      كل خطوة بتستنى وتقيس قبل اللي بعدها:
+    diagram:
+      type: flow
+      title: ترقية تدريجية
+      items:
+        - { t: "5%", s: "10 دقايق" }
+        - { t: "25%", s: "10 دقايق" }
+        - { t: "50%", s: "10 دقايق" }
+        - { t: "100%", s: "النسخة القديمة تفضل ساعة" }
+  - h: قارن بإيه؟
+    md: |
+      قارن الـ Canary بالـ **Baseline** (النسخة الحالية) في **نفس الوقت**، مش بأرقام امبارح. لو القاعدة بطيئة النهاردة، الاتنين هيبطأوا، ومش ذنب الجديدة.
+
+      - نسبة الأخطاء.
+      - p95 و p99.
+      - رقم من الشغل نفسه: طلبات، دفع، تسجيل.
+  - h: العينة الصغيرة
+    md: |
+      1 خطأ من 20 طلب يبقى 5%. مشكلة ولا صدفة؟ متعرفش. حط **أقل عدد طلبات** قبل أي حكم.
+
+      ولو عندك 100 مستخدم في اليوم، الـ Canary مش هيقولك حاجة. Blue-Green واختبارات أحسن.
+  - h: مين يدخل الـ Canary؟
+    md: |
+      - **عشوائي بالنسبة:** سهل. المستخدم ممكن ينط بين النسختين.
+      - **ثابت بالمستخدم** (Hash من الـ Cookie): نفس الشخص نفس النسخة. أحسن.
+      - **بالمجموعة:** الموظفين الأول، وبعدهم بلد صغيرة.
+
+      متنساش: قاعدة البيانات واحدة، فنفس قواعد التوافق.
+  - h: الأدوات
+    md: |
+      Weighted target groups في ALB، و Argo Rollouts و Flagger في Kubernetes، و Lambda alias بأوزان. كلهم بيعملوا اللي هتعمله بإيدك دلوقتي.
+commands:
+  - c: split_clients
+    ex: "split_clients $cookie_uid $pool { 5% canary; * stable; }"
+    d: "في Nginx: نسبة ثابتة لكل مستخدم."
+  - c: kubectl argo rollouts
+    ex: "kubectl argo rollouts get rollout web --watch"
+    d: متابعة Canary في Kubernetes.
+  - c: aws lambda update-alias --routing-config
+    ex: "aws lambda update-alias --function-name f --name live --routing-config 'AdditionalVersionWeights={\"8\"=0.05}'"
+    d: "5% على النسخة 8."
+lab:
+  title: Canary بيحكم لوحده
+  goal: "هتوزع الطلبات بنسبة ثابتة لكل مستخدم، وتقرا الأرقام من الـ Access log، وتكتب محلل بيرقي أو يرجع، وتجربه على نسخة سليمة ونسخة فيها عيب خفي."
+  tools: [WSL Ubuntu, Docker, Python 3]
+  minutes: 40
+  steps:
+    - do: شغل النسختين والموزع.
+      cmd: |
+        mkdir -p ~/cicd/canary/{live,logs} && cd ~/cicd/canary
+        cat > app.py <<'EOF'
+        import http.server
+        import os
+        import random
+        import time
+
+        V, ERR, SLOW = os.environ["VERSION"], float(os.environ.get("ERR", 0.002)), float(os.environ.get("SLOW", 0.01))
+
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                time.sleep(random.uniform(SLOW / 2, SLOW))
+                self.send_response(500 if random.random() < ERR else 200)
+                self.end_headers()
+                self.wfile.write(f"{V}\n".encode())
+
+            def log_message(self, *a):
+                pass
+
+
+        http.server.ThreadingHTTPServer(("", 8000), H).serve_forever()
+        EOF
+        printf 'FROM python:3.13-slim\nCOPY app.py /\nUSER 1000\nCMD ["python3", "-u", "/app.py"]\n' > Dockerfile; docker build -q -t birds . >/dev/null
+        docker network create canary >/dev/null
+        bird() { docker rm -f "$1" >/dev/null 2>&1; docker run -d --name "$1" --network canary -e VERSION="$2" -e ERR="$3" -e SLOW="$4" birds >/dev/null; }
+        bird stable v1 0.002 0.01; bird fresh v2 0.002 0.01
+        cat > site.conf <<'EOF'
+        log_format pick '$pool $status $request_time';
+        include /etc/nginx/live/split.conf;
+        resolver 127.0.0.11 valid=2s;
+        server { listen 80; access_log /logs/a.log pick; location / { proxy_pass http://$pool:8000; } }
+        EOF
+        weight() { if [[ $1 == 0 ]]; then r="* stable;"; elif [[ $1 == 100 ]]; then r="* fresh;"; else r="$1% fresh; * stable;"; fi
+          echo "split_clients \$cookie_uid \$pool { $r }" > live/split.conf; docker exec pit nginx -s reload 2>/dev/null; : > logs/a.log; }
+        echo 'split_clients $cookie_uid $pool { * stable; }' > live/split.conf; : > logs/a.log; chmod 777 logs; chmod 666 logs/a.log
+        docker run -d --name pit --network canary -p 127.0.0.1:8220:80 -v "$PWD/site.conf:/etc/nginx/conf.d/default.conf:ro" -v "$PWD/live:/etc/nginx/live:ro" -v "$PWD/logs:/logs" nginx:1.30-alpine >/dev/null; sleep 1.5
+        curl -s -b uid=u1 localhost:8220
+      explain: "`split_clients` بياخد Hash من رقم المستخدم، فنفس الشخص بياخد نفس النسخة طول ما النسبة ثابتة."
+      expect: "`v1`"
+    - do: اعمل زوار، وجرب 10%.
+      cmd: |
+        cat > visitors.py <<'EOF'
+        import collections
+        import concurrent.futures
+        import sys
+        import urllib.error
+        import urllib.request
+
+
+        def visit(n):
+            req = urllib.request.Request("http://127.0.0.1:8220/", headers={"Cookie": f"uid=user{n % 400}"})
+            try:
+                return n % 400, urllib.request.urlopen(req, timeout=5).read().decode().strip()
+            except urllib.error.HTTPError:
+                return n % 400, None
+
+
+        with concurrent.futures.ThreadPoolExecutor(20) as pool:
+            seen = collections.defaultdict(set)
+            for user, version in pool.map(visit, range(int(sys.argv[1]))):
+                if version:
+                    seen[user].add(version)
+        print("users on the new version:", sum("v2" in s for s in seen.values()), "of", len(seen), "| users who saw both:", sum(len(s) > 1 for s in seen.values()))
+        EOF
+        weight 10; sleep 1; python3 visitors.py 1600; cut -d' ' -f1 logs/a.log | sort | uniq -c
+      explain: "ما بين 35 و 60 مستخدم من 400 (الـ Hash تقريبي على عدد صغير)، ومحدش شاف النسختين. لو بالعشوائي كان كل واحد هينط بينهم."
+      expect: "حوالي 50 من 400، و `users who saw both: 0`."
+    - do: اكتب المحلل.
+      cmd: |
+        cat > judge.py <<'EOF'
+        """Compares the two pools in the access log. Exit 0 promote, 1 roll back, 2 not enough data."""
+        import collections
+        import sys
+
+        MIN, ERR_GAP, SLOWER = 150, 0.01, 1.5
+        rows = collections.defaultdict(list)
+        for line in open("logs/a.log"):
+            pool, status, seconds = line.split()
+            rows[pool].append((int(status) >= 500, float(seconds)))
+
+
+        def stats(r):
+            times = sorted(t for _, t in r)
+            return len(r), sum(e for e, _ in r) / len(r), times[int(len(times) * 0.95)] * 1000
+
+
+        old, new = rows["stable"], rows["fresh"]
+        if len(new) < MIN or len(old) < MIN:
+            print(f"only {len(new)} canary requests, need {MIN}: keep waiting")
+            sys.exit(2)
+        (n1, e1, p1), (n2, e2, p2) = stats(old), stats(new)
+        print(f"stable n={n1:<5} errors={e1:6.2%} p95={p1:4.0f}ms\ncanary n={n2:<5} errors={e2:6.2%} p95={p2:4.0f}ms")
+        reasons = [why for bad, why in [(e2 - e1 > ERR_GAP, "more errors"), (p2 > p1 * SLOWER and p2 - p1 > 10, "slower")] if bad]
+        print("ROLL BACK: " + ", ".join(reasons) if reasons else "healthy")
+        sys.exit(bool(reasons))
+        EOF
+        weight 5; sleep 1; python3 visitors.py 400; python3 judge.py; echo "exit $?"
+        python3 visitors.py 6000 >/dev/null; python3 judge.py; echo "exit $?"
+      explain: "أول مرة العينة صغيرة فرفض يحكم. وبعد طلبات أكتر قارن الاتنين في نفس الوقت."
+      expect: "`keep waiting` و exit 2، وبعدها healthy و exit 0."
+    - do: ترقية أوتوماتيك لنسخة سليمة.
+      cmd: |
+        rollout() {
+          for w in 5 25 50 100; do
+            weight $w; sleep 1; echo "== $w%"; [[ $w == 100 ]] && { echo "promoted"; return 0; }
+            for try in 1 2 3; do python3 visitors.py $((w < 10 ? 5000 : 2000)) >/dev/null; python3 judge.py; code=$?; [[ $code != 2 ]] && break; done
+            [[ $code == 0 ]] || { weight 0; sleep 1; echo "all traffic back on stable"; return 1; }
+          done; }
+        rollout; curl -s -b uid=u1 localhost:8220
+      explain: "على الحقيقي كل خطوة دقايق مش ثواني."
+      expect: "4 خطوات و promoted، و `v2`."
+    - do: ونسخة فيها عيب خفي.
+      cmd: |
+        weight 0; bird fresh v3 0.002 0.08; sleep 3; rollout || python3 visitors.py 400
+      explain: "ولا خطأ واحد زيادة، بس أبطأ 7 مرات. اتمسكت على 5% من الناس بس. من غير p95 كانت عدت."
+      expect: "`ROLL BACK: slower` من أول خطوة، و `users on the new version: 0`."
+  verify: "ضيف رقم من الشغل: خلي التطبيق يرد `bought` بنسبة 20%، والمحلل يرجع لو قلت كتير عن الـ stable."
+  troubleshooting:
+    - p: "كل الزوار على نسخة واحدة."
+      s: "الـ Cookie مش واصل. من غيره كلهم ليهم نفس الـ Hash."
+    - p: "502 بعد تغيير `fresh`."
+      s: "الـ IP اتغير. استنى ثانيتين (`valid=2s`) أو اعمل reload."
+  extra: "ابعت الموظفين دايمًا على الجديد: `map $cookie_staff $pool` قبل الـ split."
+  cleanup: |
+    ```Ubuntu
+    docker rm -f stable fresh pit; docker network rm canary; docker rmi birds; sudo rm -rf ~/cicd/canary
+    ```
+mistakes:
+  - m: "تقارن بأرقام الأسبوع اللي فات."
+    fix: "بالنسخة الحالية في نفس الدقيقة."
+  - m: "تحكم على 30 طلب."
+    fix: حد أدنى للعينة.
+  - m: "تراقب الأخطاء بس."
+    fix: "الوقت، ورقم من الشغل نفسه."
+summary:
+  - نسبة صغيرة، وقياس، وزيادة.
+  - Baseline في نفس الوقت.
+  - المستخدم ثابت على نسخة.
+  - الرجوع أوتوماتيك.
+terms:
+  - { t: Canary, ar: "نسبة صغيرة من الناس على النسخة الجديدة." }
+  - { t: Baseline, ar: "النسخة الحالية اللي بتقارن بيها." }
+  - { t: Sticky Assignment, ar: "نفس المستخدم على نفس النسخة." }
+quiz:
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: p95 للـ Canary ‏400ms وللـ Baseline ‏390ms، وامبارح كان 200ms. تعمل إيه؟
+    options: [تكمل، الاتنين زي بعض, ترجع فورًا, توقف الموقع, تزود لـ 100%]
+    explain: فيه بطء عام مش من النسخة. دور عليه لوحده.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: 1 خطأ من 12 طلب على الـ Canary. القرار؟
+    options: [تستنى عينة أكبر, رجوع, ترقية, تتجاهل للأبد]
+    explain: 12 طلب مش دليل.
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: الفرق الأساسي عن Blue-Green؟
+    options: [جزء من الناس مش الكل, أرخص دايمًا, من غير قاعدة, من غير مراقبة]
+    explain: دايرة الضرر أصغر.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: مستخدم بيشوف تصميم قديم وجديد كل Refresh. الناقص؟
+    options: [توزيع ثابت بالمستخدم, Cache, TLS, Baseline]
+    explain: Hash من رقمه.
+  - kind: tf
+    level: 2
+    ref: 2
+    q: Canary مناسب لموقع داخلي عليه 15 موظف.
+    answer: false
+    explain: مفيش عينة تحكم بيها.
+  - kind: scenario
+    level: 3
+    ref: 1
+    q: الأخطاء والوقت تمام، والمبيعات على الـ Canary أقل 30%. تعمل إيه؟
+    options: [ترجع، رقم الشغل هو الأهم, تكمل, تزود السيرفرات, تمسح الـ Metric]
+    explain: العميل مش قادر يشتري.
+  - kind: order
+    level: 1
+    ref: 0
+    q: رتب.
+    items: ["5%", "قارن", "25%", "50%", "100%", "اطفي القديم"]
+    explain: كل خطوة بقياس.
+  - kind: mcq
+    level: 2
+    ref: 4
+    q: أداة Canary في Kubernetes؟
+    options: [Argo Rollouts, cron, Buildah, moto]
+    explain: أو Flagger.
+exercise:
+  q: "اكتب خطة Canary لتغيير خوارزمية البحث في متجر: الخطوات، والأرقام، ومين يدخل الأول."
+  answer: |
+    - **اليوم 1:** الموظفين 100% عن طريق Cookie. الهدف أخطاء واضحة.
+    - **اليوم 2:** ‏5% من المستخدمين ثابتين بالـ Hash، يوم كامل عشان نغطي الذروة.
+    - **بعدها:** ‏25% يوم، و 50% يوم، و 100%.
+    - **الأرقام:** أخطاء البحث، و p95، ونسبة البحث اللي رجع صفر نتايج، ونسبة اللي ضغطوا على نتيجة، والمبيعات لكل بحث.
+    - **رجوع فوري:** أخطاء أكتر بـ 1%، أو p95 مرة ونص.
+    - **قرار إنسان:** لو الضغط على النتايج قل.
+
+    الخوارزميات محتاجة وقت أطول من الأخطاء، لأن فرقها صغير ومحتاج عينة كبيرة.
+sources:
+  - { t: "Canarying releases, Google SRE", url: "https://sre.google/workbook/canarying-releases/" }
+  - { t: "Argo Rollouts", url: "https://argoproj.github.io/rollouts/" }

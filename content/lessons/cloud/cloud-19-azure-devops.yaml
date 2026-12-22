@@ -1,0 +1,336 @@
+id: cloud-19
+course: azure
+title: "Azure DevOps و Azure Pipelines"
+en: Azure DevOps and Pipelines
+level: intermediate
+minutes: 30
+topics: [Azure DevOps, Azure Pipelines]
+prereqs: [cloud-15, git-11, dk-05]
+objectives:
+  - تعرف الـ 5 خدمات جوه Azure DevOps
+  - تكتب Pipeline بـ Stages و Jobs و Templates
+  - تنشر بموافقة من غير أسرار في الملف
+  - تراجع الملف وتجرب خطواته على جهازك
+simple: |
+  Azure DevOps مبنى فيه 5 أوض: أوضة المهام، وأوضة الكود، وأوضة المصنع، وأوضة الاختبار اليدوي، ومخزن الحزم. ممكن تستخدم أوضة واحدة بس. أغلب الناس بييجوا عشان المصنع: Pipelines.
+why: |
+  منتشر جدًا في الشركات اللي على Microsoft، حتى اللي كودها على GitHub. وإعلانات كتير بتكتب اسمه صريح.
+where: |
+  - شركات كبيرة وبنوك.
+  - مشاريع ‎.NET و Azure.
+  - إدارة مهام بـ Boards.
+example: |
+  مطور عمل Merge على main والنشر راح للإنتاج على طول الساعة 6 الخميس. الحل مش اجتماع. الحل **Environment** اسمه production وعليه Approval من اتنين، ومواعيد مسموحة. الـ Pipeline بيقف ويستنى.
+sections:
+  - h: الخدمات الخمسة
+    md: |
+      المنظمة (Organization) جواها Projects، وكل Project فيه:
+    diagram:
+      type: table
+      title: Azure DevOps
+      head: [الخدمة, الشغل, البديل في GitHub]
+      rows:
+        - ["Boards", "مهام و Sprints", "Issues و Projects"]
+        - ["Repos", "Git و Pull requests", "Repositories"]
+        - ["Pipelines", "بناء واختبار ونشر", "Actions"]
+        - ["Test Plans", "اختبار يدوي منظم", "مفيش مقابل مباشر"]
+        - ["Artifacts", "حزم npm و NuGet و Python", "Packages"]
+  - h: شكل الـ Pipeline
+    md: |
+      ملف `azure-pipelines.yml`. الترتيب: **Stage** جواها **Jobs**، والـ Job جواها **Steps**:
+
+      ```yaml
+      trigger: [main]
+      pool: { vmImage: ubuntu-latest }
+      stages:
+        - stage: Build
+          jobs:
+            - job: test
+              steps:
+                - script: npm test
+      ```
+
+      `script` أمر. و `task` خطوة جاهزة برقم إصدار زي `Docker@2`.
+  - h: المتغيرات
+    md: |
+      3 طرق كتابة، وبيلخبطوا الناس:
+
+      - `$(name)` وقت تشغيل الخطوة. الأكتر استخدامًا.
+      - `${{ parameters.name }}` وقت قراية الملف. للـ Templates.
+      - `$[ ... ]` للشروط بين الـ Jobs.
+
+      والأسرار في **Variable group** مربوطة بـ Key Vault. ومش بتوصل للسكريبت لوحدها، لازم `env:`.
+  - h: النشر
+    md: |
+      - **Service connection** بـ Workload identity federation: يدخل Azure من غير باسورد محفوظ.
+      - **deployment job** على **Environment:** سجل بمين نشر إيه، ومعاه Approvals.
+      - استراتيجيات: runOnce و rolling و canary.
+  - h: مين بيشغلها؟
+    md: |
+      **Microsoft-hosted agent:** جهاز جديد لكل Job. فيه دقايق مجانية بس المنظمات الجديدة لازم تطلبها بنموذج الأول. و **Self-hosted:** جهازك أنت، مناسب لشبكة خاصة، بس صيانته وأمانه عليك.
+  - h: Azure DevOps ولا GitHub؟
+    md: |
+      الاتنين من Microsoft ومكملين. مشروع جديد مفتوح: GitHub. شركة عندها Boards و Repos شغالين: كمل. والفكرة واحدة، اللي يعرف واحد يتعلم التاني في يومين.
+commands:
+  - c: az pipelines run
+    ex: az pipelines run --name shop-ci --branch main
+    d: "تشغيل من الـ Terminal (محتاج `az extension add -n azure-devops`)."
+  - c: check-jsonschema
+    ex: check-jsonschema --regex-variant nonunicode --builtin-schema vendor.azure-pipelines azure-pipelines.yml
+    d: بيراجع شكل الملف على جهازك.
+  - c: "##vso[task.setvariable]"
+    ex: "echo \"##vso[task.setvariable variable=tag;isOutput=true]$TAG\""
+    d: خطوة بتبعت قيمة للي بعدها.
+lab:
+  title: Pipeline كامل من غير حساب
+  goal: "هتكتب Pipeline فيه Build و Dev و Production، وتراجعه بالـ Schema، وتشغل خطواته محليًا بسكريبت صغير، وتتأكد إنه بيقف لو الاختبار فشل."
+  tools: [WSL Ubuntu, Python 3, Docker, Git]
+  minutes: 35
+  steps:
+    - do: جهز مشروع صغير.
+      cmd: |
+        mkdir -p ~/cloud/ado && cd ~/cloud/ado && git init -q -b main 2>/dev/null
+        python3 -m venv .venv && . .venv/bin/activate && pip install -q check-jsonschema pyyaml pytest
+        printf 'def price(qty, unit):\n    if qty < 1:\n        raise ValueError("qty")\n    return qty * unit\n' > shop.py
+        printf 'import pytest\nfrom shop import price\n\n\ndef test_price():\n    assert price(2, 50) == 100\n\n\ndef test_zero():\n    with pytest.raises(ValueError):\n        price(0, 50)\n' > test_shop.py
+        printf 'FROM python:3.13-slim\nCOPY shop.py /app/\nCMD ["python3", "-c", "import sys; sys.path.append(\\"/app\\"); import shop; print(shop.price(2, 50))"]\n' > Dockerfile
+        printf '.venv\n__pycache__\n' > .gitignore; git add -A && git -c user.name=me -c user.email=me@example.com commit -qm "shop" && git log --oneline
+      explain: كود واختبار و Dockerfile. الباقي شغلنا.
+      expect: commit واحد.
+    - do: اكتب الـ Pipeline ومعاه Template.
+      cmd: |
+        mkdir -p templates
+        cat > templates/deploy.yml <<'EOF'
+        parameters:
+          - name: environment
+            type: string
+          - name: connection
+            type: string
+
+        jobs:
+          - deployment: deploy
+            environment: ${{ parameters.environment }}
+            variables:
+              tag: $[ stageDependencies.Build.image.outputs['meta.tag'] ]
+            strategy:
+              runOnce:
+                deploy:
+                  steps:
+                    - task: AzureCLI@2
+                      displayName: Roll out
+                      inputs:
+                        azureSubscription: ${{ parameters.connection }}
+                        scriptType: bash
+                        scriptLocation: inlineScript
+                        inlineScript: az webapp config container set -g rg-shop-${{ parameters.environment }} -n shop-${{ parameters.environment }} --container-image-name shop.azurecr.io/shop:$(tag)
+        EOF
+        cat > azure-pipelines.yml <<'EOF'
+        trigger:
+          branches: { include: [main] }
+          paths: { exclude: ["docs/*", "*.md"] }
+
+        pr:
+          branches: { include: [main] }
+
+        pool:
+          vmImage: ubuntu-latest
+
+        variables:
+          image: shop
+
+        stages:
+          - stage: Build
+            jobs:
+              - job: test
+                steps:
+                  - script: python3 -m pytest -q --junitxml=results.xml
+                    displayName: Unit tests
+                  - task: PublishTestResults@2
+                    condition: succeededOrFailed()
+                    inputs: { testResultsFiles: results.xml }
+              - job: image
+                dependsOn: test
+                steps:
+                  - script: |
+                      set -euo pipefail
+                      tag=$(git rev-parse --short HEAD)
+                      echo "##vso[task.setvariable variable=tag;isOutput=true]$tag"
+                    name: meta
+                    displayName: Pick a tag
+                  - script: |
+                      set -euo pipefail
+                      docker build -q -t $(image):$(meta.tag) .
+                      docker run --rm $(image):$(meta.tag)
+                    displayName: Build and smoke test
+
+          - stage: Dev
+            dependsOn: Build
+            condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+            jobs:
+              - template: templates/deploy.yml
+                parameters: { environment: dev, connection: azure-dev }
+
+          - stage: Production
+            dependsOn: [Build, Dev]
+            jobs:
+              - template: templates/deploy.yml
+                parameters: { environment: production, connection: azure-prod }
+        EOF
+        check-jsonschema --regex-variant nonunicode --builtin-schema vendor.azure-pipelines azure-pipelines.yml
+      explain: "الـ Pull request بيعمل Build بس. و Dev و Production بنفس الـ Template. والموافقة نفسها بتتحط على Environment من الموقع، مش في الملف، عشان اللي بيعدل الملف ميقدرش يشيلها."
+      expect: "`ok -- validation done`"
+    - do: اعمل غلطتين مشهورتين.
+      cmd: |
+        sed 's/dependsOn: test/dependson: test/' azure-pipelines.yml > bad1.yml; check-jsonschema --regex-variant nonunicode --builtin-schema vendor.azure-pipelines bad1.yml 2>&1 | head -4
+        sed '0,/  - stage: Build/s//  - stage: Build\n   jobz: 1/' azure-pipelines.yml > bad2.yml; check-jsonschema --regex-variant nonunicode --builtin-schema vendor.azure-pipelines bad2.yml 2>&1 | head -4
+      explain: "حرف صغير أو مسافة. من غير المراجعة دي بتعرف بعد Push ودقيقتين انتظار."
+      expect: "الاتنين اترفضوا."
+    - do: شغل خطوات الـ script محليًا.
+      cmd: |
+        cat > local.py <<'EOF'
+        """Runs only the `script:` steps of the Build stage. Tasks are listed, not executed."""
+        import re
+        import subprocess
+        import sys
+
+        import yaml
+
+        doc = yaml.safe_load(open("azure-pipelines.yml"))
+        values = dict(doc["variables"])
+        for job in doc["stages"][0]["jobs"]:
+            print(f"== job {job['job']}")
+            for step in job["steps"]:
+                if "script" not in step:
+                    print(f"-- skipped task {step['task']}")
+                    continue
+                print(f"-- {step['displayName']}")
+                script = re.sub(r"\$\(([\w.]+)\)", lambda m: values.get(m[1], m[0]), step["script"])
+                r = subprocess.run(["bash", "-c", script], capture_output=True, text=True)
+                for line in (r.stdout + r.stderr).splitlines():
+                    if m := re.match(r"##vso\[task\.setvariable variable=(\w+)[^\]]*\](.*)", line):
+                        values[f"{step['name']}.{m[1]}"] = m[2]
+                        print(f"   set {step['name']}.{m[1]}={m[2]}")
+                    else:
+                        print("   " + line)
+                if r.returncode:
+                    sys.exit(f"stage Build failed at '{step['displayName']}', nothing gets deployed")
+        print("Build is green")
+        EOF
+        python3 local.py
+      explain: "`$(image)` اتبدلت قبل ما bash يشوفها. لكن `$(git rev-parse ...)` فضلت لـ bash لأنها مش اسم متغير. ده سبب لخبطة مشهور."
+      expect: "`2 passed`، و tag، و `100`، و `Build is green`."
+    - do: اكسر الاختبار.
+      cmd: |
+        sed -i 's/return qty \* unit/return qty + unit/' shop.py
+        python3 local.py | tail -4; echo "exit ${PIPESTATUS[0]}"
+        git checkout -q shop.py; python3 local.py | tail -1
+      explain: "الـ Image متعملتش أصلًا. ده معنى `dependsOn` مع اختبار حقيقي."
+      expect: "فشل و `exit 1`، وبعد الرجوع green."
+  verify: "ضيف Stage اسمها Security قبل Dev بتعمل فحص للـ Image، وخلي Dev تستناها، وعدي المراجعة."
+  troubleshooting:
+    - p: "على الحقيقي: `No hosted parallelism has been purchased or granted`."
+      s: "المنظمة جديدة. قدم نموذج طلب الدقايق المجانية من Microsoft، أو شغل Self-hosted agent على جهازك."
+    - p: "المتغير السري فاضي في السكريبت."
+      s: "الأسرار لازم تتمرر: `env: { TOKEN: $(token) }`."
+  extra: "اعمل Matrix يشغل الاختبار على Python ‏3.12 و 3.13: `strategy: { matrix: ... }`."
+  cleanup: |
+    ```Ubuntu
+    deactivate; docker images -q shop | xargs -r docker rmi -f; rm -rf ~/cloud/ado
+    ```
+  cost: |
+    Azure DevOps مجاني لأول 5 مستخدمين وقت كتابة الدرس، ومعاه حصة دقايق بعد الطلب. الفلوس بتبدأ مع Parallel jobs زيادة. ولو الـ Pipeline بينشر على Azure، الموارد هي اللي بتتحاسب.
+mistakes:
+  - m: "سر مكتوب في `variables:`."
+    fix: "Key Vault و Variable group."
+  - m: "Service connection على الـ Subscription كلها بـ Owner."
+    fix: "Resource group واحد، و Contributor أو أقل، وفيدرالية من غير باسورد."
+  - m: "تبني Image جديدة لكل بيئة."
+    fix: "ابني مرة واحدة، وانقل نفس الـ Tag من dev لـ production."
+summary:
+  - Boards و Repos و Pipelines و Test Plans و Artifacts.
+  - Stage ثم Job ثم Step.
+  - Environment عليه الموافقات.
+  - ابني مرة وانشر كتير.
+terms:
+  - { t: Stage, ar: "مرحلة كبيرة زي Build أو Production." }
+  - { t: Service Connection, ar: "هوية الـ Pipeline عند Azure أو غيره." }
+  - { t: Environment, ar: "مكان النشر وعليه سجل وموافقات." }
+  - { t: Agent, ar: "الجهاز اللي بينفذ الـ Job." }
+quiz:
+  - kind: order
+    level: 1
+    ref: 1
+    q: من الأكبر للأصغر.
+    items: [Organization, Project, Pipeline, Stage, Job, Step]
+    explain: كل واحد جوه اللي قبله.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: عاوز حد يوافق قبل الإنتاج، ومحدش يقدر يلغيها من الملف. تحطها فين؟
+    options: [Approval على الـ Environment, sleep في السكريبت, متغير, تعليق في الـ PR]
+    explain: إعداد بره الـ Repo.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: "`${{ parameters.x }}` بتتحسب امتى؟"
+    options: [وقت قراية الملف, وقت تشغيل الخطوة, بعد النشر, أبدًا]
+    explain: "عشان كده بتنفع في تكوين الـ Stages نفسها."
+  - kind: tf
+    level: 1
+    ref: 0
+    q: لازم تستخدم الخدمات الخمسة مع بعض.
+    answer: false
+    explain: "Pipelines مع كود على GitHub شائع جدًا."
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: أأمن طريقة الـ Pipeline يدخل بيها Azure؟
+    options: [Workload identity federation, باسورد في variables, حساب مدير, Account key]
+    explain: مفيش سر محفوظ أصلًا.
+  - kind: bug
+    level: 3
+    ref: 2
+    q: "TOKEN هو Secret variable. السكريبت بيطبع فاضي. ليه؟"
+    code: |
+      - script: curl -H "Authorization: Bearer $TOKEN" $URL
+    options: ["السر محتاج env: صريحة", "curl ناقصة", "لازم task", "المتغير حروفه كبيرة"]
+    explain: "`env: { TOKEN: $(TOKEN) }`."
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: النشر على سيرفر جوه شبكة الشركة من غير وصول من بره. الحل؟
+    options: [Self-hosted agent جوه الشبكة, Microsoft-hosted, تفتح الـ Firewall للكل, Boards]
+    explain: الـ Agent بيخرج هو، ومحدش بيدخله.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: عاوز الـ PR يختبر بس من غير نشر. إزاي؟
+    options: [condition على Build.SourceBranch, تمسح stages, Repo تاني, trigger none]
+    explain: Dev بتشتغل من main بس.
+exercise:
+  q: "اكتب Stage اسمها `Infra` بتعمل what-if للـ Bicep في الـ PR، و create في main."
+  answer: |
+    ```yaml
+    - stage: Infra
+      jobs:
+        - job: bicep
+          steps:
+            - task: AzureCLI@2
+              displayName: Preview
+              inputs:
+                azureSubscription: azure-dev
+                scriptType: bash
+                scriptLocation: inlineScript
+                inlineScript: az deployment group what-if -g rg-shop-dev -f main.bicep -p dev.bicepparam
+            - task: AzureCLI@2
+              displayName: Apply
+              condition: and(succeeded(), eq(variables['Build.SourceBranch'], 'refs/heads/main'))
+              inputs:
+                azureSubscription: azure-dev
+                scriptType: bash
+                scriptLocation: inlineScript
+                inlineScript: az deployment group create -g rg-shop-dev -f main.bicep -p dev.bicepparam
+    ```
+sources:
+  - { t: "Azure DevOps documentation", url: "https://learn.microsoft.com/azure/devops/" }
+  - { t: "Azure Pipelines YAML schema", url: "https://learn.microsoft.com/azure/devops/pipelines/yaml-schema/" }

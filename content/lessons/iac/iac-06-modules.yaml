@@ -1,0 +1,351 @@
+id: iac-06
+course: terraform
+title: "Modules: مكعبات البنية"
+en: Terraform modules
+level: intermediate
+minutes: 30
+topics: [Modules]
+prereqs: [iac-05]
+objectives:
+  - تكتب Module بمدخلات ومخرجات واضحة
+  - تختبره بـ `terraform test`
+  - تنشره بإصدارات
+  - تعرف امتى متعملش Module
+simple: |
+  مكعبات ليجو. مش بتصنع كل طوبة، بتركب حيطة جاهزة وتقول "عاوزها حمرا وطولها 4". الـ Module حيطة جاهزة: ليها مقاسات بتختارها، ومكان بتوصلها منه.
+why: |
+  بدل ما كل فريق يكتب bucket بطريقته وينسى التشفير، Module واحد فيه الصح، والكل يستخدمه.
+where: |
+  - شبكة أو قاعدة أو خدمة بتتكرر.
+  - Modules جاهزة على Registry زي `terraform-aws-modules/vpc`.
+example: |
+  شركة عندها Module لكل مورد لوحده: `module "s3_bucket"` جواه مورد واحد و 40 متغير، كل واحد بيعدي زي ما هو. ماوفرش حاجة وزود طبقة. الـ Module المفيد بيخبي **قرارات**، مش أسماء.
+sections:
+  - h: شكله
+    md: |
+      فولدر عادي فيه 3 ملفات. الفولدر اللي بتشغل منه اسمه **Root module**، واللي بيتنادى **Child**:
+
+      ```hcl
+      module "shop" {
+        source  = "git::https://github.com/acme/tf-service.git?ref=v1.2.0"
+        name    = "shop"
+        port    = 8080
+      }
+
+      output "url" { value = module.shop.url }
+      ```
+  - h: المصادر
+    md: |
+      منين ييجي؟
+    diagram:
+      type: table
+      title: source
+      head: [الشكل, امتى]
+      rows:
+        - ["./modules/web", "نفس المستودع، بيتغير معاه"]
+        - ["git::https://...?ref=v1.2.0", "مشترك بين فرق، بإصدار"]
+        - ["terraform-aws-modules/vpc/aws", "Registry عام، ومعاه version"]
+        - ["app.terraform.io/acme/x/aws", "Registry خاص"]
+  - h: تصميم كويس
+    md: |
+      - مدخلات قليلة بقيم افتراضية آمنة.
+      - مخرجات لكل اللي هيحتاجه غيرك (id و arn و url).
+      - من غير `provider` جواه. ييجي من بره.
+      - README ومثال شغال.
+      - Semantic versioning: كسرت حاجة؟ رقم كبير جديد.
+  - h: terraform test
+    md: |
+      ملفات `*.tftest.hcl` بتشغل plan أو apply حقيقي، وتتأكد، وتمسح:
+
+      ```hcl
+      run "default_is_private" {
+        command = plan
+        assert {
+          condition     = docker_container.this.ports[0].ip == "127.0.0.1"
+          error_message = "Must not listen on every interface."
+        }
+      }
+      ```
+  - h: امتى متعملش؟
+    md: |
+      استخدمته مرة واحدة؟ متعملوش. استنى التالتة. وModule جوه module جوه module صعب يتفهم؛ خليها طبقتين بالكتير.
+commands:
+  - c: terraform get -update
+    d: يجيب آخر نسخة من الـ Modules.
+  - c: terraform test
+    ex: terraform test -verbose
+    d: يشغل الاختبارات وينضف وراها.
+  - c: terraform-docs
+    ex: terraform-docs markdown table . > README.md
+    d: يعمل جدول المدخلات والمخرجات (أداة منفصلة).
+lab:
+  title: Module لخدمة بإصدارات واختبارات
+  goal: "هتكتب Module بيشغل خدمة بشروط أمان، وتختبره، وتنشره على Git بـ Tags، وتستخدم إصدارين مع بعض، وتنقل كود قديم جواه من غير ما يتمسح."
+  tools: [WSL Ubuntu, Docker, Terraform, Git]
+  needs: ["Terraform من iac-01"]
+  minutes: 45
+  steps:
+    - do: اكتب الـ Module.
+      cmd: |
+        export PATH="$HOME/.local/bin:$PATH"; mkdir -p ~/tf/mods/service/tests && cd ~/tf/mods/service && git init -q -b main 2>/dev/null; git config user.name me; git config user.email me@example.com
+        cat > main.tf <<'EOF'
+        terraform {
+          required_version = ">= 1.9"
+          required_providers { docker = { source = "kreuzwerker/docker", version = ">= 4.0" } }
+        }
+
+        resource "docker_container" "this" {
+          name      = var.name
+          image     = var.image
+          restart   = "unless-stopped"
+          memory      = var.memory
+          memory_swap = var.memory      # no swap, and no false drift in every plan
+          read_only   = true
+          ports {
+            internal = var.container_port
+            external = var.port
+            ip       = var.public ? "0.0.0.0" : "127.0.0.1"
+          }
+          tmpfs = { "/tmp" = "", "/var/cache/nginx" = "", "/run" = "" }
+          labels {
+            label = "module"
+            value = "service"
+          }
+        }
+        EOF
+        cat > variables.tf <<'EOF'
+        variable "name" {
+          description = "Service name, also the container name"
+          type        = string
+          validation {
+            condition     = can(regex("^[a-z][a-z0-9-]{2,30}$", var.name))
+            error_message = "Use 3 to 31 lowercase letters, digits or dashes."
+          }
+        }
+        variable "port" {
+          description = "Port on the host"
+          type        = number
+        }
+        variable "image" {
+          description = "Image with a fixed tag"
+          type        = string
+          default     = "nginx:1.30-alpine"
+          validation {
+            condition     = !endswith(var.image, ":latest") && strcontains(var.image, ":")
+            error_message = "Pin a tag, latest is not allowed."
+          }
+        }
+        variable "container_port" {
+          type    = number
+          default = 80
+        }
+        variable "memory" {
+          description = "Limit in MB"
+          type        = number
+          default     = 64
+        }
+        variable "public" {
+          description = "Listen on every interface. Off by default"
+          type        = bool
+          default     = false
+        }
+        EOF
+        cat > outputs.tf <<'EOF'
+        output "url" { value = "http://127.0.0.1:${var.port}" }
+        output "id" { value = docker_container.this.id }
+        EOF
+        terraform init >/dev/null; terraform validate; printf '.terraform\n*.tfstate*\n.terraform.lock.hcl\n' > .gitignore
+      explain: "القرارات المخفية: ملفات للقراية بس، وحد ذاكرة، و localhost، وممنوع latest. اللي بيستخدمه مش محتاج يعرف."
+      expect: "`Success!`"
+    - do: اختبره.
+      cmd: |
+        cat > tests/service.tftest.hcl <<'EOF'
+        variables {
+          name = "tftest-web"
+          port = 8450
+        }
+
+        run "safe_defaults" {
+          command = plan
+          assert {
+            condition     = docker_container.this.ports[0].ip == "127.0.0.1" && docker_container.this.read_only
+            error_message = "Defaults must be private and read only."
+          }
+        }
+
+        run "refuses_latest" {
+          command = plan
+          variables { image = "nginx:latest" }
+          expect_failures = [var.image]
+        }
+
+        run "really_runs" {
+          assert {
+            condition     = output.url == "http://127.0.0.1:8450" && output.id != ""
+            error_message = "No URL."
+          }
+        }
+        EOF
+        terraform test -no-color; docker ps -a --filter name=tftest -q | wc -l
+      explain: "`expect_failures` بيختبر إن الحارس نفسه شغال. والأخير عمل Container حقيقي ومسحه."
+      expect: "`3 passed, 0 failed` و `0`."
+    - do: انشره بإصدار، واستخدمه.
+      cmd: |
+        git add -A; git commit -qm "service module"; git tag v1.0.0
+        mkdir -p ~/tf/mods/live && cd ~/tf/mods/live
+        cat > main.tf <<EOF
+        terraform {
+          required_providers { docker = { source = "kreuzwerker/docker", version = "~> 4.0" } }
+        }
+        module "shop" {
+          source = "git::file://$HOME/tf/mods/service?ref=v1.0.0"
+          name   = "tfm-shop"
+          port   = 8451
+        }
+        module "blog" {
+          source = "git::file://$HOME/tf/mods/service?ref=v1.0.0"
+          name   = "tfm-blog"
+          port   = 8452
+        }
+        output "urls" { value = [module.shop.url, module.blog.url] }
+        EOF
+        terraform init -no-color | grep -E "Downloading|success"; terraform apply -auto-approve | tail -4
+        terraform output -json urls | jq -r '.[]' | while read -r u; do curl -s -o /dev/null -w "$u %{http_code}\n" "$u"; done; terraform state list
+      explain: "على الحقيقي عنوان GitHub بدل `file://`. ولاحظ العناوين في الـ State: ‏`module.shop.docker_container.this`."
+      expect: "200 مرتين، وعنوانين بـ module."
+    - do: إصدار جديد، ونقل واحد بس.
+      cmd: |
+        cd ~/tf/mods/service; sed -i 's/default     = 64/default     = 96/' variables.tf; git commit -qam "More memory by default"; git tag v1.1.0
+        cd ~/tf/mods/live; terraform plan -no-color | grep -E "No changes"
+        awk '/module "shop"/{s=1} s && /v1.0.0/{sub("v1.0.0","v1.1.0"); s=0} 1' main.tf > m && mv m main.tf; terraform init -upgrade >/dev/null
+        terraform apply -no-color -auto-approve | grep -E "memory  |Apply"; docker inspect -f '{{.Name}} {{.HostConfig.Memory}}' tfm-shop tfm-blog
+      explain: "النسخة الجديدة نزلت ومحدش اتأثر لحد ما أنت طلبتها. جربت على shop الأول، و blog لسه على القديم."
+      expect: "`No changes`، وبعدها shop بس اتغير."
+    - do: انقل مورد قديم لجوه Module.
+      cmd: |
+        cat >> main.tf <<EOF
+        resource "docker_container" "old" {
+          name  = "tfm-api"
+          image = "nginx:1.30-alpine"
+          ports {
+            internal = 80
+            external = 8453
+            ip       = "127.0.0.1"
+          }
+        }
+        EOF
+        terraform apply -auto-approve | tail -4 | head -1; before=$(docker inspect -f '{{.Id}}' tfm-api | cut -c1-12)
+        python3 - <<'EOF'
+        t = open("main.tf").read(); i = t.index('resource "docker_container" "old"')
+        src = [l for l in t.splitlines() if "v1.1.0" in l][0].strip()
+        open("main.tf", "w").write(t[:i] + 'module "api" {\n  ' + src + '\n  name = "tfm-api"\n  port = 8453\n}\nmoved {\n  from = docker_container.old\n  to   = module.api.docker_container.this\n}\n')
+        EOF
+        terraform init >/dev/null; terraform plan -no-color | grep -E "^  # |Plan:"; echo "container was $before"
+        terraform destroy -auto-approve | tail -1
+      explain: "‏moved وصلت القديم بالمكان الجديد. بس الخطة بتقول replaced: الـ Module بيفرض قراية بس وذاكرة، ودي خصائص متتغيرش في Container شغال. moved مش سحر، والخطة هي اللي بتقول الحقيقة."
+      expect: "`must be replaced` لـ module.api، وفي الآخر `Destroy complete`."
+  verify: "ضيف اختبار بيتأكد إن الاسم `A` مرفوض."
+  troubleshooting:
+    - p: "`Module not installed`"
+      s: "كل ما تضيف Module أو تغير source: ‏`terraform init`."
+    - p: "غيرت الـ Module ومفيش حاجة حصلت."
+      s: "الـ ref ثابت على Tag قديم. ده المطلوب. ارفع Tag جديد وغير الرقم."
+  extra: "انشره على GitHub بـ README ومثال، وضيفه للـ Portfolio."
+  cleanup: |
+    ```Ubuntu
+    rm -rf ~/tf/mods
+    ```
+mistakes:
+  - m: "`source` من غير `ref`."
+    fix: "أي Push هيغير بنيتك. Tag دايمًا."
+  - m: "Module لكل مورد."
+    fix: "Module لكل **قرار** أو مجموعة بتتكرر."
+  - m: "provider جوه الـ Module."
+    fix: "من بره، وإلا مش هتعرف تمسحه ولا تكرره."
+summary:
+  - فولدر بمدخلات ومخرجات.
+  - إصدار ثابت بـ ref.
+  - terraform test بشروط وأخطاء متوقعة.
+  - استنى التكرار التالت.
+terms:
+  - { t: Module, ar: "مجموعة موارد بتتنادى كوحدة." }
+  - { t: Root Module, ar: "الفولدر اللي بتشغل منه." }
+  - { t: Semantic Versioning, ar: "رقم بيقول التغيير كسر حاجة ولا لأ." }
+  - { t: tftest, ar: "ملف اختبارات Terraform." }
+quiz:
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: فريق المنصة رفع تعديل، وفجأة خطط كل الفرق اتغيرت. ليه؟
+    options: [source من غير ref, الـ State, الـ lock, Docker]
+    explain: كله ماشي على آخر commit.
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: الطريقة اللي Module يرجع بيها قيمة؟
+    options: [output, local, variable, data]
+    explain: "`module.x.name`."
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: "`expect_failures = [var.image]` بيختبر إيه؟"
+    options: [إن الشرط بيرفض القيمة الغلط, إن الصورة موجودة, السرعة, الـ State]
+    explain: الحارس نفسه محتاج اختبار.
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: مورد مستخدم مرة واحدة في مشروع واحد. تعمله Module؟
+    options: ["لأ، استنى لحد ما يتكرر", "آه دايمًا", "آه بـ 40 متغير", "لأ أبدًا"]
+    explain: تجريد بدري بيعقد.
+  - kind: bug
+    level: 2
+    ref: 0
+    q: "بيقول Module not installed. ليه؟"
+    code: |
+      # added to main.tf, then:
+      terraform plan
+    options: ["محتاج terraform init تاني", "ناقص output", "الـ State قديم", "الاسم طويل"]
+    explain: init هو اللي بينزل الـ Modules.
+  - kind: tf
+    level: 2
+    ref: 2
+    q: الأحسن تحط provider block جوه الـ Module.
+    answer: false
+    explain: بيمنع count و for_each عليه.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: شلت متغير كان ناس بتستخدمه. الإصدار من 1.4.0 يبقى؟
+    options: ["2.0.0", "1.4.1", "1.5.0", "1.4.0"]
+    explain: تغيير كاسر.
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: Module في نفس المستودع بيتغير مع الكود. source؟
+    options: ["./modules/x", "git بـ ref", "Registry", "zip"]
+    explain: مفيش إصدار لأنه بيتحرك مع باقي المستودع.
+exercise:
+  q: "اكتب نداء واحد يشغل نفس الـ Module لـ 3 خدمات من قاموس."
+  answer: |
+    ```hcl
+    locals {
+      services = {
+        shop = { port = 8451 }
+        blog = { port = 8452 }
+        docs = { port = 8453, memory = 32 }
+      }
+    }
+
+    module "service" {
+      source   = "git::https://github.com/acme/tf-service.git?ref=v1.1.0"
+      for_each = local.services
+      name     = "tfm-${each.key}"
+      port     = each.value.port
+      memory   = try(each.value.memory, 96)
+    }
+
+    output "urls" { value = { for k, m in module.service : k => m.url } }
+    ```
+sources:
+  - { t: "Modules", url: "https://developer.hashicorp.com/terraform/language/modules" }
+  - { t: "Tests", url: "https://developer.hashicorp.com/terraform/language/tests" }

@@ -1,0 +1,227 @@
+id: dk-12
+title: تشخيص مشاكل الـ Containers
+en: Container troubleshooting
+level: intermediate
+minutes: 30
+topics: [Container Troubleshooting]
+objectives:
+  - تمشي بترتيب ثابت لأي Container واقع
+  - تربط كل رسالة وكود خروج بسببه
+  - تدخل Image مش راضية تقوم
+  - تحل 5 أعطال متعمدة
+simple: |
+  دكتور الطوارئ مش بيبدأ بعملية. بيقيس النبض والضغط والحرارة بنفس الترتيب كل مرة، وبعدها يقرر.
+
+  الترتيب بتاعنا: **الحالة**، و**السجل**، و**التفاصيل**، و**من جوه**.
+why: |
+  في المقابلات سؤال "الـ Container بيعمل Restart كل شوية، تعمل إيه؟" مضمون تقريبًا. وفي الشغل، اللي عنده ترتيب بيحلها وهو هادي.
+where: |
+  - خدمة في Restart loop.
+  - تطبيق شغال ومش بيرد.
+  - نفس المنطق في Kubernetes مع CrashLoopBackOff.
+example: |
+  Container بيعمل Restart كل 10 ثواني، والفريق أعاد بناء الـ Image 6 مرات. أول سطر في `docker logs` كان بيقول: `missing required variable DB_HOST`. محدش كان فتح السجل.
+sections:
+  - h: الترتيب
+    md: |
+      1. `docker ps -a` شغال ولا واقف؟ وبأنهي كود؟
+      2. `docker logs --tail 50 NAME` قال إيه قبل ما يموت؟
+      3. `docker inspect NAME` الأمر، والمتغيرات، والـ Mounts، و OOMKilled.
+      4. `docker exec -it NAME sh` لو شغال. أو `docker run -it --entrypoint sh IMAGE` لو مش بيقوم.
+      5. `docker events` و `docker stats` لو المشكلة بتيجي وتروح.
+    diagram:
+      type: flow
+      items:
+        - { t: ps -a, s: الحالة والكود }
+        - { t: logs, s: آخر كلام }
+        - { t: inspect, s: الإعدادات الفعلية }
+        - { t: exec أو entrypoint, s: من جوه }
+  - h: الكود بيقولك الاتجاه
+    md: |
+      الكود لوحده مش إجابة، بس بيضيق البحث.
+    diagram:
+      type: table
+      head: [الكود, السبب الغالب, تبص فين]
+      rows:
+        - ["0", العملية خلصت, "CMD بيعمل حاجة وتخلص؟"]
+        - ["1", خطأ من التطبيق, السجل]
+        - ["125", Docker نفسه رفض, خيارات docker run]
+        - ["126", الملف مش قابل للتنفيذ, chmod +x]
+        - ["127", الأمر مش موجود, CMD و PATH]
+        - ["137", اتقتل KILL, OOMKilled في inspect]
+        - ["143", وقف بـ TERM, حد عمل stop]
+  - h: شغال ومش بيرد
+    md: |
+      اسأل بالترتيب:
+
+      1. من جوه بيرد؟ `docker exec NAME wget -qO- localhost:PORT`. لو لأ، المشكلة في التطبيق.
+      2. بيسمع على 0.0.0.0؟ لو 127.0.0.1 محدش هيوصله من بره.
+      3. البورت منشور صح؟ `docker port NAME`.
+      4. فيه Firewall على الجهاز؟
+
+      > لو الـ Image مفيهاش أدوات، شغل Container مؤقت في نفس شبكته: `docker run --rm -it --network container:NAME alpine sh`. ده بيشارك نفس localhost.
+  - h: Image مش راضية تقوم
+    md: |
+      - شغلها بـ Shell: `docker run -it --rm --entrypoint sh IMAGE`، وجرب الأمر بإيدك.
+      - لو فشل الـ Build: `--progress=plain --no-cache`، وابني لحد المرحلة اللي قبل الخطأ بـ `--target`.
+      - `exec format error`: معمارية مختلفة، أو سكريبت من غير shebang.
+      - `no such file or directory` والملف موجود: غالبًا نهايات سطور Windows (CRLF) في السكريبت، أو مكتبة ناقصة.
+commands:
+  - c: docker inspect
+    ex: "docker inspect api --format '{{.State.ExitCode}} {{.State.OOMKilled}} {{.State.Error}}'"
+    d: الحالة الفعلية بعد الوقوع.
+  - c: docker run --entrypoint
+    ex: docker run -it --rm --entrypoint sh myapp
+    d: بيتجاهل أمر البداية ويديك Shell.
+  - c: docker events
+    ex: docker events --since 10m --until 0s
+    d: كل اللي حصل لكل الـ Containers في آخر 10 دقايق.
+  - c: docker stats
+    ex: docker stats --no-stream
+    d: استهلاك CPU و RAM لقطة واحدة.
+  - c: docker diff
+    ex: docker diff web
+    d: "الملفات اللي اتغيرت جوه الـ Container عن الـ Image. A جديد و C متعدل و D متمسوح."
+lab:
+  title: خمس مرضى في الطوارئ
+  goal: هتشغل 5 Containers فيهم أعطال مختلفة، وتشخص كل واحد من الأدلة، وبعدها تصلحه.
+  tools: [Docker]
+  minutes: 30
+  steps:
+    - do: المريض الأول، بيقف فورًا.
+      cmd: |
+        docker run -d --name p1 python:3.14-slim python -c "import os; print('db is', os.environ['DB_HOST'])"
+        sleep 2
+        docker inspect p1 --format 'exit={{.State.ExitCode}}'
+        docker logs p1 2>&1 | tail -n 1
+      explain: الكود 1 معناه التطبيق نفسه. السجل فيه السبب.
+      expect: "`exit=1` و `KeyError: 'DB_HOST'`. العلاج: `-e DB_HOST=db`."
+    - do: المريض التاني، الأمر مش موجود.
+      cmd: |
+        docker run --name p2 alpine:3.23 bash -c "echo hi"
+        echo "exit=$?"
+      explain: alpine مفيهاش bash.
+      expect: "`exec: \"bash\": executable file not found` و `exit=127`. العلاج: `sh`."
+    - do: المريض التالت، شغال ومش بيرد.
+      cmd: |
+        docker run -d --name p3 -p 8090:8000 python:3.14-slim python -m http.server 8000 --bind 127.0.0.1
+        sleep 2
+        curl -s --max-time 3 localhost:8090 > /dev/null || echo "from host: FAILED"
+        docker exec p3 python -c "import urllib.request as u; print('from inside:', u.urlopen('http://localhost:8000').status)"
+        docker inspect p3 --format '{{json .Config.Cmd}}'
+      explain: من جوه 200 ومن بره فشل. دليل إن المشكلة في العنوان مش في التطبيق.
+      expect: "`FAILED`، وبعدها `200`، وتلاقي `127.0.0.1` في الأمر. العلاج: `--bind 0.0.0.0`."
+    - do: المريض الرابع، بيعمل Restart على طول.
+      cmd: |
+        docker run -d --name p4 --restart always --memory 40m python:3.14-slim python -c "print('loading model', flush=True); x=bytearray(150*1024*1024)"
+        sleep 6
+        docker inspect p4 --format 'restarts={{.RestartCount}} oom={{.State.OOMKilled}} exit={{.State.ExitCode}}'
+        docker logs p4 | uniq -c
+        docker rm -f p4
+      explain: السجل مفيهوش أي خطأ لأنه اتقتل من بره. هنا inspect هو اللي بيجاوب.
+      expect: "عدد Restarts أكبر من صفر و `exit=137`. العلاج: زود الحد أو قلل استهلاك التطبيق."
+    - do: المريض الخامس، سكريبت موجود وبيقول مش موجود.
+      cmd: |
+        mkdir -p ~/er && cd ~/er
+        printf '#!/bin/sh\r\necho started\r\n' > start.sh && chmod +x start.sh
+        printf 'FROM alpine:3.23\nCOPY start.sh /start.sh\nCMD ["/start.sh"]\n' > Dockerfile
+        docker build -q -t p5img .
+        docker run --rm p5img
+        docker run --rm --entrypoint sh p5img -c 'ls -l /start.sh; head -n 1 /start.sh | od -c | head -n 1'
+      explain: "الملف موجود. بس السطر الأول آخره `\\r`، فالنظام بيدور على برنامج اسمه `/bin/sh\\r`."
+      expect: "`no such file or directory`، وبعدها تشوف `\\r \\n`. العلاج: `sed -i 's/\\r$//' start.sh`."
+    - do: عالج الخامس واتأكد، ونضف.
+      cmd: |
+        sed -i 's/\r$//' start.sh
+        docker build -q -t p5img . && docker run --rm p5img
+        docker rm -f p1 p2 p3
+        docker image rm p5img
+      explain: "عشان متتكررش، حط ملف `.gitattributes` فيه `*.sh text eol=lf`."
+      expect: "`started`"
+  verify: "اكتب لكل مريض: الدليل، والسبب، والعلاج، في سطر. ده شكل Incident Note محترم."
+  troubleshooting:
+    - p: "المريض الرابع `oom=false` مع إن الكود 137."
+      s: "ممكن تكون اللقطة جت بعد ما بدأ من جديد. شغل inspect كذا مرة، أو من غير `--restart`."
+  cleanup: "`rm -r ~/er`"
+  extra: "شغل Container بيكتب في ملف جوه كل ثانية، واستخدم `docker diff` و `docker ps -s` عشان تعرف ليه مساحته بتكبر."
+mistakes:
+  - m: تعيد الـ Build قبل ما تقرا السجل.
+    fix: "`docker logs` الأول. الـ Build مش بيصلح متغير ناقص."
+  - m: "تمسح الـ Container الواقع قبل ما تاخد الأدلة."
+    fix: "احفظ `docker logs` و `docker inspect` في ملفات قبل `rm`."
+summary:
+  - "ps، وبعده logs، وبعده inspect، وبعده من جوه."
+  - 137 مع سجل نضيف يعني غالبًا ذاكرة.
+  - شغال من جوه ومش من بره يعني 0.0.0.0 أو البورت.
+  - "`--entrypoint sh` بيدخلك Image مش بتقوم."
+terms:
+  - { t: Restart Loop, ar: "الخدمة بتقوم وتقع وتقوم من غير ما تستقر." }
+  - { t: Entrypoint, ar: "الأمر الثابت اللي الـ Container بيبدأ بيه." }
+  - { t: CRLF, ar: "نهاية سطر Windows، حرفين بدل حرف." }
+quiz:
+  - kind: order
+    level: 1
+    ref: 0
+    q: رتب التشخيص.
+    items: ["`docker ps -a`", "`docker logs`", "`docker inspect`", "`docker exec` أو `--entrypoint sh`"]
+    explain: من الأسرع للأعمق.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: "Exit 137 والسجل نضيف تمامًا. أول حاجة تشوفها؟"
+    options: ["`OOMKilled` في inspect", الـ Dockerfile, الـ DNS, Docker Hub]
+    explain: اللي اتقتل من بره مش بيلحق يكتب.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: "`docker exec` و wget على localhost شغال، ومن جهازك Connection reset."
+    options: [التطبيق بيسمع على 127.0.0.1, الـ Image قديمة, الـ RAM خلصت, الـ Volume ناقص]
+    explain: "خليه `0.0.0.0`."
+  - kind: command
+    level: 2
+    ref: 3
+    q: "Image اسمها `api` بتقع فورًا. اكتب أمر يدخلك Shell تفاعلي فيها بدل أمر البداية، ويمسح الـ Container بعد ما تخرج."
+    accept: ["docker run -it --rm --entrypoint sh api", "docker run --rm -it --entrypoint sh api", "docker run -it --entrypoint sh --rm api", "docker run --rm -it --entrypoint /bin/sh api", "docker run -it --rm --entrypoint /bin/sh api"]
+    explain: وبعدها شغل أمر البداية بإيدك وشوف الخطأ كامل.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: "`exec /start.sh: no such file or directory` والملف موجود و executable."
+    options: [نهايات سطور CRLF في السكريبت, الـ Disk مليان, لازم root, البورت محجوز]
+    explain: السكريبت اتكتب على Windows.
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: "Exit Code 127 معناه؟"
+    options: [الأمر مش موجود, الذاكرة خلصت, وقف طبيعي, البورت محجوز]
+    explain: "أشهر سبب bash في alpine."
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: Image من غير Shell ولا أدوات، وعاوز تفحص الشبكة من نفس منظورها.
+    options: ["`--network container:NAME` مع alpine", تضيف bash للإنتاج, "`docker cp`", "`docker commit`"]
+    explain: الـ Container المؤقت بيشارك نفس الشبكة ونفس localhost.
+  - kind: tf
+    level: 1
+    ref: 0
+    q: الـ Container اللي وقف مش بينفع أشوف سجله.
+    answer: false
+    explain: السجل موجود لحد ما تعمل `rm`.
+exercise:
+  q: "اكتب سكريبت `diagnose.sh NAME` بيطبع في تقرير واحد: الحالة، والكود، و OOM، وعدد الـ Restarts، والأمر، والبورتات، وآخر 20 سطر سجل، من غير ما يطبع قيم المتغيرات."
+  answer: |
+    ```bash
+    #!/bin/bash
+    set -euo pipefail
+    c="${1:?usage: diagnose.sh NAME}"
+    docker inspect "$c" --format 'status={{.State.Status}} exit={{.State.ExitCode}} oom={{.State.OOMKilled}} restarts={{.RestartCount}}
+    image={{.Config.Image}}
+    cmd={{json .Config.Entrypoint}} {{json .Config.Cmd}}'
+    echo "ports:"; docker port "$c" || true
+    echo "env names:"; docker inspect "$c" --format '{{range .Config.Env}}{{println .}}{{end}}' | cut -d= -f1
+    echo "--- last logs"; docker logs --tail 20 "$c" 2>&1
+    ```
+
+    بنطبع **أسماء** المتغيرات بس، عشان تقدر تبعت التقرير لزميلك من غير أسرار.
+sources:
+  - { t: "docker container logs (Docker Docs)", url: "https://docs.docker.com/reference/cli/docker/container/logs/" }

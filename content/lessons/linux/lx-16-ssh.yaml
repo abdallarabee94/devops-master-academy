@@ -1,0 +1,263 @@
+id: lx-16
+title: SSH والدخول على السيرفرات البعيدة
+en: SSH and remote servers
+level: intermediate
+minutes: 30
+topics: [SSH, Remote Servers]
+objectives:
+  - تفهم فكرة المفتاح العام والخاص
+  - تعمل مفتاح وتدخل بيه من غير باسورد
+  - تنظم سيرفراتك في `~/.ssh/config` وتنقل ملفات
+  - تأمن خدمة SSH وتشخص رسايلها
+simple: |
+  الـ SSH بيديك Terminal على جهاز في آخر الدنيا كأنك قاعد قدامه، والكلام كله مشفر.
+
+  وبدل الباسورد بنستخدم **مفتاحين**: القفل (العام) بتوزعه على أي سيرفر، والمفتاح (الخاص) معاك أنت بس. السيرفر بيشوف إن مفتاحك بيفتح القفل من غير ما المفتاح يسافر أصلًا.
+why: |
+  أغلب شغلك هيبقى على سيرفرات مش هتشوفها أبدًا. والـ SSH مش بس دخول: Git بيستخدمه، و Ansible كله مبني عليه، وخطوات النشر في CI/CD كتير منها بيمشي بيه.
+where: |
+  - دخول EC2 أو أي VM.
+  - `git push` على GitHub بمفتاح.
+  - نقل نسخة احتياطية لسيرفر تاني.
+  - فتح قاعدة بيانات داخلية من جهازك بـ Tunnel.
+example: |
+  سيرفر جديد على الإنترنت بباسورد `Admin123`. الـ `auth.log` كان فيه آلاف المحاولات في أول ليلة، وده طبيعي لأي IP عام. الفريق قفل الدخول بالباسورد وسابه بالمفاتيح، والمحاولات بقت بلا أي فرصة.
+sections:
+  - h: المفتاحين
+    md: |
+      - `~/.ssh/id_ed25519` **الخاص**. متبعتوش لحد، ولا تحطه في Git، وصلاحيته 600.
+      - `~/.ssh/id_ed25519.pub` **العام**. ده اللي بتوزعه.
+
+      على السيرفر، المفتاح العام بيبقى سطر في `~/.ssh/authorized_keys` بتاع المستخدم اللي هتدخل بيه.
+    diagram:
+      type: flow
+      items:
+        - { t: جهازك, s: عنده المفتاح الخاص }
+        - { t: طلب دخول, s: "ssh user@server" }
+        - { t: السيرفر, s: بيبعت تحدي }
+        - { t: توقيع, s: جهازك بيوقع بالخاص }
+        - { t: دخول, s: السيرفر اتأكد بالعام }
+  - h: أول اتصال وبصمة السيرفر
+    md: |
+      أول مرة SSH هيسألك: بصمة السيرفر دي كذا، تكمل؟ لو وافقت بيحفظها في `~/.ssh/known_hosts`.
+
+      لو البصمة اتغيرت بعدين هتشوف تحذير كبير **REMOTE HOST IDENTIFICATION HAS CHANGED**. السبب ممكن يبقى السيرفر اتعمل من جديد على نفس الـ IP، وده عادي، أو حد واقف في النص. اتأكد الأول، وبعدها امسح القديم بـ `ssh-keygen -R server`.
+  - h: ملف config بيوفر وقتك
+    md: |
+      بدل ما تكتب `ssh -i ~/.ssh/work -p 2222 ubuntu@203.0.113.10` كل مرة، اكتب في `~/.ssh/config`:
+
+      ```
+      Host web1
+          HostName 203.0.113.10
+          User ubuntu
+          Port 2222
+          IdentityFile ~/.ssh/work
+      ```
+
+      وبعدها `ssh web1` وخلاص. و `scp` و `rsync` و Ansible و VS Code Remote بيفهموا نفس الاسم.
+
+      ولو السيرفر داخلي ومفيش طريق ليه غير من سيرفر وسيط (Bastion)، ضيف `ProxyJump bastion`.
+  - h: نقل ملفات و Tunnel
+    md: |
+      - `scp file web1:/tmp/` نسخة سريعة.
+      - `rsync -avz ./site/ web1:/var/www/site/` بينقل الفرق بس، وده الأحسن للمجلدات.
+      - `ssh -L 5433:localhost:5432 web1` بورت 5433 على جهازك بقى قاعدة البيانات اللي جوه السيرفر، من غير ما تفتحها للإنترنت.
+  - h: تأمين السيرفر
+    md: |
+      اعمل ملف في `/etc/ssh/sshd_config.d/` فيه:
+
+      ```
+      PasswordAuthentication no
+      PermitRootLogin no
+      ```
+
+      > متقفلش الجلسة الحالية. افحص بـ `sudo sshd -t`، واعمل reload، وجرب من **Terminal تانية** إن المفتاح بيدخل. لو فيه غلطة، الجلسة المفتوحة هي اللي هتنقذك.
+
+      زيادة أمان: ufw يسمح بـ SSH من IP معين، و `fail2ban` يحظر اللي بيحاول كتير، وكلمة سر على المفتاح الخاص نفسه.
+commands:
+  - c: ssh-keygen
+    ex: ssh-keygen -t ed25519 -C "laptop"
+    d: "بيعمل زوج مفاتيح. لو سألك على passphrase، اكتب واحدة للمفاتيح المهمة."
+  - c: ssh-copy-id
+    ex: ssh-copy-id ubuntu@203.0.113.10
+    d: بيضيف مفتاحك العام للسيرفر ويظبط الصلاحيات. محتاج باسورد مرة واحدة.
+  - c: ssh
+    ex: ssh web1 "uptime && df -h /"
+    d: بيدخل السيرفر، أو ينفذ أمر واحد ويرجع بالنتيجة.
+  - c: scp
+    ex: scp backup.tar.gz web1:/srv/backups/
+    d: "بينسخ ملفات على SSH. `-r` للمجلدات."
+  - c: rsync
+    ex: rsync -avz --dry-run ./site/ web1:/var/www/site/
+    d: "بيزامن الفرق بس. `--dry-run` بيوريك هيعمل إيه من غير تنفيذ."
+  - c: sshd -t
+    ex: sudo sshd -t
+    d: بيفحص إعدادات السيرفر. مفيش مخرج يعني سليمة.
+lab:
+  title: سيرفر بعيد من غير ما تدفع حاجة
+  goal: هتشغل خدمة SSH على الـ WSL بتاعك وتدخلها كأنها سيرفر بعيد، بمفتاح، وتقفل الباسوردات.
+  tools: [WSL Ubuntu مع systemd]
+  minutes: 30
+  steps:
+    - do: شغل سيرفر SSH على بورت مختلف، واعمل مستخدم للتجربة.
+      cmd: |
+        sudo apt install -y openssh-server rsync > /dev/null
+        echo "Port 2222" | sudo tee /etc/ssh/sshd_config.d/lab.conf
+        sudo systemctl daemon-reload
+        sudo systemctl restart ssh.socket ssh.service
+        sudo useradd -m -s /bin/bash remote
+        sudo ss -tlnp | grep 2222
+      explain: "في Ubuntu 24.04 الـ `ssh.socket` هو اللي بيفتح البورت وبيشغل الخدمة عند أول اتصال، عشان كده بنعيد تشغيله بعد تغيير البورت."
+      expect: سطر مستني على 2222.
+    - do: اعمل مفتاح للتجربة لوحده.
+      cmd: |
+        mkdir -p ~/.ssh && chmod 700 ~/.ssh
+        ssh-keygen -t ed25519 -f ~/.ssh/lab_key -N "" -C "ssh-lab" -q
+        ls -l ~/.ssh/lab_key*
+        cat ~/.ssh/lab_key.pub
+      explain: "`-f` اسم الملف، و `-N \"\"` من غير كلمة سر عشان ده Lab. لاحظ الصلاحيات: 600 للخاص."
+      expect: ملفين، والعام سطر واحد بيبدأ بـ `ssh-ed25519`.
+    - do: حط القفل على السيرفر لمستخدم remote.
+      cmd: |
+        sudo install -d -m 700 -o remote -g remote /home/remote/.ssh
+        sudo install -m 600 -o remote -g remote ~/.ssh/lab_key.pub /home/remote/.ssh/authorized_keys
+      explain: "ده اللي `ssh-copy-id` بيعمله، بس المستخدم ده ملوش باسورد فبنعمله بإيدنا. `install` بينسخ ويظبط الصلاحيات في خطوة."
+    - do: اكتب اختصار في ملف config وادخل.
+      cmd: |
+        cat >> ~/.ssh/config <<'EOF'
+        Host lab
+            HostName 127.0.0.1
+            Port 2222
+            User remote
+            IdentityFile ~/.ssh/lab_key
+            IdentitiesOnly yes
+        EOF
+        chmod 600 ~/.ssh/config
+        ssh -o StrictHostKeyChecking=accept-new lab 'echo "I am $(whoami) on $(hostname)"'
+      explain: "`accept-new` بيقبل بصمة سيرفر جديد من غير سؤال، ويرفض لو اتغيرت بعدين."
+      expect: "`I am remote on ...`"
+    - do: انقل مجلد بـ rsync مرتين.
+      cmd: |
+        mkdir -p ~/site-lab && echo "<h1>v1</h1>" > ~/site-lab/index.html
+        rsync -av ~/site-lab/ lab:site/
+        echo "--- second run"
+        rsync -av ~/site-lab/ lab:site/
+        ssh lab 'cat site/index.html'
+      explain: "الـ `/` في آخر المصدر معناها محتوى المجلد مش المجلد نفسه."
+      expect: "أول مرة `index.html` في القايمة، وتاني مرة مفيش ملفات اتنقلت."
+    - do: اقفل الدخول بالباسورد وافحص قبل ما تطبق.
+      cmd: |
+        printf 'PasswordAuthentication no\nPermitRootLogin no\n' | sudo tee -a /etc/ssh/sshd_config.d/lab.conf
+        sudo sshd -t && sudo systemctl restart ssh.service
+        ssh lab 'echo key login still works'
+        ssh -p 2222 -o PubkeyAuthentication=no -o BatchMode=yes remote@127.0.0.1 || echo "password login refused"
+      explain: "`BatchMode` بتمنع أي سؤال، فلو مفيش مفتاح بيفشل فورًا."
+      expect: "`key login still works`، وبعدها `Permission denied (publickey)`."
+    - do: اكسر الصلاحيات وشوف أشهر رسالة.
+      cmd: |
+        chmod 644 ~/.ssh/lab_key
+        ssh -o BatchMode=yes lab true
+        chmod 600 ~/.ssh/lab_key
+        ssh lab 'echo fixed'
+      explain: SSH بيرفض مفتاح خاص يقدر غيرك يقراه.
+      expect: "`UNPROTECTED PRIVATE KEY FILE!` وبعدها `fixed`."
+  verify: "دخلت بمفتاح من غير باسورد، والباسورد مقفول، وعرفت شكل رسالة الصلاحيات. نفس الخطوات بالحرف على سيرفر Cloud."
+  troubleshooting:
+    - p: "`Permission denied (publickey)`"
+      s: "شغل `ssh -v lab` وشوف سطر `Offering public key`. وعلى السيرفر اقرا `sudo journalctl -u ssh -n 20`."
+    - p: "`Connection refused` على 2222."
+      s: "أعد `sudo systemctl daemon-reload && sudo systemctl restart ssh.socket`، واتأكد بـ `ss -tlnp`."
+  cleanup: |
+    ```Ubuntu
+    sudo rm /etc/ssh/sshd_config.d/lab.conf
+    sudo systemctl daemon-reload
+    sudo systemctl disable --now ssh.socket ssh.service
+    sudo userdel -r remote
+    rm -r ~/site-lab ~/.ssh/lab_key ~/.ssh/lab_key.pub
+    nano ~/.ssh/config    # امسح جزء Host lab
+    ```
+  extra: "شغل موقع Python على 127.0.0.1:9100، وافتح Tunnel بـ `ssh -N -L 9200:127.0.0.1:9100 lab`، وافتح `localhost:9200`."
+mistakes:
+  - m: تبعت المفتاح الخاص لزميلك عشان يدخل.
+    fix: "كل شخص يعمل مفتاحه، وتضيف العام بتاعه في `authorized_keys`. كده تقدر تشيل واحد من غير ما تأثر على الباقي."
+  - m: تعدل إعدادات sshd وتقفل الجلسة على طول.
+    fix: "`sshd -t`، وبعدها جرب من Terminal تانية، وبعدها اقفل."
+summary:
+  - العام على السيرفر، والخاص عندك وصلاحيته 600.
+  - "`~/.ssh/config` بيخلي `ssh web1` كفاية."
+  - rsync بينقل الفرق، و Tunnel بيوصلك لخدمة داخلية.
+  - اقفل الباسوردات و root، وافحص قبل ما تقفل جلستك.
+terms:
+  - { t: Public Key, ar: "المفتاح العام، زي القفل اللي بتوزعه." }
+  - { t: Private Key, ar: "المفتاح الخاص، متطلعش من جهازك." }
+  - { t: Bastion, ar: "سيرفر وسيط هو الباب الوحيد للشبكة الداخلية." }
+  - { t: known_hosts, ar: "بصمات السيرفرات اللي اتصلت بيها." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: أنهي ملف بيتحط على السيرفر؟
+    options: ["`id_ed25519.pub`", "`id_ed25519`", "`known_hosts`", الاتنين المفاتيح]
+    explain: المفتاح العام بس.
+  - kind: command
+    level: 1
+    q: اكتب أمر يعمل مفتاح من نوع ed25519 بالإعدادات الافتراضية.
+    accept: ["ssh-keygen -t ed25519"]
+    explain: النوع ده صغير وسريع وموصى بيه حاليًا.
+  - kind: scenario
+    level: 2
+    q: "`WARNING: UNPROTECTED PRIVATE KEY FILE!`. الحل؟"
+    options: ["`chmod 600` على المفتاح", مفتاح جديد, "`chmod 777`", تسطيب SSH من جديد]
+    explain: الملف مقري لغيرك و SSH رافض يستخدمه.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: "ظهر `REMOTE HOST IDENTIFICATION HAS CHANGED`. أول حاجة تعملها؟"
+    options: [تتأكد ليه البصمة اتغيرت, تمسح known_hosts كله وتكمل, توافق على طول, تقفل الـ Firewall]
+    explain: "لو السيرفر اتعمل من جديد امسح سطره بس بـ `ssh-keygen -R`."
+  - kind: order
+    level: 2
+    ref: 4
+    q: رتب خطوات قفل الدخول بالباسورد بأمان.
+    items: [تتأكد إن الدخول بالمفتاح شغال, تعدل الإعدادات, "`sudo sshd -t`", تعيد تشغيل الخدمة, تجرب من Terminal تانية, تقفل الجلسة الأصلية]
+    explain: الجلسة الأصلية هي خط الرجعة.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: "`ssh -L 5433:localhost:5432 web1` بيعمل إيه؟"
+    options:
+      - بورت 5433 عندك يوصلك لبورت 5432 على السيرفر
+      - يفتح 5432 للإنترنت
+      - ينسخ قاعدة البيانات
+      - يغير بورت SSH
+    explain: الاتصال ماشي جوه SSH المشفر.
+  - kind: code
+    level: 2
+    ref: 2
+    q: بعد الإعداد ده، تدخل السيرفر إزاي؟
+    code: |
+      Host db
+          HostName 10.0.2.15
+          User admin
+          ProxyJump bastion
+    options: ["`ssh db`، وهيعدي على bastion لوحده", "`ssh bastion db 10.0.2.15`", "`ssh admin`", مينفعش عشان 10.0.2.15 خاص]
+    explain: SSH هيدخل bastion ومنه يكمل للسيرفر الداخلي.
+  - kind: tf
+    level: 1
+    ref: 0
+    q: المفتاح الخاص بيتبعت للسيرفر وقت الدخول عشان يتأكد منه.
+    answer: false
+    explain: جهازك بيوقع على تحدي، والمفتاح نفسه مبيطلعش.
+exercise:
+  q: "موظف ساب الشركة وكان ليه مفتاح على 5 سيرفرات. إيه اللي تعمله، وإزاي كنت تجهز نفسك من الأول؟"
+  answer: |
+    **دلوقتي:**
+
+    1. أشيل سطره من `authorized_keys` عند كل مستخدم على كل سيرفر.
+    2. أقفل حسابه لو ليه: `sudo usermod -L -e 1 user`.
+    3. أشوف جلساته المفتوحة بـ `who`، وأنهيها.
+    4. أغير أي أسرار مشتركة كان يعرفها.
+
+    **من الأول:** مفتاح لكل شخص باسمه في التعليق، وتوزيع المفاتيح بـ Ansible من ملف واحد، فالشيل يبقى حذف سطر وتشغيل مرة.
+sources:
+  - { t: "OpenSSH server (Ubuntu Server docs)", url: "https://documentation.ubuntu.com/server/how-to/security/openssh-server/" }

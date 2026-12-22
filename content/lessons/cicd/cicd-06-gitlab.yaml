@@ -1,0 +1,278 @@
+id: cicd-06
+title: GitLab CI/CD
+en: GitLab CI/CD
+level: intermediate
+minutes: 30
+topics: [GitLab CI/CD]
+prereqs: [cicd-04]
+objectives:
+  - تكتب `.gitlab-ci.yml` بـ stages و rules و needs
+  - تستخدم include و extends بدل التكرار
+  - تفهم الـ Runner والـ Executor
+  - تشغل الملف على جهازك من غير حساب
+simple: |
+  GitHub سوق كبير بتشتري منه الأدوات. GitLab علبة عدة واحدة: الكود، والـ Pipeline، والـ Registry، والأمان، كله جوه نفس العلبة. وتقدر تحطها على سيرفرك.
+why: |
+  شركات كتير في أوروبا والخليج بتستضيف GitLab جوه شبكتها. ولو عارف Actions هتتعلمه في يومين، الفكرة واحدة والأسماء مختلفة.
+where: |
+  - شركات عاوزة كل حاجة عندها.
+  - فرق محتاجة Registry وأمان مدمج.
+example: |
+  Pipeline بياخد 25 دقيقة. كل المراحل مستنية بعض بالدور. ضافوا `needs` بس، فاختبار الواجهة مبقاش مستني بناء الـ Backend. نزل لـ 9 دقايق من غير جهاز زيادة.
+sections:
+  - h: الترجمة من Actions
+    md: |
+      لو عارف الأول، ده القاموس:
+    diagram:
+      type: table
+      title: نفس الفكرة
+      head: [GitHub Actions, GitLab CI]
+      rows:
+        - ["ملفات كتير في .github/workflows", "ملف واحد `.gitlab-ci.yml`"]
+        - ["job و needs", "job و `stage` و `needs`"]
+        - ["runs-on", "`tags` بتختار الـ Runner"]
+        - ["container", "`image`"]
+        - ["if", "`rules`"]
+        - ["secrets", "CI/CD Variables ‏(Masked و Protected)"]
+        - ["Reusable workflow", "`include` و Components"]
+        - ["GITHUB_OUTPUT", "`artifacts:reports:dotenv`"]
+  - h: stages و needs
+    md: |
+      من غير `needs`: كل مرحلة تستنى اللي قبلها **كلها**. بـ `needs`: الـ Job يبدأ أول ما اللي محتاجه يخلص. بيبقى شكله شجرة (DAG).
+  - h: rules
+    md: |
+      بتتقري من فوق، وأول تطابق يكسب:
+
+      ```yaml
+      rules:
+        - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+        - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+          when: manual
+        - when: never
+      ```
+
+      ومع `workflow: rules` فوق الملف بتمنع تشغيل Pipelinين لنفس الـ commit (Branch و MR).
+  - h: منع التكرار
+    md: |
+      - `default:` إعدادات لكل الـ Jobs.
+      - `.name:` ‏Job مخفي، و `extends: .name` ياخد منه.
+      - `include:` ملف من مشروع تاني أو من نفس المشروع.
+      - `!reference [.setup, script]` سطور معينة بس.
+  - h: الـ Runner
+    md: |
+      برنامج صغير على جهازك بيسأل GitLab "فيه شغل؟". و **Executor** بيحدد فين ينفذ: `docker` (Container نضيف، الأشهر)، أو `shell`، أو `kubernetes`.
+
+      > `privileged = true` بتدي الـ Job الجهاز كله. متشغلش عليه كود من ناس بره.
+commands:
+  - c: gitlab-ci-local
+    ex: npx gitlab-ci-local --list
+    d: "يشغل الملف على جهازك. `--list` يوريك الـ Jobs."
+  - c: glab ci lint
+    d: "يراجع الملف على سيرفر GitLab نفسه (محتاج دخول)."
+  - c: gitlab-runner register
+    d: يربط جهازك كـ Runner.
+lab:
+  title: Pipeline كامل من غير GitLab
+  goal: "هتكتب ملف بـ stages و needs و extends و dotenv و rules، وتشوف ترتيبه، وتشغله في Docker على جهازك."
+  tools: [WSL Ubuntu, Docker, Node.js]
+  minutes: 35
+  steps:
+    - do: جهز المشروع.
+      cmd: |
+        mkdir -p ~/cicd/gitlab/ci && cd ~/cicd/gitlab && git init -q -b main 2>/dev/null; sudo apt install -y rsync >/dev/null 2>&1; node --version
+        printf 'def area(w, h):\n    return w * h\n' > shapes.py
+        printf 'from shapes import area\n\nassert area(2, 3) == 6\nprint("tests ok")\n' > test_shapes.py
+        printf 'node_modules\n.gitlab-ci-local\n' > .gitignore
+        git remote add origin https://gitlab.example.com/me/shapes.git 2>/dev/null; echo ready
+      explain: "الأداة محتاجة Node 18 أو أحدث و rsync، وبتقرا اسم المشروع من الـ remote حتى لو العنوان مثال."
+      expect: "رقم Node و `ready`."
+    - do: اكتب الـ Pipeline.
+      cmd: |
+        cat > ci/python.yml <<'EOF'
+        .python:
+          image: python:$PY-slim
+          variables: { PY: "3.13" }
+          before_script:
+            - python3 --version
+        EOF
+        cat > .gitlab-ci.yml <<'EOF'
+        include:
+          - local: ci/python.yml
+
+        workflow:
+          rules:
+            - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+            - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+        stages: [check, build, deploy]
+
+        default:
+          interruptible: true
+
+        unit:
+          extends: .python
+          stage: check
+          parallel:
+            matrix:
+              - PY: ["3.12", "3.13"]
+          script:
+            - python3 test_shapes.py
+
+        slow-scan:
+          image: alpine:3.23
+          stage: check
+          script:
+            - sleep 6
+            - echo "scan ok"
+
+        package:
+          image: alpine:3.23
+          stage: build
+          needs: [unit]
+          script:
+            - tar czf shapes.tgz shapes.py
+            - echo "SUM=$(sha256sum shapes.tgz | cut -c1-12)" >> build.env
+          artifacts:
+            paths: [shapes.tgz]
+            reports: { dotenv: build.env }
+            expire_in: 1 week
+
+        deploy:
+          image: alpine:3.23
+          stage: deploy
+          needs: [package]
+          environment: { name: production }
+          rules:
+            - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+              when: manual
+          script:
+            - test -s shapes.tgz
+            - echo "deploying $SUM"
+        EOF
+        git add -A; git -c user.name=me -c user.email=me@example.com commit -qm ci
+        git config user.name me; git config user.email me@example.com; npx --yes gitlab-ci-local --list 2>/dev/null
+      explain: "`slow-scan` في نفس مرحلة `unit`، بس `package` مش مستنيه بسبب `needs`."
+      expect: 5 Jobs، و deploy مكتوب manual.
+    - do: شغله، وشوف مين سبق.
+      cmd: |
+        npx gitlab-ci-local 2>&1 | grep -E "finished in|tests ok|scan ok|Python 3|PASS" | sed 's/  */ /g'
+        find .gitlab-ci-local/artifacts -type f 2>/dev/null | head
+      explain: "`package` خلص والـ `slow-scan` لسه شغال. و `deploy` ماشتغلش لأنه يدوي."
+      expect: "`package` بيخلص قبل `slow-scan`."
+    - do: شغل النشر يدوي.
+      cmd: |
+        npx gitlab-ci-local --needs deploy 2>&1 | grep -E "deploying|PASS|FAIL" | sed 's/  */ /g'
+      explain: "القيمة SUM عدت من Job لـ Job عن طريق dotenv."
+      expect: "`deploying <12 حرف>`."
+    - do: "اغلط في `rules` و `needs`."
+      cmd: |
+        sed 's/needs: \[package\]/needs: [packge]/' .gitlab-ci.yml > bad.yml; npx gitlab-ci-local --file bad.yml --list 2>&1 | tail -2
+        python3 -m venv .venv && .venv/bin/pip install -q check-jsonschema; sed 's/when: manual/when: manualy/' .gitlab-ci.yml > bad.yml
+        .venv/bin/check-jsonschema --regex-variant nonunicode --builtin-schema vendor.gitlab-ci bad.yml 2>&1 | head -3 | cut -c1-120; rm bad.yml
+      explain: "الأولى اسم مش موجود، والتانية قيمة مش مسموحة. الاتنين على GitLab بيوقفوا الـ Pipeline كله قبل ما يبدأ."
+      expect: خطأين.
+  verify: "ضيف Job اسمه `docs` يشتغل بس لو حاجة في `docs/` اتغيرت (`rules: changes`)."
+  troubleshooting:
+    - p: "`npx: command not found` أو Node قديم."
+      s: "`sudo apt install -y nodejs npm`، ولو قديم استخدم nvm."
+    - p: "على GitLab: `This job is stuck because you don't have any active runners`."
+      s: "مفيش Runner بالـ tags دي. راجع Settings ثم CI/CD ثم Runners."
+  extra: "شغل Runner حقيقي على جهازك: `docker run gitlab/gitlab-runner`، واربطه بمشروع مجاني على gitlab.com لو عندك حساب."
+  cleanup: |
+    ```Ubuntu
+    rm -rf ~/cicd/gitlab
+    ```
+  cost: |
+    gitlab.com عنده خطة مجانية بحصة دقايق شهرية، وممكن يطلب تأكيد هوية قبل ما يشغل الـ Runners بتاعته. ولو Runner على جهازك، الدقايق مش بتتحسب. الـ Lab ده مش محتاج أي حساب.
+mistakes:
+  - m: "كل حاجة في stages من غير needs."
+    fix: "وقت ضايع. ارسم الشجرة."
+  - m: "متغير سري مش Protected."
+    fix: "أي Branch يقدر يطبعه. فعل Masked و Protected."
+  - m: "`only` و `except` في ملف جديد."
+    fix: "قديمة. استخدم `rules`."
+summary:
+  - ملف واحد، و stages، و needs للسرعة.
+  - rules من فوق لتحت.
+  - extends و include للتكرار.
+  - Runner بيسأل، و Executor بينفذ.
+terms:
+  - { t: Stage, ar: "مرحلة، وكل اللي جواها بالتوازي." }
+  - { t: Runner, ar: "برنامج بينفذ الـ Jobs." }
+  - { t: Executor, ar: "طريقة التنفيذ: Docker أو Shell أو Kubernetes." }
+  - { t: dotenv artifact, ar: "ملف قيم بيعدي من Job لـ Job." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: Jobs في نفس الـ stage بيشتغلوا إزاي؟
+    options: [بالتوازي, بالترتيب, عشوائي واحد, مش بيشتغلوا]
+    explain: لو فيه Runners كفاية.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: "deploy محتاج package بس، ومستني فحص بياخد 20 دقيقة. الحل؟"
+    options: ["`needs: [package]`", "stage جديدة", "`when: manual`", "Runner أكبر"]
+    explain: ميستناش المرحلة كلها.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: "في `rules`، لو شرطين انطبقوا؟"
+    options: [الأول بيكسب, الأخير بيكسب, الاتنين, خطأ]
+    explain: من فوق لتحت.
+  - kind: fill
+    level: 1
+    ref: 3
+    q: "Job مخفي مش بيشتغل لوحده، اسمه لازم يبدأ بإيه؟ (الرمز)"
+    accept: [".", "نقطة"]
+    explain: "وبعدها `extends`."
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: مشروع مفتوح بيستقبل MRs من أي حد، والـ Runner على سيرفرك بـ privileged. الخطر؟
+    options: [أي حد يقدر يسيطر على السيرفر, بطء بس, مفيش, الـ Cache]
+    explain: استخدم Runners معزولة ومن غير privileged.
+  - kind: tf
+    level: 2
+    ref: 0
+    q: ممكن تستضيف GitLab كله على سيرفرك.
+    answer: true
+    explain: وده أهم سبب لاختياره.
+  - kind: bug
+    level: 3
+    ref: 2
+    q: "كل Push بيشغل Pipelinين. ليه؟"
+    code: |
+      test:
+        rules:
+          - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+          - if: $CI_COMMIT_BRANCH
+    options: [واحد للـ Branch وواحد للـ MR, Runnerين, الـ needs, الـ image]
+    explain: "`workflow: rules` بتمنع المكرر."
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: مقابل runs-on في GitLab؟
+    options: [tags, stage, image, needs]
+    explain: بتختار Runner بعلاماته.
+exercise:
+  q: "اكتب Job بيبني Docker image ويرفعها على GitLab Registry بـ Tag الـ commit، على main بس."
+  answer: |
+    ```yaml
+    image:
+      stage: build
+      image: docker:28
+      services: ["docker:28-dind"]
+      variables: { DOCKER_TLS_CERTDIR: "/certs" }
+      rules:
+        - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+      script:
+        - echo "$CI_REGISTRY_PASSWORD" | docker login -u "$CI_REGISTRY_USER" --password-stdin "$CI_REGISTRY"
+        - docker build -t "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA" .
+        - docker push "$CI_REGISTRY_IMAGE:$CI_COMMIT_SHORT_SHA"
+    ```
+
+    المتغيرات دي GitLab بيحطها لوحده. و dind محتاج Runner بـ privileged، فخليه Runner منفصل، أو استخدم أداة بناء من غيره زي Buildah.
+sources:
+  - { t: "GitLab CI/CD YAML reference", url: "https://docs.gitlab.com/ci/yaml/" }
+  - { t: "gitlab-ci-local", url: "https://github.com/firecow/gitlab-ci-local" }

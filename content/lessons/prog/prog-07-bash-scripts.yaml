@@ -1,0 +1,262 @@
+id: prog-07
+course: bash
+title: "Bash Scripts: من سطور متفرقة لأداة"
+en: From commands to shell scripts
+level: beginner
+minutes: 25
+topics: [Bash Fundamentals, Shell Scripts]
+prereqs: [prog-06]
+objectives:
+  - تكتب سكريبت له shebang وصلاحية تنفيذ
+  - تفهم Quoting و Expansion
+  - تستخدم set -euo pipefail وتعرف حدودها
+  - تراجع السكريبت بـ shellcheck
+simple: |
+  كل أمر بتكتبه في الـ Terminal جملة. السكريبت ورقة فيها الجمل بالترتيب، تديها لأي حد أو لأي سيرفر ينفذها من غيرك.
+why: |
+  Bash موجود على كل سيرفر Linux من غير تسطيب. هو الغرا اللي بيربط الأدوات: Docker و git و curl. أي Dockerfile أو Pipeline فيها Bash، سواء حبيته أو لأ.
+where: |
+  - "`RUN` في Dockerfile و `run:` في GitHub Actions."
+  - سكريبتات entrypoint.
+  - شغل صيانة سريع.
+example: |
+  سطر `rm -rf $DIR/*` في سكريبت، والمتغير طلع فاضي بسبب غلطة في اسمه. السطر بقى `rm -rf /*`. لو كان فيه `set -u` كان وقف قبلها برسالة.
+sections:
+  - h: تشريح سكريبت
+    md: |
+      ```bash
+      #!/usr/bin/env bash
+      # backup-etc.sh: copies /etc to a dated archive
+      set -euo pipefail
+
+      dest="${1:-/tmp}"
+      name="etc-$(date +%F).tar.gz"
+      echo "writing $dest/$name"
+      ```
+
+      - السطر الأول **shebang**: بيقول مين هينفذ الملف.
+      - `$1` أول كلمة بعد اسم السكريبت، و `$#` عددهم، و `"$@"` كلهم.
+      - `${1:-/tmp}` لو مفيش قيمة استخدم `/tmp`.
+      - `$(...)` نفذ الأمر وحط مخرجه هنا.
+  - h: الـ Quoting، أهم قاعدة في Bash
+    md: |
+      Bash بيقسم أي متغير على المسافات لو مش بين علامتين تنصيص:
+
+      ```bash
+      file="my report.txt"
+      rm $file      # tries to delete "my" and "report.txt"
+      rm "$file"    # correct
+      ```
+    diagram:
+      type: table
+      title: 3 طرق للكتابة
+      head: [الشكل, "بيبدل `$name`؟", امتى]
+      rows:
+        - ["`\"$name\"`", "أيوه", "الأصل، دايمًا"]
+        - ["`'$name'`", "لأ", "نص زي ما هو"]
+        - ["`$name`", "أيوه وبيقسم", "تقريبًا ولا مرة"]
+  - h: "set -euo pipefail"
+    md: |
+      - `-e` اقف لو أمر فشل.
+      - `-u` اقف لو متغير مش موجود.
+      - `-o pipefail` لو أي جزء في الـ Pipe فشل، الـ Pipe كلها فشلت.
+
+      > مش سحر. `-e` مش بتقف لأمر جوه `if` أو قبل `&&` و `||`. فالفحص الصريح لسه مهم.
+  - h: Exit Code
+    md: |
+      كل أمر بيرجع رقم في `$?`. صفر يعني نجح. و `if` بتشتغل على الرقم ده مباشرة:
+
+      ```bash
+      if grep -q "error" app.log; then
+        echo "found"
+      fi
+      ```
+
+      وسكريبتك لازم يقول الحقيقة: `exit 1` لو فشل.
+  - h: امتى متستخدمش Bash؟
+    md: |
+      لما السكريبت يعدي 100 سطر، أو يحتاج JSON متداخل، أو حسابات بكسور، أو اختبارات. ساعتها Python هيوفر عليك.
+commands:
+  - c: chmod +x
+    ex: chmod +x deploy.sh && ./deploy.sh
+    d: بيخلي الملف ينفع يتنفذ مباشرة.
+  - c: bash -n
+    ex: bash -n deploy.sh
+    d: يراجع كتابة السكريبت من غير تنفيذ.
+  - c: bash -x
+    ex: bash -x deploy.sh
+    d: بينفذ ويطبع كل أمر قبله علامة `+` بالقيم الحقيقية. أسرع Debugging.
+  - c: shellcheck
+    ex: shellcheck deploy.sh
+    d: "بيطلع أخطاء Bash الشائعة بشرحها. سطبه بـ `sudo apt install shellcheck`."
+lab:
+  title: سكريبت بيقع، وبعدها ما بيقعش
+  goal: هتشوف 3 كوارث شائعة في Bash وتقفلها، وتخلي shellcheck راضي.
+  tools: [WSL Ubuntu, shellcheck]
+  minutes: 25
+  steps:
+    - do: "سطب shellcheck لو مش عندك."
+      cmd: |
+        command -v shellcheck >/dev/null || sudo apt install -y shellcheck
+        shellcheck --version | sed -n 2p
+      explain: "`command -v` بتقول الأمر موجود ولا لأ."
+      expect: رقم الإصدار.
+    - do: "الكارثة 1: المسافات."
+      cmd: |
+        mkdir -p ~/sh/q && cd ~/sh/q && touch "my report.txt" my report.txt
+        file="my report.txt"
+        rm $file
+        ls -1
+      explain: "المفروض يتمسح ملف واحد اسمه `my report.txt`. اللي اتمسح ملفين تانيين خالص."
+      expect: "`my report.txt` لسه موجود، و `my` و `report.txt` راحوا."
+    - do: "الكارثة 2: متغير فاضي. (بنطبع الأمر بس، من غير تنفيذ)"
+      cmd: |
+        cd ~/sh
+        cat > clean.sh <<'EOF'
+        #!/usr/bin/env bash
+        BUILD_DIR=/tmp/build
+        echo rm -rf "$BULID_DIR/"*
+        EOF
+        bash clean.sh | cut -c1-60
+        sed -i '2i set -u' clean.sh
+        bash clean.sh
+      explain: "الاسم مكتوب غلط `BULID`. من غير `-u` النتيجة `rm -rf /bin /boot ...`."
+      expect: "الأول `rm -rf /bin /boot`، وبعد `set -u`: `BULID_DIR: unbound variable` ووقف."
+    - do: "الكارثة 3: فشل مستخبي في Pipe."
+      cmd: |
+        cat > dump.sh <<'EOF'
+        #!/usr/bin/env bash
+        set -eu
+        cat /no/such/database.sql | gzip > /tmp/dump.gz
+        echo "backup ok"
+        EOF
+        bash dump.sh; echo "exit $?"
+        sed -i 's/set -eu$/set -euo pipefail/' dump.sh
+        bash dump.sh; echo "exit $?"
+      explain: "gzip نجح فالـ Pipe اتحسبت ناجحة، والنسخة فاضية. `pipefail` بتمسكها."
+      expect: "الأول `backup ok` و `exit 0`، والتاني من غير ok و `exit 1`."
+    - do: اكتب النسخة الكويسة.
+      cmd: |
+        cat > backup-dir.sh <<'EOF'
+        #!/usr/bin/env bash
+        # backup-dir.sh SOURCE [DEST]: archives SOURCE and checks the archive
+        set -euo pipefail
+
+        if [[ $# -lt 1 || ! -d "$1" ]]; then
+          echo "usage: $0 SOURCE [DEST]" >&2
+          exit 2
+        fi
+        src="$1"
+        dest="${2:-/tmp}"
+        out="$dest/$(basename "$src")-$(date +%F).tar.gz"
+        tar -czf "$out" -C "$(dirname "$src")" "$(basename "$src")"
+        tar -tzf "$out" > /dev/null
+        echo "saved $out ($(du -h "$out" | cut -f1))"
+        EOF
+        chmod +x backup-dir.sh
+        ./backup-dir.sh; echo "exit $?"
+        ./backup-dir.sh ~/sh; echo "exit $?"
+        shellcheck backup-dir.sh && echo "shellcheck is happy"
+      explain: "بيراجع المدخلات، وبيستخدم علامات التنصيص، وبيتأكد من الأرشيف. رسالة الاستخدام على stderr."
+      expect: "`usage: ...` و `exit 2`، وبعدها `saved ...` و `exit 0`، و `shellcheck is happy`."
+  verify: "شغل `shellcheck clean.sh` واقرا كل ملاحظة. وشغل `bash -x backup-dir.sh ~/sh` وتابع القيم."
+  troubleshooting:
+    - p: "`bad interpreter: No such file or directory` والملف جاي من Windows."
+      s: "نهايات السطور CRLF. `sed -i 's/\\r$//' file.sh`."
+    - p: "`Permission denied`"
+      s: "`chmod +x`، أو شغله بـ `bash file.sh`."
+  extra: "خلي السكريبت يقبل أكتر من فولدر ويعمل أرشيف لكل واحد بـ `for src in \"$@\"`."
+  cleanup: |
+    ```Ubuntu
+    rm -rf ~/sh/q /tmp/dump.gz
+    ```
+mistakes:
+  - m: "`sh script.sh` لسكريبت Bash."
+    fix: "على Ubuntu الـ `sh` هو dash ومش بيفهم `[[ ]]`. استخدم `bash` أو `./script.sh`."
+  - m: "مسافات حوالين `=`: `name = web`."
+    fix: "من غير مسافات: `name=web`. بالمسافات Bash فاكره أمر اسمه name."
+summary:
+  - "كل متغير بين علامتين تنصيص."
+  - "ابدأ بـ `set -euo pipefail` واعرف حدودها."
+  - "راجع المدخلات وارجع Exit Code صادق."
+  - "`shellcheck` قبل أي حد يشوفه."
+terms:
+  - { t: Shebang, ar: "أول سطر بيحدد البرنامج اللي هينفذ الملف." }
+  - { t: Quoting, ar: "علامات التنصيص اللي بتمنع تقسيم القيمة." }
+  - { t: Command substitution, ar: "استبدال أمر بمخرجه بـ $( )." }
+  - { t: pipefail, ar: "اعتبار الـ Pipe فاشلة لو أي جزء فشل." }
+quiz:
+  - kind: code
+    level: 2
+    ref: 1
+    q: "المتغير `f=\"a b\"`. الأمر `rm $f` هيمسح إيه؟"
+    options: ["ملفين: a و b", "ملف واحد اسمه a b", "ولا حاجة", "كل الملفات"]
+    explain: من غير تنصيص بيتقسم على المسافة.
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: "`${PORT:-8080}` معناها؟"
+    options: [قيمة PORT ولو فاضي استخدم 8080, اطرح 8080 من PORT, امسح PORT, خطأ]
+    explain: قيمة افتراضية.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: أنهي خيار بيوقف السكريبت لو كتبت اسم متغير غلط؟
+    options: ["`set -u`", "`set -e`", "`set -x`", "`set -o pipefail`"]
+    explain: u من unset.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: "`mysqldump ... | gzip > b.gz` بيطلع ملف صغير جدًا والسكريبت ناجح. الناقص؟"
+    options: ["`set -o pipefail`", "sudo", "`set -x`", "gzip -9"]
+    explain: فشل mysqldump مستخبي ورا نجاح gzip.
+  - kind: tf
+    level: 1
+    ref: 1
+    q: "بين علامات تنصيص مفردة `'$HOME'` بيتبدل بالمسار."
+    answer: false
+    explain: المفردة بتسيب النص زي ما هو.
+  - kind: command
+    level: 1
+    ref: 0
+    q: "خلي `deploy.sh` ينفع يتنفذ مباشرة."
+    accept: ["chmod +x deploy.sh", "chmod u+x deploy.sh", "chmod +x ./deploy.sh", "chmod 755 deploy.sh"]
+    explain: "وبعدها `./deploy.sh`."
+  - kind: bug
+    level: 1
+    ref: 0
+    q: "الخطأ `name: command not found`. السبب؟"
+    code: |
+      name = "web01"
+      echo "$name"
+    options: ["مسافات حوالين `=`", ناقص export, لازم حروف كبيرة, ناقص shebang]
+    explain: "الصح `name=\"web01\"`."
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: عاوز تقرا JSON متداخل وتبعت تقارير ومعاها اختبارات. تختار إيه؟
+    options: [Python, "Bash 400 سطر", sed بس, cron]
+    explain: Bash للربط بين الأدوات، والمنطق المعقد للغة برمجة.
+exercise:
+  q: "اكتب `isup.sh HOST PORT` بيطبع `up` ويرجع 0، أو `down` ويرجع 1. ولو المدخلات ناقصة يرجع 2."
+  hint: "`nc -z -w 2 HOST PORT`"
+  answer: |
+    ```bash
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [[ $# -ne 2 ]]; then
+      echo "usage: $0 HOST PORT" >&2
+      exit 2
+    fi
+    if nc -z -w 2 "$1" "$2" 2>/dev/null; then
+      echo "up"
+    else
+      echo "down"
+      exit 1
+    fi
+    ```
+
+    فشل `nc` جوه `if` مش بيوقف السكريبت رغم `-e`، وده المطلوب هنا.
+sources:
+  - { t: "Bash Reference Manual", url: "https://www.gnu.org/software/bash/manual/bash.html" }
+  - { t: ShellCheck, url: "https://www.shellcheck.net/" }

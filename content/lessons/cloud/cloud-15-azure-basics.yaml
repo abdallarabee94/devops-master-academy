@@ -1,0 +1,289 @@
+id: cloud-15
+course: azure
+title: "Azure: الأساسيات والتصميم"
+en: Azure fundamentals and architecture
+level: intermediate
+minutes: 30
+topics: [Azure Fundamentals, Azure Cloud Architecture]
+prereqs: [cloud-04, cloud-13]
+objectives:
+  - تعرف الـ Tenant والـ Subscription والـ Resource group
+  - تترجم اللي تعرفه من AWS لأسماء Azure
+  - تكتب وتبني ملف Bicep على جهازك من غير حساب
+  - ترتب البيئات والأسماء والـ Tags
+simple: |
+  لو بتعرف تسوق عربية، العربية التانية مكان الإشارة فيها مختلف بس السواقة هي هي. Azure فيها نفس اللي اتعلمته في AWS بأسماء تانية، وحاجة زيادة لطيفة: كل مشروع ليه درج لوحده اسمه Resource group.
+why: |
+  الشركات اللي شغالة Microsoft (Windows و Office 365) غالبًا على Azure. واللي عنده الاتنين في الـ CV فرصته أوسع.
+where: |
+  - شركات وبنوك وحكومات على Microsoft.
+  - Azure DevOps حتى مع فرق شغالة على AWS.
+example: |
+  موظف مشي، واتقفل حسابه في Entra ID. في نفس اللحظة اتقفل عليه Azure و Office والـ VPN. هوية واحدة لكل حاجة. دي ميزة Azure الكبيرة في الشركات.
+sections:
+  - h: الدرجات
+    md: |
+      الصلاحيات والسياسات بتنزل من فوق لتحت:
+    diagram:
+      type: layers
+      title: من الشركة للمورد
+      items:
+        - { t: Tenant, s: "الشركة وهوياتها (Entra ID)" }
+        - { t: Management group, s: "مجموعة اشتراكات بسياسات واحدة" }
+        - { t: Subscription, s: "حد الفاتورة والحصص" }
+        - { t: Resource group, s: "درج لموارد بتعيش وتموت سوا" }
+        - { t: Resource, s: "‏VM أو قاعدة أو شبكة" }
+  - h: من AWS لـ Azure
+    md: |
+      أهم الأسماء:
+    diagram:
+      type: table
+      title: القاموس
+      head: [AWS, Azure]
+      rows:
+        - ["Account", "Subscription"]
+        - ["IAM users و Identity Center", "Microsoft Entra ID"]
+        - ["IAM Policy و Role", "RBAC role assignment"]
+        - ["Role للسيرفر", "Managed identity"]
+        - ["VPC", "Virtual Network (VNet)"]
+        - ["Security group", "Network Security Group (NSG)"]
+        - ["EC2 و Auto Scaling", "Virtual Machines و Scale Sets"]
+        - ["S3", "Blob Storage"]
+        - ["CloudWatch", "Azure Monitor"]
+        - ["CloudFormation", "ARM و Bicep"]
+        - ["Secrets Manager", "Key Vault"]
+  - h: Bicep
+    md: |
+      كل طلب في Azure بيعدي على **ARM**، وملفاته JSON طويلة. **Bicep** لغة نضيفة بتتحول لـ ARM:
+
+      ```bicep
+      param location string = resourceGroup().location
+
+      resource store 'Microsoft.Storage/storageAccounts@2024-01-01' = {
+        name: 'shop${uniqueString(resourceGroup().id)}'
+        location: location
+        sku: { name: 'Standard_LRS' }
+        kind: 'StorageV2'
+      }
+      ```
+
+      ومفيش State file زي Terraform. وفيه معاينة: `az deployment group what-if`.
+  - h: تصميم على Azure
+    md: |
+      - **Availability Zones** في أغلب الـ Regions الكبيرة، ولكل Region جار (Region pair) للكوارث.
+      - Resource group لكل تطبيق وبيئة: `rg-shop-prod`.
+      - **Landing zone:** شبكة وهوية ومراقبة وسياسات جاهزة، والفرق بتنزل عليها.
+      - الـ 5 أعمدة بتوع Well-Architected: ‏Reliability و Security و Cost و Operational excellence و Performance.
+  - h: البداية المجانية
+    md: |
+      حساب Azure الجديد وقت كتابة الدرس: ‏200 دولار رصيد لمدة 30 يوم، وخدمات مختارة 12 شهر، وخدمات مجانية دايمًا. وبيطلب كارت للتحقق. الدروس دي كلها معمولة تتنفذ **من غير الحساب**.
+commands:
+  - c: az login
+    d: "دخول. وبعدها `az account show` تتأكد أنت على أنهي Subscription."
+  - c: az group create
+    ex: az group create -n rg-shop-dev -l westeurope
+    d: درج جديد.
+  - c: az deployment group what-if
+    ex: az deployment group what-if -g rg-shop-dev -f main.bicep
+    d: هيتغير إيه؟ زي Change set.
+  - c: az group delete
+    ex: az group delete -n rg-shop-dev
+    d: "بيمسح الدرج **بكل اللي فيه**. أحسن حاجة في التجارب وأخطر حاجة في الإنتاج."
+  - c: bicep build
+    ex: bicep build main.bicep
+    d: بيراجع وبيطلع ARM JSON.
+lab:
+  title: أول بنية بـ Bicep
+  goal: "هتسطب Bicep، وتكتب ملف بوحدة (Module) وقيم لكل بيئة، وتبنيه، وتشوف أخطاءه قبل ما توصل Azure، وتراجع الناتج."
+  tools: [WSL Ubuntu, Bicep, jq]
+  minutes: 30
+  steps:
+    - do: سطب Bicep.
+      cmd: |
+        mkdir -p ~/.local/bin && export PATH="$HOME/.local/bin:$PATH"
+        curl -sLo ~/.local/bin/bicep https://github.com/Azure/bicep/releases/latest/download/bicep-linux-x64
+        chmod +x ~/.local/bin/bicep; bicep --version
+      explain: "ملف واحد من Microsoft على GitHub. ومع الـ Azure CLI بيتسطب لوحده بـ `az bicep install`."
+      expect: "`Bicep CLI version 0...`"
+    - do: اكتب Module للتخزين.
+      cmd: |
+        mkdir -p ~/cloud/az-basics && cd ~/cloud/az-basics
+        cat > storage.bicep <<'EOF'
+        @description('Short app name, used inside the storage account name')
+        @minLength(2)
+        @maxLength(8)
+        param app string
+        param env string
+        param location string
+        param tags object
+
+        resource store 'Microsoft.Storage/storageAccounts@2024-01-01' = {
+          name: '${app}${env}${uniqueString(resourceGroup().id)}'
+          location: location
+          tags: tags
+          sku: { name: env == 'prod' ? 'Standard_ZRS' : 'Standard_LRS' }
+          kind: 'StorageV2'
+          properties: {
+            allowBlobPublicAccess: false
+            minimumTlsVersion: 'TLS1_2'
+            supportsHttpsTrafficOnly: true
+          }
+        }
+
+        output blobUrl string = store.properties.primaryEndpoints.blob
+        EOF
+        cat > main.bicep <<'EOF'
+        @allowed(['dev', 'prod'])
+        param env string
+        param owner string
+        param location string = resourceGroup().location
+
+        var tags = { app: 'shop', env: env, owner: owner }
+
+        module files 'storage.bicep' = {
+          name: 'files'
+          params: { app: 'shop', env: env, location: location, tags: tags }
+        }
+
+        resource vault 'Microsoft.KeyVault/vaults@2023-07-01' = if (env == 'prod') {
+          name: 'kv-${uniqueString(resourceGroup().id)}'
+          location: location
+          tags: tags
+          properties: {
+            tenantId: subscription().tenantId
+            sku: { family: 'A', name: 'standard' }
+            enableRbacAuthorization: true
+            enablePurgeProtection: true
+          }
+        }
+
+        output blobUrl string = files.outputs.blobUrl
+        EOF
+        bicep build main.bicep && ls
+      explain: "الـ Production بـ ZRS (3 AZ) و Key Vault، والتجربة لأ. `uniqueString` بيطلع نفس الحروف كل مرة لنفس الـ Resource group، فالاسم ثابت."
+      expect: "`main.json` ظهر من غير تحذيرات."
+    - do: شوف الـ ARM اللي كنت هتكتبه بإيدك.
+      cmd: |
+        wc -l main.bicep storage.bicep main.json | cat
+        jq -r '[.. | objects | select(has("type") and has("apiVersion")) | .type] | unique[]' main.json
+        jq '.parameters.env' main.json -c
+      explain: "حوالي 50 سطر بقوا أكتر من ضعفهم. المتصفح والـ CLI والـ Pipelines كلهم بيبعتوا نفس الشكل ده."
+      expect: "3 أنواع: ‏Key Vault و deployments و storageAccounts."
+    - do: اغلط واتفرج.
+      cmd: |
+        sed "s/  location: location/  locaton: location/" storage.bicep > bad.bicep
+        bicep build bad.bicep --stdout >/dev/null
+        printf 'param password string = %s\noutput p string = password\n' "'P@ss'" > secret.bicep; bicep lint secret.bicep
+      explain: "بيعرف كل نوع وكل خاصية. الخطأ ظهر في ثانية مش بعد 10 دقايق Deploy."
+      expect: "خطأ على `locaton` ومعاه اقتراح بالاسم الصح، وتحذير إن `password` لازم يبقى `@secure()`."
+    - do: ملف قيم لكل بيئة.
+      cmd: |
+        for e in dev prod; do printf "using 'main.bicep'\nparam env = '%s'\nparam owner = 'platform'\n" $e > $e.bicepparam; done
+        bicep build-params prod.bicepparam --stdout | jq -r '.parametersJson | fromjson | .parameters | to_entries[] | "\(.key)=\(.value.value)"'
+        printf "using 'main.bicep'\nparam env = 'test'\nparam owner = 'me'\n" > t.bicepparam; bicep build-params t.bicepparam --stdout 2>&1 >/dev/null | cut -c1-170
+      explain: "الملفات دي بتتحط في Git. وعلى الحقيقي: `az deployment group create -g rg-shop-prod -p prod.bicepparam`."
+      expect: "القيمتين، وبعدها خطأ لأن test مش مسموحة."
+  verify: "ضيف Module لـ VNet بسيطة، وخلي الـ Tag الجديد `costCenter` إجباري."
+  troubleshooting:
+    - p: "`bicep: command not found`"
+      s: "افتح Terminal جديد، أو `export PATH=\"$HOME/.local/bin:$PATH\"`."
+    - p: "`cannot execute: required file not found`"
+      s: "نزلت نسخة musl على Ubuntu أو العكس. الاسم الصح `bicep-linux-x64`."
+  extra: "خد Template الـ CloudFormation من الدرس اللي فات واكتبه Bicep. إيه اللي اختلف؟"
+  cleanup: |
+    ```Ubuntu
+    rm -r ~/cloud/az-basics
+    ```
+
+    سيب Bicep للدروس الجاية.
+  cost: |
+    على حساب حقيقي: اعمل Resource group لكل Lab، وبعد ما تخلص `az group delete -n rg-lab`. واعمل Budget من Cost Management الأول. و Key Vault بعد المسح بيفضل "Soft deleted" فترة، ده طبيعي.
+mistakes:
+  - m: Resource group واحد لكل حاجة في الشركة.
+    fix: واحد لكل تطبيق وبيئة. الصلاحيات والمسح بيبقوا سهلين.
+  - m: صلاحية Owner على الـ Subscription لكل الناس.
+    fix: "Contributor أو أقل على الـ Resource group بتاعهم."
+  - m: تعدل من الـ Portal وتنسى الملف.
+    fix: "الـ Portal للفرجة. التغيير من Bicep."
+summary:
+  - Tenant ثم Subscription ثم Resource group ثم Resource.
+  - Entra ID للهوية، و RBAC للصلاحية.
+  - Bicep بيتحول لـ ARM وبيمسك الغلط بدري.
+  - what-if قبل التنفيذ.
+terms:
+  - { t: Tenant, ar: "مساحة الشركة في Entra ID." }
+  - { t: Subscription, ar: "حد الفاتورة والحصص، زي Account في AWS." }
+  - { t: Resource Group, ar: "درج لموارد بتتدار وتتمسح سوا." }
+  - { t: Managed Identity, ar: "هوية للمورد من غير باسورد." }
+  - { t: Bicep, ar: "لغة وصف بنية Azure." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: اللي بيقابل AWS Account؟
+    options: [Subscription, Resource group, Tenant, Region]
+    explain: حد الفاتورة.
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: عاوز تمسح كل موارد التجربة مرة واحدة. الأسهل؟
+    options: [تمسح الـ Resource group, تمسح الـ Tenant, واحد واحد, تقفل الـ VMs]
+    explain: عشان كده كل Lab في درج لوحده.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: ‏VM محتاجة تقرا من Key Vault من غير باسورد. تديها؟
+    options: [Managed identity ومعاها RBAC, مفتاح في ملف, Owner, SAS]
+    explain: زي الـ Role في EC2.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: "سياسة \"ممنوع Public IP\" على 12 Subscription. تحطها فين؟"
+    options: [Management group, كل Resource group, كل VM, الـ Region]
+    explain: بتنزل على كل اللي تحت.
+  - kind: tf
+    level: 2
+    ref: 2
+    q: Bicep محتاج State file زي Terraform.
+    answer: false
+    explain: ARM نفسه عارف الموجود.
+  - kind: command
+    level: 2
+    ref: 2
+    q: "شوف التغيير قبل تنفيذ `main.bicep` على `rg-a`."
+    accept: ["az deployment group what-if -g rg-a -f main.bicep", "az deployment group what-if --resource-group rg-a --template-file main.bicep"]
+    explain: بيلون الإضافة والحذف.
+  - kind: bug
+    level: 3
+    ref: 2
+    q: "النشر التاني فشل: StorageAccountAlreadyTaken. ليه؟"
+    code: |
+      resource store '...storageAccounts@2024-01-01' = {
+        name: 'files'
+    options: [الاسم فريد على مستوى Azure كله, الـ API قديم, ناقص tags, الـ sku]
+    explain: "استخدم `uniqueString`."
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: تجهيز شبكة وهوية وسياسات قبل ما الفرق تنزل اسمه؟
+    options: [Landing zone, Region pair, Scale set, What-if]
+    explain: أساس مشترك.
+exercise:
+  q: "شركة عندها تطبيقين، وكل واحد dev و prod، وفريق أمن عاوز يمنع Regions بره أوروبا. ارسم الـ Management groups والـ Subscriptions والـ Resource groups."
+  answer: |
+    ```text
+    Tenant
+      mg-company            (policy: allowed locations = EU)
+        sub-nonprod
+          rg-shop-dev, rg-hr-dev
+        sub-prod            (tighter RBAC, budget alerts)
+          rg-shop-prod, rg-hr-prod
+        sub-shared
+          rg-network, rg-monitoring
+    ```
+
+    السياسة مرة واحدة فوق. والـ Production في Subscription لوحدها، فالغلط والحصص والفاتورة منفصلين.
+sources:
+  - { t: "Azure fundamental concepts", url: "https://learn.microsoft.com/azure/cloud-adoption-framework/ready/considerations/fundamental-concepts" }
+  - { t: "Bicep documentation", url: "https://learn.microsoft.com/azure/azure-resource-manager/bicep/" }
+  - { t: "Azure free account", url: "https://azure.microsoft.com/free/" }

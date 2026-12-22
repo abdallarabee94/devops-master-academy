@@ -1,0 +1,337 @@
+id: lx-20
+title: مشروع Linux، سيرفر جاهز للإنتاج
+en: Linux administration projects
+level: intermediate
+minutes: 60
+topics: [Linux Administration Projects]
+objectives:
+  - تجمع كل المرحلة في سيرفر واحد شغال
+  - تكتب سكريبت تجهيز يتعاد تشغيله من غير مشاكل
+  - تطلع بمشروع موثق تحطه في الـ Portfolio
+simple: |
+  لحد دلوقتي اتعلمت كل أداة لوحدها، زي واحد عرف الشاكوش والمفك والمنشار. دلوقتي هنبني الترابيزة.
+
+  هتستلم Ubuntu فاضي، وتسلم سيرفر عليه تطبيق شغال، ومتأمن، وبياخد نسخة كل ليلة، وبيراقب نفسه.
+why: |
+  في الشغل محدش هيقولك "استخدم chmod". هيقولك "عاوزين السيرفر ده جاهز". القدرة إنك تربط الأدوات ببعض وترتبها وتوثقها هي اللي بتفرق بين واحد ذاكر وواحد يشتغل.
+where: |
+  - أول مهمة لأغلب الناس في وظيفة System Administrator أو Junior DevOps.
+  - أساس مشاريع Ansible و Docker اللي جاية.
+example: |
+  في مقابلة شغل سألوا مرشحين اتنين نفس السؤال: "جهز سيرفر لتطبيق". الأول سرد أوامر. التاني فتح README بتاع المشروع ده وقال: "ده السكريبت، وده اللي بيحصل لو شغلته مرتين، وده إزاي باسترجع النسخة". التاني هو اللي اتقبل.
+sections:
+  - h: المطلوب
+    md: |
+      1. تطبيق ويب شغال كخدمة systemd بمستخدم خاص.
+      2. Nginx قدامه كـ Reverse Proxy على بورت 80.
+      3. Backup كل ليلة، آخر 7 نسخ بس.
+      4. فحص صحة كل 5 دقايق بيسجل لو فيه مشكلة.
+      5. كل ده بسكريبت واحد `setup.sh` ينفع يتشغل أكتر من مرة.
+    diagram:
+      type: flow
+      items:
+        - { t: المتصفح, s: "بورت 80" }
+        - { t: Nginx, s: Reverse Proxy }
+        - { t: التطبيق, s: "127.0.0.1:9000" }
+        - { t: "/var/lib/notes", s: البيانات والنسخ }
+  - h: يعني إيه Idempotent؟
+    md: |
+      سكريبت لو شغلته مرة أو 10 مرات النتيجة واحدة. مش يضيف نفس السطر 10 مرات، ومش يقع لأن المستخدم موجود.
+
+      - `mkdir -p` بدل `mkdir`.
+      - `id user || useradd user`.
+      - اكتب الملف كله بدل ما تضيف في آخره.
+      - `install -m 644` بينسخ ويظبط الصلاحيات كل مرة.
+
+      الكلمة دي هتسمعها كتير مع Ansible و Terraform.
+  - h: ترتيب التنفيذ وليه
+    md: |
+      المستخدم والمجلدات الأول، وبعدها التطبيق، وبعدها الخدمة، وبعدها Nginx، وبعدها المهام المجدولة. كل طبقة محتاجة اللي قبلها، وبعد كل طبقة اختبار صغير.
+
+      لو حصلت مشكلة هتعرف إنها في الطبقة الأخيرة، بدل ما تدور في 5 حاجات مرة واحدة.
+  - h: التوثيق جزء من المشروع
+    md: |
+      ملف README فيه:
+
+      - المشروع بيعمل إيه ورسمة صغيرة.
+      - المتطلبات وطريقة التشغيل بأمر واحد.
+      - إزاي تتأكد إنه شغال.
+      - إزاي تسترجع نسخة.
+      - مشكلة قابلتك وحلتها إزاي. دي أكتر حتة بتتسأل عنها في المقابلات.
+commands:
+  - c: install
+    ex: sudo install -m 755 app.py /opt/notes/app.py
+    d: "بينسخ ويظبط الصلاحيات والصاحب في أمر واحد. `-d` بيعمل مجلد."
+  - c: nginx -t
+    ex: sudo nginx -t
+    d: بيفحص إعدادات Nginx قبل ما تعمل reload.
+  - c: systemctl is-active --quiet
+    ex: systemctl is-active --quiet notes || echo down
+    d: بيرجع كود بس من غير كلام، مناسب للسكريبتات.
+lab:
+  title: ابني السيرفر كامل
+  goal: في الآخر هيبقى عندك تطبيق ملاحظات شغال ورا Nginx، وبيقوم لوحده، وبيتنسخ، وتقدر تعمله من الصفر بأمر واحد.
+  tools: [WSL Ubuntu مع systemd]
+  needs: [كل دروس مرحلة Linux اللي قبل ده]
+  minutes: 60
+  steps:
+    - do: اعمل مجلد المشروع واكتب التطبيق.
+      cmd: |
+        mkdir -p ~/linux-project && cd ~/linux-project
+        cat > app.py <<'EOF'
+        import json, os
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+
+        DATA = os.environ.get("NOTES_FILE", "/var/lib/notes/notes.json")
+
+        def load():
+            try:
+                with open(DATA) as f: return json.load(f)
+            except FileNotFoundError: return []
+
+        class App(BaseHTTPRequestHandler):
+            def send(self, code, body):
+                data = json.dumps(body, ensure_ascii=False).encode()
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+            def do_GET(self):
+                if self.path == "/health": self.send(200, {"status": "ok"})
+                elif self.path == "/notes": self.send(200, load())
+                else: self.send(404, {"error": "not found"})
+            def do_POST(self):
+                text = self.rfile.read(int(self.headers.get("Content-Length", 0))).decode()
+                notes = load() + [text]
+                with open(DATA, "w") as f: json.dump(notes, f, ensure_ascii=False)
+                self.send(201, {"count": len(notes)})
+
+        HTTPServer(("127.0.0.1", 9000), App).serve_forever()
+        EOF
+      explain: API صغير بيحفظ ملاحظات في ملف. بيسمع على 127.0.0.1 بس لأن Nginx هو اللي هيبقى قدام الناس.
+    - do: ملف الخدمة وملف Nginx.
+      cmd: |
+        cat > notes.service <<'EOF'
+        [Unit]
+        Description=Notes API
+        After=network.target
+
+        [Service]
+        User=notes
+        ExecStart=/usr/bin/python3 /opt/notes/app.py
+        Restart=on-failure
+        RestartSec=2
+
+        [Install]
+        WantedBy=multi-user.target
+        EOF
+        cat > nginx.conf <<'EOF'
+        server {
+            listen 80 default_server;
+            location / {
+                proxy_pass http://127.0.0.1:9000;
+                proxy_set_header Host $host;
+                proxy_set_header X-Real-IP $remote_addr;
+            }
+        }
+        EOF
+      explain: "`proxy_pass` بيحول كل طلب للتطبيق. والـ headers عشان التطبيق يعرف العميل الحقيقي."
+    - do: سكريبت النسخ وسكريبت الفحص والجدول.
+      cmd: |
+        cat > backup.sh <<'EOF'
+        #!/bin/bash
+        set -euo pipefail
+        dest=/var/backups/notes
+        mkdir -p "$dest"
+        tar -czf "$dest/notes-$(date +%F-%H%M%S).tar.gz" -C /var/lib notes
+        find "$dest" -name 'notes-*.tar.gz' | sort -r | tail -n +8 | xargs -r rm --
+        logger -t notes-backup "ok"
+        EOF
+        cat > health.sh <<'EOF'
+        #!/bin/bash
+        if curl -fsS --max-time 5 http://127.0.0.1/health > /dev/null; then
+          exit 0
+        fi
+        logger -t notes-health -p user.err "health check failed"
+        exit 1
+        EOF
+        cat > notes.cron <<'EOF'
+        */5 * * * * root /opt/notes/health.sh
+        0 2 * * * root /opt/notes/backup.sh
+        EOF
+      explain: "ملفات `/etc/cron.d` فيها اسم المستخدم. و `curl -f` بيفشل لو الرد 400 أو أكتر."
+    - do: سكريبت التجهيز اللي بيعمل كل حاجة.
+      cmd: |
+        cat > setup.sh <<'EOF'
+        #!/bin/bash
+        set -euo pipefail
+        [[ $EUID -eq 0 ]] || { echo "run with sudo" >&2; exit 1; }
+        cd "$(dirname "$0")"
+
+        apt-get update -qq
+        DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nginx curl python3 cron > /dev/null
+
+        id notes &>/dev/null || useradd --system --no-create-home --shell /usr/sbin/nologin notes
+        install -d -m 755 /opt/notes
+        install -d -m 750 -o notes -g notes /var/lib/notes
+        install -m 644 app.py /opt/notes/
+        install -m 755 backup.sh health.sh /opt/notes/
+
+        install -m 644 notes.service /etc/systemd/system/
+        systemctl daemon-reload
+        systemctl enable --quiet notes
+        systemctl restart notes
+
+        install -m 644 nginx.conf /etc/nginx/sites-available/notes
+        ln -sf /etc/nginx/sites-available/notes /etc/nginx/sites-enabled/notes
+        rm -f /etc/nginx/sites-enabled/default
+        nginx -t -q
+        systemctl enable --quiet nginx
+        systemctl restart nginx
+
+        install -m 644 notes.cron /etc/cron.d/notes
+        sleep 1
+        /opt/notes/health.sh && echo "READY: http://localhost"
+        EOF
+        chmod +x *.sh
+        bash -n setup.sh && echo "syntax ok"
+      explain: لاحظ إن كل سطر ينفع يتعاد. وفي الآخر السكريبت بيختبر نفسه.
+      expect: "`syntax ok`"
+    - do: شغله، واستخدم التطبيق.
+      cmd: |
+        sudo ./setup.sh
+        curl -s http://localhost/health; echo
+        curl -s -X POST -d "أول ملاحظة" http://localhost/notes; echo
+        curl -s http://localhost/notes; echo
+      explain: الطلب داخل من بورت 80 على Nginx، ومنه للتطبيق.
+      expect: "`READY`، وبعدها `ok`، وبعدها `count` 1، وبعدها الملاحظة."
+    - do: اختبار الـ Idempotency. شغله تاني.
+      cmd: |
+        sudo ./setup.sh
+        curl -s http://localhost/notes; echo
+      explain: لو وقع أو البيانات ضاعت يبقى فيه حاجة محتاجة تتصلح.
+      expect: "`READY` تاني والملاحظة لسه موجودة."
+    - do: اختبر الكوارث. وقف التطبيق، واسترجع نسخة.
+      cmd: |
+        sudo /opt/notes/backup.sh
+        sudo systemctl stop notes
+        sudo /opt/notes/health.sh || echo "health check caught it"
+        sudo rm /var/lib/notes/notes.json
+        LAST=$(sudo find /var/backups/notes -name '*.tar.gz' | sort | tail -n 1)
+        sudo tar -xzf "$LAST" -C /var/lib
+        sudo systemctl start notes
+        sleep 1
+        curl -s http://localhost/notes; echo
+        sudo journalctl -t notes-health --no-pager -o cat | tail -n 1
+      explain: وقفناه، والفحص لقطها، ومسحنا البيانات، ورجعناها من النسخة.
+      expect: "`caught it`، والملاحظة رجعت، و `health check failed` في السجل."
+  verify: |
+    راجع القايمة:
+
+    - `systemctl is-enabled notes nginx` بيقول enabled مرتين.
+    - `sudo ss -tlnp` بيوري التطبيق على 127.0.0.1:9000 و Nginx على 80.
+    - `setup.sh` اشتغل مرتين من غير خطأ.
+    - الاسترجاع نجح.
+  troubleshooting:
+    - p: "Nginx بيرجع 502 Bad Gateway."
+      s: "التطبيق واقف. `systemctl status notes` وبعدها `journalctl -u notes -n 30`."
+    - p: "`bind() to 0.0.0.0:80 failed`"
+      s: "فيه حاجة على بورت 80. اعرفها بـ `sudo ss -tlnp | grep :80 `. ممكن تغير `listen` لـ 8080 وتعدل health.sh."
+  cleanup: |
+    ```Ubuntu
+    sudo systemctl disable --now notes
+    sudo rm -r /opt/notes /var/lib/notes /var/backups/notes
+    sudo rm /etc/systemd/system/notes.service /etc/cron.d/notes /etc/nginx/sites-enabled/notes /etc/nginx/sites-available/notes
+    sudo systemctl daemon-reload && sudo systemctl restart nginx
+    sudo userdel notes
+    ```
+  extra: "اكتب README للمشروع بالنقط اللي فوق. لما توصل لمرحلة Git هترفعه على GitHub، وده أول مشروع في الـ Portfolio."
+mistakes:
+  - m: تعمل كل حاجة بإيدك وتقول هكتب السكريبت بعدين.
+    fix: اكتب السكريبت من الأول وشغله هو. لو غيرت حاجة بإيدك رجعها فيه.
+  - m: تختبر إنه اشتغل ومتختبرش إنه يقع.
+    fix: وقف الخدمة، وامسح البيانات، واعمل Restart. اللي بينجح في ده جاهز.
+summary:
+  - "طبقات بالترتيب: مستخدم، تطبيق، خدمة، Nginx، مهام."
+  - "Idempotent يعني ينفع يتعاد بنفس النتيجة."
+  - اختبر الفشل والاسترجاع زي ما بتختبر النجاح.
+  - README هو اللي بيحول الـ Lab لمشروع في الـ Portfolio.
+terms:
+  - { t: Idempotent, ar: "تكراره مبيغيرش النتيجة." }
+  - { t: Health Check, ar: "طلب صغير بيأكد إن الخدمة شغالة." }
+  - { t: Bad Gateway, ar: "خطأ 502، الـ Proxy مش لاقي التطبيق وراه." }
+quiz:
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: أنهي سطر Idempotent؟
+    options: ["`mkdir -p /opt/app`", "`echo x >> /etc/hosts`", "`useradd app`", "`mkdir /opt/app`"]
+    explain: التانيين يا بيكرروا يا بيقعوا في المرة التانية.
+  - kind: scenario
+    level: 2
+    q: المتصفح بيقول 502، و Nginx شغال. تبص فين؟
+    options: [خدمة التطبيق اللي ورا Nginx, الـ DNS, كارت الشبكة, الـ RAM]
+    explain: 502 معناها الـ Proxy وصل بس التطبيق مردش.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: ليه التطبيق بيسمع على 127.0.0.1 مش 0.0.0.0؟
+    options: [عشان محدش يوصله غير عن طريق Nginx, عشان أسرع, لأن Python مش بيدعم غيره, عشان الـ Backup]
+    explain: Nginx هو الباب الوحيد، وفيه بتحط TLS والحماية.
+  - kind: order
+    level: 2
+    ref: 2
+    q: رتب طبقات التجهيز.
+    items: [المستخدم والمجلدات, ملفات التطبيق, خدمة systemd, Nginx, المهام المجدولة]
+    explain: كل طبقة معتمدة على اللي قبلها.
+  - kind: bug
+    level: 3
+    ref: 1
+    q: السكريبت بيقع في المرة التانية. إيه التعديل؟
+    code: |
+      set -e
+      useradd --system notes
+    options: ["`id notes &>/dev/null || useradd --system notes`", "شيل `set -e`", "`sudo useradd`", "`userdel notes` الأول"]
+    explain: بنعمله بس لو مش موجود. وشيل `set -e` بيخبي أخطاء تانية.
+  - kind: scenario
+    level: 2
+    q: "سطر في `/etc/cron.d/notes`: `0 2 * * * /opt/notes/backup.sh`، ومش بيشتغل. ليه؟"
+    options: [ناقص اسم المستخدم, الساعة غلط, لازم .cron, محتاج chmod 777]
+    explain: "ملفات cron.d فيها خانة مستخدم قبل الأمر."
+  - kind: tf
+    level: 1
+    ref: 3
+    q: كتابة المشكلة اللي قابلتك وحليتها إزاي في الـ README بتضعف شكلك.
+    answer: false
+    explain: بالعكس، دي اللي بتثبت إنك اشتغلت بإيدك.
+  - kind: mcq
+    level: 2
+    q: "ليه `sudo nginx -t` قبل الـ restart؟"
+    options: [لو فيه غلطة تعرف قبل ما الموقع يقف, عشان يسرع, عشان يفتح البورت, لازم للترخيص]
+    explain: ملف غلط مع restart معناه Nginx مش هيقوم.
+exercise:
+  q: "زود على المشروع: دخول بـ ufw لبورت 80 و SSH بس، وتنبيه لو الـ Disk عدى 85%، والاتنين جوه `setup.sh` وبطريقة تتعاد."
+  hint: "`ufw allow` لو اتكرر بيقول Skipping، يعني Idempotent أصلًا."
+  answer: |
+    في `setup.sh`:
+
+    ```bash
+    apt-get install -y -qq ufw > /dev/null
+    ufw allow OpenSSH > /dev/null
+    ufw allow 80/tcp > /dev/null
+    ufw --force enable
+    install -m 755 disk.sh /opt/notes/
+    ```
+
+    و `disk.sh`:
+
+    ```bash
+    #!/bin/bash
+    used=$(df --output=pcent / | tail -n 1 | tr -dc '0-9')
+    [[ "$used" -le 85 ]] || logger -t disk-alert -p user.err "disk at ${used}%"
+    ```
+
+    وسطر في `notes.cron`: `*/10 * * * * root /opt/notes/disk.sh`.
+sources:
+  - { t: "Nginx reverse proxy guide", url: "https://docs.nginx.com/nginx/admin-guide/web-server/reverse-proxy/" }

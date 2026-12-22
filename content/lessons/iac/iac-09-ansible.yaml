@@ -1,0 +1,267 @@
+id: iac-09
+course: ansible
+title: "Ansible: أوامر على 100 سيرفر"
+en: Ansible fundamentals, installation and inventory
+level: intermediate
+minutes: 35
+topics: [Ansible Fundamentals, Installation, Inventory]
+prereqs: [iac-01, lx-16]
+objectives:
+  - تعرف Ansible بيشتغل إزاي من غير برنامج على السيرفر
+  - تثبته في بيئة معزولة
+  - تكتب Inventory بمجموعات
+  - تنفذ أوامر سريعة وتقرا نتيجتها
+simple: |
+  شيف معاه وصفة وتليفون بكل الفروع. بيكلم كل فرع: "عندكم ملح؟ لأ؟ هاتوا". الفرع مش محتاج يبقى عنده شيف، محتاج بس يرد على التليفون. التليفون هنا SSH.
+why: |
+  Terraform بيعمل السيرفر. مين بيثبت عليه Nginx ويظبط الإعدادات والمستخدمين؟ بإيدك على 3 سيرفرات ماشي، وعلى 30 مستحيل يفضلوا زي بعض.
+where: |
+  - تجهيز VMs وسيرفرات في شركات عندها سيرفراتها.
+  - تحديثات وتدوير مفاتيح على كل الأجهزة.
+  - أجهزة شبكات (Cisco وغيره).
+example: |
+  ثغرة في OpenSSL طلعت الساعة 9 الصبح. شركة عندها 140 سيرفر: أمر واحد عرف مين عنده الإصدار المصاب (61)، وأمر تاني حدثهم 10 في المرة. خلصوا قبل الغدا.
+sections:
+  - h: بيشتغل إزاي؟
+    md: |
+      جهازك (**Control node**) بيبعت سكريبت Python صغير بـ SSH، بيتنفذ على السيرفر (**Managed node**)، ويرجع JSON، ويتمسح. السيرفر محتاج SSH و Python بس.
+    diagram:
+      type: flow
+      items:
+        - { t: "Inventory", s: "مين؟" }
+        - { t: "Module", s: "يعمل إيه؟" }
+        - { t: "SSH", s: "يوصل" }
+        - { t: "السيرفر", s: "يقارن وينفذ" }
+        - { t: "النتيجة", s: "ok / changed / failed" }
+  - h: الفكرة الأهم
+    md: |
+      بتوصف **الحالة** مش الخطوات: "Nginx موجود" مش "ثبت Nginx". لو موجود، بيرجع `ok` ومبيعملش حاجة. ده **Idempotency**، ومعناه إنك تشغله كل يوم وأنت مطمن.
+  - h: Terraform ولا Ansible؟
+    md: |
+      الاتنين مع بعض:
+    diagram:
+      type: table
+      title: مين يعمل إيه
+      head: [المقارنة, Terraform, Ansible]
+      rows:
+        - ["شاطر في", "يعمل ويمسح موارد", "يظبط اللي جوه السيرفر"]
+        - ["بيفتكر", "State", "لأ، بيبص على الواقع كل مرة"]
+        - ["بيمسح اللي شلته من الكود؟", "آه", "لأ، لازم تقول `absent`"]
+        - ["في عالم Containers", "لسه أساسي", "بيقل، لأن الصورة جاهزة"]
+  - h: Inventory
+    md: |
+      ملف فيه السيرفرات متقسمة مجموعات:
+
+      ```yaml
+      web:
+        hosts:
+          web1: { ansible_host: 10.0.1.11 }
+          web2: { ansible_host: 10.0.1.12 }
+      db:
+        hosts:
+          db1: { ansible_host: 10.0.2.21 }
+      ```
+
+      السيرفر ممكن يبقى في أكتر من مجموعة. وعلى الـ Cloud بتستخدم **Dynamic inventory** (‏`aws_ec2`) بيسأل الحساب عن السيرفرات حسب الـ Tags.
+  - h: ad-hoc
+    md: |
+      ```bash
+      ansible web -m ansible.builtin.command -a "uptime"
+      ansible all -b -m ansible.builtin.apt -a "name=htop state=present"
+      ```
+
+      `-m` الـ Module، و `-a` المدخلات، و `-b` يعني sudo. للأسئلة السريعة بس. أي حاجة هتتكرر مكانها Playbook.
+commands:
+  - c: ansible all -m ping
+    d: يتأكد من SSH و Python. مش ICMP.
+  - c: ansible-inventory --graph
+    d: شجرة المجموعات.
+  - c: ansible-doc
+    ex: ansible-doc ansible.builtin.copy
+    d: شرح أي Module من غير إنترنت.
+  - c: ansible all -m setup
+    ex: ansible web1 -m setup -a 'filter=ansible_distribution*'
+    d: معلومات السيرفر (Facts).
+  - c: ansible-config dump --only-changed
+    d: الإعدادات اللي أنت غيرتها.
+lab:
+  title: 3 سيرفرات وتليفون واحد
+  goal: "هتثبت Ansible، وتعمل 3 سيرفرات تجربة بـ SSH على Docker، وتكتب Inventory، وتنفذ أوامر وتشوف الفرق بين ok و changed و unreachable."
+  tools: [WSL Ubuntu, Docker, Python 3, Ansible]
+  needs: ["Docker من dk-01"]
+  minutes: 40
+  steps:
+    - do: ثبته في بيئة معزولة.
+      cmd: |
+        mkdir -p ~/ansible/lab && cd ~/ansible && python3 -m venv .venv
+        .venv/bin/pip install -q ansible ansible-lint
+        . .venv/bin/activate; ansible --version 2>/dev/null | head -1; ansible-doc -l 2>/dev/null | wc -l
+      explain: "حزمة `ansible` معاها آلاف الـ Modules. في كل طرفية جديدة فعل البيئة: ‏`. ~/ansible/.venv/bin/activate`."
+      expect: "إصدار core، وعدد Modules بالآلاف."
+    - do: اعمل 3 سيرفرات تجربة.
+      cmd: |
+        cd ~/ansible/lab; [ -f key ] || ssh-keygen -q -t ed25519 -N '' -C ansible-lab -f key
+        cat > Dockerfile <<'EOF'
+        FROM ubuntu:24.04
+        RUN apt-get update && apt-get install -y --no-install-recommends openssh-server python3 python3-apt sudo curl
+        RUN useradd -m -s /bin/bash ops && echo 'ops ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/ops && mkdir -p /run/sshd /home/ops/.ssh
+        COPY key.pub /home/ops/.ssh/authorized_keys
+        RUN chown -R ops:ops /home/ops/.ssh && chmod 700 /home/ops/.ssh && chmod 600 /home/ops/.ssh/authorized_keys
+        CMD ["/usr/sbin/sshd", "-D"]
+        EOF
+        cat > up.sh <<'EOF'
+        #!/usr/bin/env bash
+        # three clean servers on ports 2221-2223. Run again for a fresh start
+        set -euo pipefail
+        cd "$(dirname "$0")"; docker build -q -t ansible-node . >/dev/null
+        docker network inspect ansible-lab >/dev/null 2>&1 || docker network create ansible-lab >/dev/null
+        : > known_hosts; n=1
+        for h in web1 web2 db1; do
+          docker rm -f "an-$h" >/dev/null 2>&1 || true
+          docker run -d --name "an-$h" --hostname "$h" --network ansible-lab --network-alias "$h" \
+            -p "127.0.0.1:222$n:22" -p "127.0.0.1:808$n:80" ansible-node >/dev/null
+          until ssh-keyscan -p "222$n" 127.0.0.1 2>/dev/null | grep -q ed25519; do sleep 0.5; done
+          ssh-keyscan -p "222$n" 127.0.0.1 >> known_hosts 2>/dev/null; n=$((n + 1))
+        done
+        echo "servers ready"
+        EOF
+        chmod +x up.sh; ./up.sh; docker ps --filter name=an- --format '{{.Names}} {{.Ports}}' | sort
+      explain: "Containers بتمثل VMs: فيها SSH ومستخدم ops وبس. وسجلنا بصمات السيرفرات في `known_hosts` بدل ما نقفل الفحص."
+      expect: "`servers ready` و 3 أسطر."
+    - do: اكتب Inventory وكلمهم.
+      cmd: |
+        cat > ~/ansible/lab/hosts.yaml <<'EOF'
+        all:
+          vars:
+            ansible_host: 127.0.0.1
+            ansible_user: ops
+            ansible_ssh_private_key_file: "{{ inventory_dir }}/key"
+            ansible_ssh_common_args: "-o UserKnownHostsFile={{ inventory_dir }}/known_hosts"
+          children:
+            web:
+              hosts:
+                web1: { ansible_port: 2221 }
+                web2: { ansible_port: 2222 }
+            db:
+              hosts:
+                db1: { ansible_port: 2223 }
+        EOF
+        mkdir -p ~/ansible/first && cd ~/ansible/first
+        printf '[defaults]\ninventory = ../lab/hosts.yaml\ninterpreter_python = auto_silent\n' > ansible.cfg
+        ansible-inventory --graph 2>/dev/null; ansible all -m ping -o 2>/dev/null | sort
+      explain: "على سيرفرات حقيقية `ansible_host` بيبقى IP مختلف لكل واحد والبورت 22. الشجرة هي أول حاجة تبصلها لو حاجة راحت لمكان غلط."
+      expect: "`@web` و `@db`، و 3 مرات `SUCCESS` و pong."
+    - do: اسأل، وغير.
+      cmd: |
+        ansible all -m setup -a 'filter=ansible_distribution_version' 2>/dev/null | grep -E "SUCCESS|version"
+        ansible web -a "whoami" 2>/dev/null; ansible web -b -a "whoami" 2>/dev/null | grep -c root
+        for i in 1 2; do ansible all -b -m copy -a 'content="Managed by Ansible\n" dest=/etc/motd mode=0644' -o 2>/dev/null | cut -d' ' -f1-3 | sort; done
+      explain: "أول مرة CHANGED، والتانية SUCCESS: قارن ولقى كل حاجة تمام. الأصفر والأخضر دول هتقراهم كل يوم."
+      expect: "ops من غير `-b` و root معاه، و CHANGED بعدها SUCCESS."
+    - do: سيرفر وقع.
+      cmd: |
+        docker stop -t 1 an-web2 >/dev/null; ansible web -m ping -o 2>/dev/null | cut -c1-90 | sort; echo "exit ${PIPESTATUS[0]}"
+        docker start an-web2 >/dev/null; sleep 2; ansible 'web:!web1' -m ping -o 2>/dev/null | cut -d' ' -f1-3
+        for h in web1 web2 db1; do docker exec an-$h cat /etc/motd; done | sort | uniq -c
+      explain: "UNREACHABLE غير FAILED: الأول موصلش أصلًا، والتاني وصل والأمر فشل. و `web:!web1` كل web ما عدا web1."
+      expect: "web1 SUCCESS و web2 UNREACHABLE، وبعد الرجوع SUCCESS، و `3 Managed by Ansible`."
+  verify: "اعرض الذاكرة الكلية لكل سيرفر بأمر واحد، من غير ما تدخل على أي سيرفر."
+  troubleshooting:
+    - p: "`Permission denied (publickey)`"
+      s: "مسار المفتاح أو المستخدم. جرب نفس الاتصال بـ `ssh -i key -p 2221 ops@127.0.0.1` الأول."
+    - p: "`Host key verification failed`"
+      s: "السيرفر اتعمل من جديد. شغل `up.sh`، وعلى الحقيقي اتأكد ليه البصمة اتغيرت قبل ما تمسحها."
+    - p: "بيتجاهل `ansible.cfg`."
+      s: "لو الفولدر على `/mnt/c` صلاحياته مفتوحة للكل، فـ Ansible بيرفضه. اشتغل من `~`."
+  extra: "اقرا `ansible-doc ansible.builtin.lineinfile`، وغير سطر واحد في ملف على web بس."
+  cleanup: |
+    خليهم للدرس الجاي، أو وقفهم:
+
+    ```Ubuntu
+    docker rm -f an-web1 an-web2 an-db1; docker network rm ansible-lab
+    ```
+mistakes:
+  - m: "`host_key_checking = False` في كل مكان."
+    fix: "سجل البصمات. من غيرها أي حد في النص يقدر يمثل إنه سيرفرك."
+  - m: "كل حاجة بـ `-m shell`."
+    fix: "Module مخصص: بيقارن ويقول changed بصدق."
+  - m: "ad-hoc على الإنتاج من الذاكرة."
+    fix: "Playbook في Git ومراجعة."
+summary:
+  - SSH و Python، ومفيش برنامج على السيرفر.
+  - بتوصف الحالة، وبيتكرر بأمان.
+  - Inventory بمجموعات.
+  - ok و changed و failed و unreachable.
+terms:
+  - { t: Control Node, ar: "الجهاز اللي بتشغل منه." }
+  - { t: Managed Node, ar: "السيرفر اللي بيتظبط." }
+  - { t: Inventory, ar: "قايمة السيرفرات ومجموعاتها." }
+  - { t: Facts, ar: "معلومات بيجمعها عن كل سيرفر." }
+  - { t: Agentless, ar: "من غير برنامج مثبت على السيرفر." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: السيرفر محتاج إيه عشان Ansible يديره؟
+    options: [SSH و Python, Ansible agent, Docker, Terraform]
+    explain: Agentless.
+  - kind: scenario
+    level: 1
+    ref: 1
+    q: شغلت نفس الأمر مرتين والتانية رجعت `ok`. معناه؟
+    options: [الحالة مظبوطة ومحتاجش يعمل حاجة, فشل, متنفذش أصلًا, السيرفر واقع]
+    explain: Idempotency.
+  - kind: mcq
+    level: 2
+    ref: 4
+    q: "`ansible all -m ping` بيختبر إيه؟"
+    options: [دخول SSH ووجود Python, ICMP, DNS بس, سرعة الشبكة]
+    explain: الاسم مضلل.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: النتيجة UNREACHABLE. تبدأ منين؟
+    options: [SSH والعنوان والمفتاح, الأمر نفسه, الـ Module, الـ sudo]
+    explain: مدخلش السيرفر أصلًا.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: شلت مهمة "ثبت htop" من الكود وشغلت تاني. إيه اللي يحصل لـ htop؟
+    options: [يفضل موجود, يتمسح, خطأ, يتحدث]
+    explain: "Ansible مبيفتكرش. لازم `state: absent`."
+  - kind: command
+    level: 2
+    ref: 4
+    q: "شغل `uptime` على مجموعة `web`."
+    accept: ["ansible web -a uptime", "ansible web -a \"uptime\"", "ansible web -a 'uptime'", "ansible web -m command -a uptime", "ansible web -m command -a \"uptime\""]
+    explain: command هو الافتراضي.
+  - kind: tf
+    level: 2
+    ref: 3
+    q: السيرفر الواحد ممكن يبقى في أكتر من مجموعة.
+    answer: true
+    explain: زي web و production و cairo.
+  - kind: scenario
+    level: 3
+    ref: 3
+    q: السيرفرات على AWS بتزيد وتقل لوحدها. الـ Inventory يبقى إيه؟
+    options: [Dynamic بيسأل AWS حسب الـ Tags, ملف بتحدثه كل يوم, IP ثابت لكل واحد, من غير Inventory]
+    explain: "`amazon.aws.aws_ec2`."
+exercise:
+  q: "اكتب Inventory لـ dev و prod، وكل واحدة فيها web و db، بحيث تقدر تستهدف web بتاع prod بس."
+  answer: |
+    ```yaml
+    dev:
+      hosts: { dev-web1: {}, dev-db1: {} }
+    prod:
+      hosts: { prod-web1: {}, prod-web2: {}, prod-db1: {} }
+    web:
+      hosts: { dev-web1: {}, prod-web1: {}, prod-web2: {} }
+    db:
+      hosts: { dev-db1: {}, prod-db1: {} }
+    ```
+
+    ‏`ansible 'web:&prod' -m ping`. والأأمن ملفين منفصلين `inventories/dev` و `inventories/prod`، عشان غلطة في الأمر متوصلش الإنتاج.
+sources:
+  - { t: "Getting started", url: "https://docs.ansible.com/projects/ansible/latest/getting_started/index.html" }
+  - { t: "How to build your inventory", url: "https://docs.ansible.com/projects/ansible/latest/inventory_guide/intro_inventory.html" }

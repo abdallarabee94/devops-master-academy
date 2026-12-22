@@ -1,0 +1,271 @@
+id: git-12
+title: "مشاريع Git: من تحقيق لحد Portfolio"
+en: Practical Git projects
+level: intermediate
+minutes: 45
+topics: [Practical Git Projects]
+prereqs: [git-06, git-10, git-11]
+objectives:
+  - تلاقي الـ Commit اللي كسر المشروع بـ bisect
+  - تمنع الأسرار قبل ما تتسجل بـ Hook
+  - تكتب README يخلي حد غريب يشغل مشروعك
+  - تجهز أول Repository في الـ Portfolio
+simple: |
+  المحقق مش بيسأل كل سكان المدينة. بيسأل: حصل قبل نص الليل ولا بعده؟ وكل إجابة بتشيل نص الاحتمالات. كده بـ 7 أسئلة تلاقي واحد من 100.
+
+  `git bisect` بيعمل كده مع التاريخ.
+why: |
+  الدروس اللي فاتت كانت أدوات. دلوقتي هتستخدمهم مع بعض زي الشغل، وهتطلع بحاجة تتشاف: مشروع منظم على GitHub بتاعك، أول حاجة أي حد هيبص عليها قبل المقابلة.
+where: |
+  - Bug ظهر ومحدش عارف من امتى.
+  - منع تسريب الأسرار في الفريق.
+  - تقديم نفسك لشغل.
+example: |
+  اختبار بدأ يفشل ومحدش عارف مين السبب، وفيه 200 Commit من آخر إصدار سليم. اتنين قعدوا يقروا التغييرات يوم كامل. التالت شغل `git bisect run ./test.sh` وراح يعمل قهوة. 8 خطوات والـ Commit طلع بالاسم.
+sections:
+  - h: git bisect
+    md: |
+      بتديله Commit سليم و Commit خربان، وهو يوقفك في النص كل مرة. تقوله `good` أو `bad` لحد ما يوصل.
+
+      ولو عندك سكريبت بيرجع 0 للسليم وغيره للخربان، بيشتغل لوحده: `git bisect run ./test.sh`.
+
+      في الآخر `git bisect reset` يرجعك مكانك.
+  - h: Git Hooks
+    md: |
+      سكريبتات بتشتغل لوحدها عند أحداث معينة. أشهرها `pre-commit`: لو رجع غير صفر، الـ Commit بيتلغي.
+
+      مكانها `.git/hooks/` ودي **مش** بتتبعت مع المشروع. عشان الفريق كله يستخدمها حطها في فولدر عادي وكل واحد يشغل `git config core.hooksPath .githooks`، أو استخدموا أداة زي pre-commit.
+
+      الـ Hook بيتعدى بـ `--no-verify`، فهو تنبيه سريع. الفحص الإجباري مكانه الـ CI.
+  - h: README بيشتغل
+    md: |
+      5 حاجات بس:
+
+      1. المشروع بيعمل إيه، في سطر.
+      2. صورة أو مخرج.
+      3. أوامر التشغيل، وتكون اتجربت على جهاز نضيف.
+      4. الرسم: مين بيكلم مين.
+      5. اتعلمت إيه، أو قرار أخدته وليه. ده اللي بيميزك.
+  - h: شكل حسابك
+    md: |
+      - 3 مشاريع كاملة أحسن من 30 فولدر فاضي. استخدم Pin.
+      - Commits برسايل مفهومة. حد هيبص عليها فعلًا.
+      - Repository بنفس اسم المستخدم فيه README بيظهر في صفحتك.
+      - دور على أسرار قديمة قبل ما تخلي أي حاجة عامة.
+    diagram:
+      type: tree
+      title: شكل مشروع مرتب
+      text: |
+        my-project/
+        ├── .github/workflows/ci.yml
+        ├── .gitignore
+        ├── README.md
+        ├── LICENSE
+        ├── docs/architecture.md
+        ├── src/
+        └── tests/
+commands:
+  - c: git bisect
+    ex: git bisect start HEAD v1.0.0
+    d: بيبدأ البحث، الخربان الأول وبعده السليم.
+  - c: git bisect run
+    ex: git bisect run bash test.sh
+    d: بيكمل البحث لوحده بنتيجة السكريبت.
+  - c: git log -S
+    ex: git log -S "password" --oneline --all
+    d: كل Commit ضاف أو شال النص ده. مفيد تدور على أسرار.
+  - c: git shortlog
+    ex: git shortlog -sn
+    d: عدد Commits لكل شخص.
+lab:
+  title: 3 مشاريع في درس
+  goal: "تحقيق في تاريخ فيه 40 Commit، و Hook بيمنع الأسرار، ومشروع متكامل جاهز يترفع."
+  tools: [WSL Ubuntu]
+  needs: [دروس Git من 1 لـ 11]
+  minutes: 45
+  steps:
+    - do: "المشروع 1: اعمل تاريخ فيه 40 Commit، وواحد فيهم خرب الحساب."
+      cmd: |
+        mkdir -p ~/git-projects/mystery && cd ~/git-projects/mystery && git init -q
+        BAD=$((RANDOM % 25 + 8))
+        echo 'echo $(( $1 + $2 ))' > add.sh
+        for i in $(seq 40); do
+          echo "note $i" >> log.txt
+          [ $i -eq $BAD ] && echo 'echo $(( $1 - $2 ))' > add.sh
+          git add . && git commit -qm "Update number $i"
+          [ $i -eq 1 ] && git tag v1.0.0
+        done
+        bash add.sh 5 3
+      explain: "`RANDOM` بيختار رقم عشوائي، فأنت نفسك مش عارف أنهي واحد."
+      expect: "`2`، والمفروض 8."
+    - do: خلي bisect يلاقيه.
+      cmd: |
+        git bisect start HEAD v1.0.0 > /dev/null
+        git bisect run bash -c '[ "$(bash add.sh 5 3)" = 8 ]' | grep "first bad commit"
+        git show --stat --oneline refs/bisect/bad | head -n 3
+        git bisect log | grep -c "^# good\|^# bad"
+        git bisect reset > /dev/null 2>&1
+        echo "you left it broken on purpose at number $BAD"
+      explain: "السكريبت الصغير بيرجع 0 لو الناتج 8. وعدد الخطوات حوالي 6 بدل 40."
+      expect: "`... is the first bad commit`، والرقم فيه نفس الرقم اللي في آخر سطر."
+    - do: "المشروع 2: Hook بيمنع الأسرار."
+      cmd: |
+        mkdir -p ~/git-projects/portfolio/.githooks && cd ~/git-projects/portfolio && git init -q
+        cat > .githooks/pre-commit <<'EOF'
+        #!/bin/bash
+        # stops a commit that adds something that looks like a secret
+        found=$(git diff --cached -U0 -- . ':!.githooks' | grep -E '^\+' | grep -nE 'AKIA[0-9A-Z]{16}|-----BEGIN .*PRIVATE KEY-----|(password|secret|token)[[:space:]]*[:=][[:space:]]*["'"'"'][^"'"'"'$]{6,}')
+        if [ -n "$found" ]; then
+          echo "commit stopped, this looks like a secret:"; echo "$found"
+          exit 1
+        fi
+        EOF
+        chmod +x .githooks/pre-commit
+        git config core.hooksPath .githooks
+        echo 'password = "SuperSecret123"' > config.py
+        git add . && git commit -m "Add config"; echo "exit: $?"
+      explain: "بيبص على السطور الجديدة بس (`git diff --cached`)، ويدور على أشكال معروفة. وبيستثني فولدر الـ Hooks نفسه عشان الأشكال مكتوبة جواه."
+      expect: "`commit stopped, this looks like a secret` و `exit: 1`."
+    - do: صلحها بالطريقة الصح.
+      cmd: |
+        printf 'import os\npassword = os.environ["DB_PASSWORD"]\n' > config.py
+        printf 'DB_PASSWORD=\n' > .env.example
+        printf '.env\n__pycache__/\n' > .gitignore
+        git add . && git commit -qm "Read the password from the environment" && git log --oneline
+      explain: "الكود بيقول محتاج إيه، والقيمة نفسها بره Git."
+      expect: "Commit واحد نجح."
+    - do: "المشروع 3: كمله لحد ما يبقى جاهز يتعرض."
+      cmd: |
+        mkdir -p tests .github/workflows
+        cat > tests/test.sh <<'EOF'
+        #!/bin/bash
+        set -e
+        python3 -m py_compile config.py
+        DB_PASSWORD=x python3 -c "import config; assert config.password == 'x'"
+        python3 -c "import config" 2>/dev/null && { echo "should fail without DB_PASSWORD"; exit 1; }
+        echo "all tests passed"
+        EOF
+        cat > .github/workflows/ci.yml <<'EOF'
+        name: CI
+        on: [push, pull_request]
+        permissions:
+          contents: read
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            timeout-minutes: 5
+            steps:
+              - uses: actions/checkout@v5
+              - run: bash tests/test.sh
+        EOF
+        cat > README.md <<'EOF'
+        # Safe config
+
+        A small Python app that never keeps a secret in Git.
+
+        ## Run
+
+            cp .env.example .env      # then fill it in
+            set -a; . ./.env; set +a
+            python3 -c "import config; print('ready')"
+
+        ## Decisions
+
+        - Secrets come from the environment, so the same code runs everywhere.
+        - A pre-commit hook gives a fast warning. CI is the real gate.
+        EOF
+        bash tests/test.sh
+        git add . && git commit -qm "Add tests, CI and a README" && git tag -a v1.0.0 -m "First public version"
+        git status -sb && git ls-files
+      explain: "ده الهيكل اللي هتكرره في كل مشروع بعد كده، من Docker لحد Kubernetes."
+      expect: "`all tests passed`، و 7 ملفات من غير أي سر."
+    - do: "ارفعه على GitHub كـ Public، واعمل Release من الـ Tag، وثبته في صفحتك بـ Customize your pins."
+      where: المتصفح و Ubuntu
+      explain: "قبلها شغل `git log -S password --all --oneline` وتأكد إن مفيش باسورد حقيقي في التاريخ."
+  verify: "ادي لينك المشروع لصاحبك وخليه يشغله من الـ README بس من غير ما يسألك."
+  troubleshooting:
+    - p: "`git bisect` وقف وأنت في نصه."
+      s: "`git bisect reset` بيرجعك لفرعك، وابدأ تاني."
+    - p: "الـ Hook مش بيشتغل."
+      s: "اتأكد من `git config core.hooksPath` وإن الملف عليه `chmod +x`."
+  extra: "ضيف للـ CI خطوة بتشغل نفس فحص الأسرار، عشان اللي يتعدى الـ Hook يتمسك."
+  cleanup: |
+    ```Ubuntu
+    rm -rf ~/git-projects/mystery
+    ```
+mistakes:
+  - m: "تخلي مشروع قديم Public من غير ما تراجع تاريخه."
+    fix: "`git log -S` على كلمات زي password و key، أو أداة زي gitleaks. ولو لقيت حاجة غيرها الأول."
+  - m: README مكتوب فيه "TODO".
+    fix: "5 سطور صح أحسن. جربهم على جهاز نضيف أو Container."
+summary:
+  - bisect بيلاقي السبب في خطوات قليلة.
+  - الـ Hook تنبيه سريع، والـ CI هو البوابة.
+  - README الكويس حد غريب يقدر يشغل منه.
+  - 3 مشاريع كاملة أقوى من 30 ناقصين.
+terms:
+  - { t: Bisect, ar: "بحث بالنص في التاريخ عن أول Commit خربان." }
+  - { t: Hook, ar: "سكريبت بيشتغل مع حدث في Git." }
+  - { t: Portfolio, ar: "مشاريعك اللي بتثبت مهارتك." }
+quiz:
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: "بين الإصدار السليم والخربان 1,000 Commit. bisect محتاج كام خطوة تقريبًا؟"
+    options: ["10", "1000", "500", "100"]
+    explain: 2 أس 10 بـ 1024.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: "زميلك بيعدي الـ Hook بـ `--no-verify`. إزاي تضمن إن مفيش أسرار تدخل main؟"
+    options: [نفس الفحص في CI وإجباري قبل الدمج, تمنعه من Git, تمسح الـ Hook, تثق فيه]
+    explain: الـ Hook على جهازه، وهو اللي متحكم فيه.
+  - kind: tf
+    level: 1
+    ref: 1
+    q: "الملفات اللي في `.git/hooks/` بتتبعت مع `git push`."
+    answer: false
+    explain: "عشان كده بنستخدم `core.hooksPath` وفولدر عادي."
+  - kind: order
+    level: 1
+    ref: 0
+    q: رتب استخدام bisect.
+    items: [git bisect start, حدد الخربان والسليم, جرب وقول good أو bad, git bisect reset]
+    explain: والـ reset متنسهوش.
+  - kind: command
+    level: 2
+    ref: 3
+    q: "اكتب أمر يعرض كل Commit، في كل الفروع، ضاف أو شال كلمة `API_KEY`، سطر لكل واحد."
+    accept: ["git log -S API_KEY --oneline --all", "git log -S \"API_KEY\" --oneline --all", "git log --all --oneline -S API_KEY", "git log --oneline --all -S API_KEY", "git log -S API_KEY --all --oneline", "git log --all --oneline -S \"API_KEY\"", "git log -S\"API_KEY\" --oneline --all"]
+    explain: "`-S` بتدور في محتوى التغييرات مش في الرسايل."
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: أهم حاجة في README لمشروع Portfolio؟
+    options: [أوامر تشغيل شغالة وسبب القرارات, عدد كبير من الشارات, لوجو, تاريخ حياتك]
+    explain: بيثبت إنه بيشتغل وإنك فاهم.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: لقيت مفتاح AWS في Commit قديم في Repository عام. أول حاجة؟
+    options: [تلغي المفتاح من AWS, تمسح السطر, تخلي الـ Repository خاص وخلاص, تعمل rebase]
+    explain: فيه برامج بتلف على GitHub وبتلاقي المفاتيح في دقايق.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: "`git bisect run ./test.sh` بيعرف السليم إزاي؟"
+    options: [السكريبت رجع Exit Code 0, فيه كلمة ok, الملف اسمه test, بيسألك كل مرة]
+    explain: ورقم 125 معناه عدي الـ Commit ده.
+exercise:
+  q: "اعمل خطة لـ 3 مشاريع في الـ Portfolio بتاعك من اللي هتتعلمه في التطبيق: اسم كل واحد، والمشكلة اللي بيحلها، والأدوات، وإزاي حد يجربه."
+  answer: |
+    مثال تقدر تعدل عليه:
+
+    1. **linux-server-setup:** سكريبت بيجهز سيرفر Ubuntu من الصفر (مستخدم، SSH، Firewall، تحديثات). Bash و CI فيه shellcheck. بيتجرب بـ Docker.
+    2. **shop-compose:** تطبيق و Database و Nginx بـ Docker Compose، ومعاه نسخ احتياطي واختبار رجوع. بيتجرب بأمر واحد.
+    3. **full-pipeline:** نفس التطبيق بـ GitHub Actions بيبني Image ويفحصها وينشرها على Kubernetes محلي.
+
+    كل واحد مبني على اللي قبله، وده بيبان في المقابلة كقصة مش كقايمة.
+sources:
+  - { t: "git-bisect", url: "https://git-scm.com/docs/git-bisect" }
+  - { t: "Pro Git: Git Hooks", url: "https://git-scm.com/book/en/v2/Customizing-Git-Git-Hooks" }

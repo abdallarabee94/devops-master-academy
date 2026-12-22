@@ -1,0 +1,274 @@
+id: net-11
+title: HTTP، لغة الويب
+en: HTTP
+level: beginner
+minutes: 25
+topics: [HTTP]
+prereqs: [net-08, net-09]
+objectives:
+  - تقرا طلب ورد HTTP وتفهم كل سطر
+  - تستخدم الـ Methods صح
+  - تعرف من رقم الـ Status مين الغلطان
+  - تستخدم curl في تشخيص أي API
+simple: |
+  أنت في مطعم. بتقول للجرسون: "عاوز المنيو" أو "عاوز أطلب كشري". ده **الطلب**، وفيه الفعل والحاجة اللي عاوزها.
+
+  الجرسون يرجع يقول: "اتفضل"، أو "الصنف ده مش عندنا"، أو "المطبخ ولع". ده **الرد**، وأوله رقم بيلخص اللي حصل.
+why: |
+  كل API وكل Dashboard وكل Webhook بيتكلم HTTP. لو بتقرا الـ Status صح هتعرف في ثانية المشكلة عند العميل ولا عند السيرفر ولا في النص.
+where: |
+  - فحص صحة الخدمات (Health Checks).
+  - قراية Logs بتاعة Nginx.
+  - توصيل GitHub بـ CI عن طريق Webhook.
+example: |
+  التنبيهات اشتغلت: "الموقع واقع". الـ Load Balancer كان بيفحص `/` ومستني 200، والمطور عمل تحويل من `/` لـ `/home` فبقى يرجع 302. السيرفرات كلها اتشالت من الخدمة وهي سليمة. اتعمل مسار `/health` مخصوص بيرد 200 دايمًا.
+sections:
+  - h: شكل الطلب
+    md: |
+      HTTP نص عادي ممكن تقراه بعينك:
+
+      ```
+      POST /api/users HTTP/1.1
+      Host: academy.test
+      Content-Type: application/json
+      Authorization: Bearer abc123
+
+      {"name": "Sara"}
+      ```
+
+      - السطر الأول: الـ **Method** والمسار والإصدار.
+      - **Headers:** معلومات عن الطلب.
+      - سطر فاضي، وبعده الـ **Body** لو فيه بيانات.
+  - h: الـ Methods
+    md: |
+      الفعل بيقول نيتك إيه.
+    diagram:
+      type: table
+      title: مين بيعمل إيه
+      head: [Method, المعنى, لو اتكرر]
+      rows:
+        - [GET, هات بيانات, مفيش ضرر]
+        - [POST, اعمل حاجة جديدة, ممكن يعملها مرتين]
+        - [PUT, استبدل الحاجة كلها, نفس النتيجة]
+        - [PATCH, عدل جزء, حسب التطبيق]
+        - [DELETE, امسح, نفس النتيجة]
+        - [HEAD, الـ Headers بس, مفيش ضرر]
+  - h: أرقام الرد
+    md: |
+      أول رقم بيقولك تبص فين:
+
+      - **2xx تمام:** 200 OK، و 201 اتعمل، و 204 تمام ومفيش محتوى.
+      - **3xx روح مكان تاني:** 301 دايم، و 302 مؤقت، و 304 النسخة اللي عندك لسه صالحة.
+      - **4xx غلط من العميل:** 400 طلب مش مفهوم، و 401 مش معرف نفسك، و 403 عارفينك بس ممنوع، و 404 مش موجود، و 429 طلبات كتير.
+      - **5xx غلط من السيرفر:** 500 التطبيق وقع في خطأ، و 502 الـ Proxy وصل للتطبيق وأخد رد غلط أو مفيش حد هناك، و 503 مش متاح دلوقتي، و 504 التطبيق اتأخر.
+  - h: Headers هتقابلها كل يوم
+    md: |
+      - **Host:** اسم الموقع. من خلاله سيرفر واحد بيشغل 50 موقع على نفس الـ IP.
+      - **Content-Type:** نوع البيانات، زي `application/json`.
+      - **Authorization:** الـ Token أو بيانات الدخول.
+      - **Cache-Control:** يتخزن ولا لأ وقد إيه.
+      - **Set-Cookie:** السيرفر بيطلب من المتصفح يفتكر حاجة.
+      - **X-Forwarded-For:** عنوان العميل الحقيقي لما فيه Proxy في النص.
+
+      HTTP نفسه **Stateless**، يعني بينساك بعد كل طلب. الـ Cookies والـ Tokens هما اللي بيفكروه بيك.
+  - h: الإصدارات
+    md: |
+      - **HTTP/1.1:** نص، وطلب ورا طلب على نفس الاتصال.
+      - **HTTP/2:** طلبات كتير مع بعض على اتصال TCP واحد.
+      - **HTTP/3:** نفس الفكرة بس فوق UDP، ببروتوكول اسمه **QUIC**. أحسن على شبكات الموبايل. محتاج UDP 443 مفتوح.
+
+      الـ Methods والأرقام والـ Headers زي ما هي في التلاتة.
+commands:
+  - c: curl -I
+    ex: curl -I https://example.com
+    d: الـ Headers بس، بطلب HEAD.
+  - c: curl -v
+    ex: curl -v http://localhost:8000/
+    d: "الطلب (`>`) والرد (`<`) بالتفصيل."
+  - c: curl -X POST
+    ex: "curl -X POST -H 'Content-Type: application/json' -d '{\"name\":\"Sara\"}' http://localhost:8000/users"
+    d: بيبعت بيانات JSON.
+  - c: curl -w
+    ex: curl -s -o /dev/null -w "%{http_code} %{time_total}s\n" https://example.com
+    d: رقم الرد والوقت بس. مثالي للـ Scripts.
+  - c: curl -L
+    ex: curl -L http://example.com
+    d: بيمشي ورا التحويلات 301 و 302.
+lab:
+  title: كلم سيرفر HTTP بإيدك
+  goal: هتشغل API صغير، وتبعت له طلب مكتوب بإيدك حرف حرف، وبعدها بـ curl، وتشوف كل عيلة من الأرقام.
+  tools: [WSL Ubuntu]
+  minutes: 25
+  steps:
+    - do: اكتب API صغير بـ Python.
+      cmd: |
+        sudo apt install -y curl netcat-openbsd > /dev/null
+        mkdir -p ~/http-lab && cd ~/http-lab
+        cat > api.py <<'EOF'
+        import json
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+
+        USERS = [{"id": 1, "name": "Omar"}]
+
+        class Api(BaseHTTPRequestHandler):
+            def answer(self, code, data=None, **headers):
+                body = b"" if data is None else json.dumps(data).encode()
+                self.send_response(code)
+                for k, v in headers.items():
+                    self.send_header(k, v)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):
+                if self.path == "/health": self.answer(200, {"ok": True})
+                elif self.path == "/users": self.answer(200, USERS)
+                elif self.path == "/old": self.answer(301, Location="/users")
+                elif self.path == "/crash": self.answer(500, {"error": "database down"})
+                elif self.path == "/admin":
+                    ok = self.headers.get("Authorization") == "Bearer secret123"
+                    self.answer(200 if ok else 401, {"admin": ok})
+                else: self.answer(404, {"error": "not found"})
+
+            def do_POST(self):
+                raw = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                try: user = {"id": len(USERS) + 1, "name": json.loads(raw)["name"]}
+                except (ValueError, KeyError, TypeError): return self.answer(400, {"error": "name is required"})
+                USERS.append(user)
+                self.answer(201, user)
+
+        HTTPServer(("127.0.0.1", 8000), Api).serve_forever()
+        EOF
+        python3 api.py 2> access.log &
+        sleep 1
+      explain: "مش مطلوب تفهم الكود كله دلوقتي. بص على `do_GET` و `do_POST`: كل مسار بيرجع رقم مختلف."
+    - do: اكتب الطلب بإيدك من غير curl.
+      cmd: |
+        printf 'GET /users HTTP/1.1\r\nHost: academy.test\r\nConnection: close\r\n\r\n' | nc 127.0.0.1 8000
+      explain: "`\\r\\n` نهاية السطر في HTTP، والسطر الفاضي معناه الطلب خلص."
+      expect: "`HTTP/1.0 200 OK`، وبعد السطر الفاضي `[{\"id\": 1, \"name\": \"Omar\"}]`."
+    - do: ضيف مستخدم بـ POST، وجرب تنسى الاسم.
+      cmd: |
+        curl -s -w " -> %{http_code}\n" -H "Content-Type: application/json" -d '{"name":"Sara"}' http://127.0.0.1:8000/users
+        curl -s -w " -> %{http_code}\n" -H "Content-Type: application/json" -d '{}' http://127.0.0.1:8000/users
+        curl -s http://127.0.0.1:8000/users; echo
+      explain: "`-d` بتخلي curl يبعت POST لوحده."
+      expect: "`-> 201`، وبعدها `-> 400`، وبعدها القايمة فيها Omar و Sara."
+    - do: لف على باقي الأرقام.
+      cmd: |
+        for p in /health /old /nothing /crash /admin; do
+          curl -s -o /dev/null -w "$p %{http_code}\n" http://127.0.0.1:8000$p
+        done
+      explain: "`-o /dev/null` بترمي المحتوى، ومش عاوزين غير الرقم."
+      expect: "200 و 301 و 404 و 500 و 401 بالترتيب."
+    - do: امشي ورا التحويل، وادخل صفحة admin.
+      cmd: |
+        curl -s -L -o /dev/null -w "%{num_redirects} redirect, final %{http_code}\n" http://127.0.0.1:8000/old
+        curl -s -H "Authorization: Bearer secret123" http://127.0.0.1:8000/admin; echo
+      explain: "من غير `-L` كان curl هيقف عند 301."
+      expect: "`1 redirect, final 200` و `{\"admin\": true}`."
+    - do: اقرا الـ Log زي ما هتعمل على سيرفر حقيقي.
+      cmd: |
+        grep -c '" 200' access.log
+        grep -E '" (4|5)[0-9]{2}' access.log
+      explain: الأمر التاني بيطلع الأخطاء بس.
+      expect: "سطور فيها 400 و 404 و 500 و 401."
+  verify: "لو الـ Monitoring قالك عدد 5xx زاد وعدد 4xx ثابت، تكلم مين: المستخدمين ولا فريق التطبيق؟"
+  troubleshooting:
+    - p: "`Address already in use`"
+      s: "نسخة قديمة شغالة. `pkill -f api.py` وشغل تاني."
+    - p: "`nc` فضل مستني ومرجعش."
+      s: "اتأكد إن `\\r\\n\\r\\n` موجودة في آخر النص."
+  extra: "جرب `curl -v` على `/users` وحدد السطور اللي بتبدأ بـ `>` واللي بتبدأ بـ `<`."
+  cleanup: |
+    ```Ubuntu
+    pkill -f api.py
+    rm -r ~/http-lab
+    ```
+mistakes:
+  - m: "تخلي الـ API يرجع 200 وجواه `error`."
+    fix: "رجع الرقم الصح. الـ Load Balancer والمراقبة بيبصوا على الرقم مش على النص."
+  - m: تلخبط بين 401 و 403.
+    fix: "401 معرفناكش، ادخل الأول. و 403 عارفينك ومش مسموح لك."
+summary:
+  - الطلب فيه Method ومسار و Headers و Body.
+  - "2 تمام، و 3 تحويل، و 4 غلط العميل، و 5 غلط السيرفر."
+  - "502 و 504 معناهم إن الـ Proxy شغال والمشكلة وراه."
+  - HTTP بينساك بعد كل طلب، والـ Cookies والـ Tokens بيفكروه.
+terms:
+  - { t: Method, ar: "الفعل، زي GET و POST." }
+  - { t: Header, ar: "معلومة عن الطلب أو الرد." }
+  - { t: Stateless, ar: "كل طلب مستقل ومفيش ذاكرة بينهم." }
+  - { t: Health Check, ar: "مسار بيتفحص كل شوية عشان نعرف الخدمة شغالة." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: المستخدم فتح لينك مش موجود. أنهي رقم؟
+    options: ["404", "500", "200", "301"]
+    explain: غلط من ناحية الطلب، والسيرفر سليم.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: "Nginx بيرد 502. تبدأ منين؟"
+    options: [التطبيق اللي ورا Nginx, متصفح المستخدم, الـ DNS, سرعة النت]
+    explain: Nginx نفسه شغال وهو اللي رد.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: طلب POST لعمل أوردر اتقطع النت قبل الرد. ليه إعادة إرساله خطر؟
+    options: [ممكن يعمل أوردرين, السيرفر هيقفل, الشهادة هتنتهي, مفيش خطر]
+    explain: "الحل Idempotency Key، رقم فريد للطلب عشان السيرفر يعرف التكرار."
+  - kind: tf
+    level: 1
+    ref: 3
+    q: "سيرفر بـ IP واحد يقدر يشغل أكتر من موقع."
+    answer: true
+    explain: بيفرق بينهم من الـ Host Header.
+  - kind: command
+    level: 1
+    ref: 0
+    q: "اكتب أمر يجيب الـ Headers بس من `https://example.com`."
+    accept: ["curl -I https://example.com", "curl --head https://example.com", "curl -I https://example.com/", "curl -sI https://example.com"]
+    explain: "`-I` بتبعت HEAD."
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: "API بيرد `429`. معناها إيه وتعمل إيه؟"
+    options: [طلبات كتير، هدي واستنى شوية, السيرفر واقع، كلم الدعم, الصفحة اتمسحت, الـ Token غلط]
+    explain: "كتير بيبعتوا Header اسمه `Retry-After` فيه المدة."
+  - kind: code
+    level: 2
+    ref: 0
+    q: إيه الغلط في الطلب ده؟
+    code: |
+      curl -X POST -d '{"name":"Ali"}' http://localhost:8000/users
+      # الـ API بيرد: 415 Unsupported Media Type
+    options: ["ناقص `-H 'Content-Type: application/json'`", "لازم GET", "البورت غلط", "ناقص `-L`"]
+    explain: "curl مع `-d` بيبعت نوع Form بشكل افتراضي."
+  - kind: fill
+    level: 2
+    ref: 4
+    q: HTTP/3 شغال فوق أنهي بروتوكول من طبقة 4؟
+    accept: [UDP, udp]
+    explain: عن طريق QUIC.
+exercise:
+  q: "اكتب سكريبت Bash يفحص قايمة عناوين ويطبع OK لو الرد 2xx أو 3xx، و FAIL غير كده، ويرجع Exit Code يساوي 1 لو فيه أي فشل."
+  hint: "`curl -s -o /dev/null -m 5 -w '%{http_code}'`"
+  answer: |
+    ```bash
+    #!/bin/bash
+    bad=0
+    for url in "$@"; do
+      code=$(curl -s -o /dev/null -m 5 -w '%{http_code}' "$url")
+      if [[ $code =~ ^[23] ]]; then echo "OK   $code $url"
+      else echo "FAIL $code $url"; bad=1; fi
+    done
+    exit $bad
+    ```
+
+    لو السيرفر مردش خالص، الرقم هيطلع `000` وهيتحسب FAIL. والـ Exit Code مهم عشان الـ CI أو Cron يعرف إن فيه مشكلة.
+sources:
+  - { t: "HTTP (MDN)", url: "https://developer.mozilla.org/en-US/docs/Web/HTTP" }
+  - { t: "RFC 9110: HTTP Semantics", url: "https://www.rfc-editor.org/rfc/rfc9110" }

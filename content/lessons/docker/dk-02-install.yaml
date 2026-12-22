@@ -1,0 +1,202 @@
+id: dk-02
+title: تسطيب Docker وفهم مكوناته
+en: Docker architecture and installation
+level: beginner
+minutes: 30
+topics: [Docker Architecture, Docker Installation, Docker Desktop]
+objectives:
+  - تفهم Client و Daemon و Registry بيتكلموا إزاي
+  - تختار بين Docker Desktop و Docker Engine
+  - تسطب وتتأكد إن كل حاجة شغالة
+  - تفهم ليه عضوية مجموعة docker زي root
+simple: |
+  فكر في مطعم. **الأمر docker** هو الجرسون اللي بياخد طلبك. و **Docker Daemon** المطبخ اللي بيشتغل فعلًا. و **Docker Hub** المخزن اللي بييجي منه المكونات.
+
+  أنت بتكلم الجرسون بس. لو المطبخ قافل، الجرسون هيقولك "مش قادر أوصل للمطبخ"، ودي أشهر رسالة هتقابلك.
+why: |
+  لما تعرف مين بيعمل إيه، رسايل الخطأ بتبقى واضحة. "Cannot connect to the Docker daemon" مشكلة مطبخ. "pull access denied" مشكلة مخزن. "no such container" مشكلة في طلبك أنت.
+where: |
+  - جهازك: Docker Desktop أو Engine جوه WSL.
+  - السيرفر: Docker Engine من غير واجهة.
+  - CI: Engine جاهز على الـ Runner.
+example: |
+  شركة فيها 300 موظف سطبت Docker Desktop لكل الناس على إنه مجاني. الترخيص مجاني للشركات اللي أقل من 250 موظف **و** إيراداتها أقل من 10 مليون دولار. حولوا أجهزة المبرمجين لـ Docker Engine جوه WSL، وهو مفتوح المصدر.
+sections:
+  - h: مين بيكلم مين؟
+    md: |
+      1. بتكتب `docker run nginx`.
+      2. الـ **Client** بيبعت الطلب للـ **Daemon** (dockerd) على ملف `/var/run/docker.sock`.
+      3. الـ Daemon مش لاقي الـ Image، فبينزلها من **Registry**، والافتراضي Docker Hub.
+      4. بيسلم التشغيل لـ **containerd**، وده بيستخدم **runc** اللي بيعمل الـ Namespaces و cgroups.
+    diagram:
+      type: flow
+      items:
+        - { t: docker CLI, s: بيبعت الطلب }
+        - { t: dockerd, s: بيدير كل حاجة }
+        - { t: Registry, s: مصدر الـ Images }
+        - { t: containerd و runc, s: بيشغلوا الـ Container }
+  - h: Desktop ولا Engine؟
+    md: |
+      اختار **واحد بس**. الاتنين مع بعض بيعملوا تعارض، وتوثيق Docker نفسه بيقول تشيل أي Engine جوه WSL قبل Desktop.
+    diagram:
+      type: table
+      head: [النقطة, Docker Desktop, Docker Engine في WSL]
+      rows:
+        - [الواجهة, فيه برنامج وشاشة, أوامر بس]
+        - [الترخيص, مجاني للاستخدام الشخصي والتعليم والشركات الصغيرة, مفتوح المصدر]
+        - [التسطيب, Installer على Windows, أوامر apt]
+        - [زي السيرفر الحقيقي, قريب, نفس الشيء بالظبط]
+  - h: تسطيب Docker Desktop
+    md: |
+      1. نزله من صفحة التسطيب الرسمية (اللينك في المصادر).
+      2. وأنت بتسطب اختار **Use WSL 2 instead of Hyper-V**.
+      3. افتحه من قايمة Start ووافق على الاتفاقية بعد ما تقراها.
+      4. **Settings** وبعدها **Resources** وبعدها **WSL Integration**، واتأكد إن Ubuntu مفعلة، واضغط **Apply**.
+
+      المتطلبات في التوثيق: Windows 11 إصدار 23H2 أو أحدث، و 8 جيجا RAM، و WSL 2.1.5 أو أحدث، و Virtualization مفعلة.
+
+      لو اخترت الطريق ده، ابدأ الـ Lab من خطوة التأكد.
+  - h: مجموعة docker = صلاحيات root
+    md: |
+      الـ Daemon شغال كـ root، وأي حد يقدر يكلمه يقدر يطلب منه يركب `/` كله جوه Container ويعدل فيه. عشان كده `usermod -aG docker` معناها إنك اديت الشخص ده root فعليًا.
+
+      على جهازك عادي ومريح. على سيرفر إنتاج، فكر مرتين مين في المجموعة دي.
+commands:
+  - c: docker version
+    d: "إصدار الـ Client والـ Server. لو Server مش ظاهر يبقى الـ Daemon مش شغال."
+  - c: docker info
+    d: تفاصيل الـ Daemon. عدد الـ Containers والـ Images وطريقة التخزين.
+  - c: docker run hello-world
+    d: أصغر اختبار إن كل السلسلة شغالة.
+  - c: docker context ls
+    d: "بيعرض الـ Daemon اللي الأمر بيكلمه. مفيد لو عندك أكتر من واحد."
+lab:
+  title: من صفر لـ hello-world
+  goal: هتسطب Docker Engine من المستودع الرسمي جوه WSL، وتتأكد من كل حلقة في السلسلة.
+  tools: [WSL Ubuntu مع systemd]
+  needs: [حوالي 1 جيجا مساحة, "لو عندك Docker Desktop شغال ابدأ من خطوة التأكد"]
+  minutes: 25
+  steps:
+    - do: ضيف مفتاح Docker الرسمي ومستودعه.
+      cmd: |
+        sudo apt update
+        sudo apt install -y ca-certificates curl
+        sudo install -m 0755 -d /etc/apt/keyrings
+        sudo curl -fsSL https://download.docker.com/linux/ubuntu/gpg -o /etc/apt/keyrings/docker.asc
+        sudo chmod a+r /etc/apt/keyrings/docker.asc
+        sudo tee /etc/apt/sources.list.d/docker.sources <<EOF
+        Types: deb
+        URIs: https://download.docker.com/linux/ubuntu
+        Suites: $(. /etc/os-release && echo "${UBUNTU_CODENAME:-$VERSION_CODENAME}")
+        Components: stable
+        Architectures: $(dpkg --print-architecture)
+        Signed-By: /etc/apt/keyrings/docker.asc
+        EOF
+        sudo apt update
+      explain: نفس فكرة المستودع الخارجي من درس APT. مفتاح، وبعده ملف المصدر، وبعده تحديث القايمة.
+      expect: "سطر فيه `download.docker.com` من غير أخطاء توقيع."
+    - do: سطب المكونات.
+      cmd: sudo apt install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+      explain: "ce هو الـ Daemon، و cli الأمر، و containerd المشغل، و buildx للبناء، و compose لتشغيل أكتر من خدمة."
+    - do: خلي مستخدمك يستخدم docker من غير sudo.
+      cmd: |
+        sudo usermod -aG docker "$USER"
+        getent group docker
+      explain: "اقفل Terminal الـ Ubuntu وافتحها تاني عشان العضوية تشتغل. لو لسه، من PowerShell اكتب `wsl --shutdown` وافتح Ubuntu."
+      expect: "`docker:x:...` واسمك في الآخر."
+    - do: خطوة التأكد. من Terminal جديدة.
+      cmd: |
+        docker version
+        docker compose version
+      explain: لازم تشوف قسمين، Client و Server.
+      expect: "`Server: Docker Engine` أو `Docker Desktop`، وإصدار Compose."
+    - do: جرب السلسلة كلها.
+      cmd: docker run --rm hello-world
+      explain: "نزل Image، وعمل Container، واشتغل، وطبع، ووقف. `--rm` بيمسحه بعد ما يخلص."
+      expect: "`Hello from Docker!`"
+    - do: اتأكد إن الـ Daemon بيقوم لوحده.
+      cmd: systemctl is-enabled docker containerd
+      explain: "مع Docker Desktop مش هتلاقي الخدمة دي، لأن البرنامج هو اللي بيديرها."
+      expect: "`enabled` مرتين."
+  verify: "`docker version` بيعرض Server من غير sudo، و hello-world طبع رسالته."
+  troubleshooting:
+    - p: "`permission denied while trying to connect to the Docker daemon socket`"
+      s: "لسه مش في المجموعة في الجلسة دي. اقفل وافتح، واتأكد بـ `id`."
+    - p: "`Cannot connect to the Docker daemon`"
+      s: "`sudo systemctl start docker`، أو افتح Docker Desktop. واتأكد إن systemd مفعل في WSL."
+    - p: "`toomanyrequests` وأنت بتنزل."
+      s: "وصلت حد Docker Hub: 100 pull كل 6 ساعات من غير حساب، و 200 بحساب مجاني. استنى أو اعمل `docker login`."
+  extra: "وقف الـ Daemon بـ `sudo systemctl stop docker docker.socket`، وشغل `docker ps`، واحفظ شكل الرسالة، وبعدها رجعه."
+mistakes:
+  - m: تسطب Docker Desktop و Docker Engine مع بعض.
+    fix: "اختار واحد. `docker context ls` بيوريك بتكلم مين."
+  - m: "تسطب بـ `sudo apt install docker.io` وتستغرب إن الإصدار قديم أو compose ناقص."
+    fix: ده إصدار Ubuntu. المستودع الرسمي هو اللي فيه الأحدث.
+summary:
+  - "CLI بيطلب، و dockerd بينفذ، و Registry بيخزن."
+  - اختار Desktop أو Engine، مش الاتنين.
+  - مجموعة docker صلاحيتها زي root.
+  - "`docker version` أول اختبار، و hello-world تاني اختبار."
+terms:
+  - { t: Docker Daemon, ar: "الخدمة اللي بتدير الـ Containers، اسمها dockerd." }
+  - { t: Registry, ar: "مخزن الـ Images، زي Docker Hub." }
+  - { t: containerd, ar: "الجزء المسؤول عن تشغيل الـ Containers وتخزين الـ Images." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: مين اللي بيشغل الـ Container فعلًا؟
+    options: [الـ Daemon ومعاه containerd و runc, أمر docker نفسه, Docker Hub, المتصفح]
+    explain: الأمر مجرد Client بيبعت طلب.
+  - kind: scenario
+    level: 1
+    q: "`Cannot connect to the Docker daemon`. أول تصرف؟"
+    options: [تتأكد إن الخدمة أو Docker Desktop شغالين, تعمل حساب جديد على Docker Hub, تمسح الـ Images, تفتح بورت 80]
+    explain: الـ Client شغال بس مفيش حد بيرد عليه.
+  - kind: order
+    level: 1
+    ref: 0
+    q: "رتب اللي بيحصل مع `docker run nginx` لأول مرة."
+    items: [الـ CLI يبعت الطلب, الـ Daemon يدور على الـ Image محليًا, ينزلها من الـ Registry, يعمل Container منها, يشغله]
+    explain: المرة التانية مفيش تنزيل.
+  - kind: tf
+    level: 2
+    ref: 3
+    q: إضافة مستخدم لمجموعة docker حاجة بسيطة مالهاش علاقة بالأمان.
+    answer: false
+    explain: يقدر يوصل لأي ملف على الجهاز عن طريق Container.
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: على سيرفر Linux في الـ Cloud بتسطب إيه؟
+    options: [Docker Engine, Docker Desktop, VirtualBox, WSL]
+    explain: السيرفر مش محتاج واجهة.
+  - kind: scenario
+    level: 2
+    q: "نزلت Docker Desktop، و `docker` جوه Ubuntu بيقول command not found."
+    options: [تفعل WSL Integration لـ Ubuntu من الإعدادات, تسطب Windows من جديد, تشغل PowerShell كـ admin, "`chmod 777`"]
+    explain: "Settings ثم Resources ثم WSL Integration."
+  - kind: command
+    level: 1
+    q: "اكتب الأمر اللي يعرض إصدار الـ Client والـ Server مع بعض."
+    accept: ["docker version"]
+    explain: "`docker --version` بيعرض الـ Client بس."
+  - kind: scenario
+    level: 2
+    q: "`docker` شغال بـ sudo ومن غيره permission denied، وأنت لسه ضايف نفسك للمجموعة. ليه؟"
+    options: [العضوية بتشتغل في جلسة دخول جديدة, المجموعة غلط, لازم Restart للراوتر, Docker محتاج حساب]
+    explain: نفس اللي شفناه في درس المستخدمين.
+exercise:
+  q: "ارسم على ورقة مسار الأمر `docker run -d nginx` من الكيبورد لحد الـ Process، واكتب جنب كل خطوة رسالة الخطأ اللي هتظهر لو وقعت."
+  answer: |
+    1. **CLI:** `docker: command not found` لو مش متسطب.
+    2. **الوصول للـ Socket:** `permission denied ... docker.sock`.
+    3. **الـ Daemon:** `Cannot connect to the Docker daemon`.
+    4. **الـ Registry:** `pull access denied` أو `manifest unknown` أو `toomanyrequests`.
+    5. **التشغيل:** `port is already allocated` أو `exec: ... not found`.
+
+    كل رسالة بتدلك على حلقة واحدة.
+sources:
+  - { t: "Install Docker Desktop on Windows", url: "https://docs.docker.com/desktop/setup/install/windows-install/" }
+  - { t: "Install Docker Engine on Ubuntu", url: "https://docs.docker.com/engine/install/ubuntu/" }
+  - { t: "Docker Hub usage and limits", url: "https://docs.docker.com/docker-hub/usage/" }

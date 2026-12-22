@@ -1,0 +1,257 @@
+id: net-12
+title: HTTPS و TLS، القفل اللي في المتصفح
+en: HTTPS and SSL/TLS
+level: intermediate
+minutes: 30
+topics: [HTTPS, SSL/TLS]
+prereqs: [net-11]
+objectives:
+  - تعرف التشفير بيحمي من إيه ومبيحميش من إيه
+  - تشرح الشهادة ومين بيضمنها
+  - تعمل CA وشهادة وتشغل HTTPS بنفسك
+  - تشخص أشهر 4 أخطاء شهادات
+simple: |
+  عاوز تبعت لصاحبك صندوق ومحدش يفتحه في الطريق. محتاج حاجتين: **قفل** قوي، و**تتأكد إن اللي بيستلم هو صاحبك فعلًا** مش واحد لابس زيه.
+
+  TLS بيعمل الاتنين. التشفير هو القفل، و **الشهادة** هي البطاقة اللي بتثبت إن السيرفر ده فعلًا `bank.com`. والبطاقة لازم تكون من جهة موثوقة، مش مطبوعة في البيت.
+why: |
+  شهادة منتهية بتوقف موقع كامل، وحصلت لشركات كبيرة جدًا. وهي من أسهل الأعطال اللي تتمنع: تجديد تلقائي وتنبيه قبل الميعاد.
+where: |
+  - أي موقع أو API عام.
+  - الاتصال بقاعدة البيانات على الـ Cloud.
+  - بين الخدمات جوه Kubernetes، واسمها mTLS.
+example: |
+  الموقع شغال في المتصفح، وتطبيق الموبايل بيقول `unable to get local issuer certificate`. السيرفر كان بيبعت شهادته من غير الشهادة الوسيطة. المتصفحات بتعرف تكملها لوحدها، ومكتبات تانية لأ. الحل كان ملف `fullchain.pem` بدل `cert.pem`.
+sections:
+  - h: TLS بيحمي من إيه؟
+    md: |
+      - **السرية:** محدش في الطريق يقرا.
+      - **السلامة:** محدش يغير حرف من غير ما يبان.
+      - **الهوية:** اللي بتكلمه هو صاحب الاسم.
+
+      ومبيحميش من:
+
+      - موقع نصاب معاه شهادة سليمة باسمه هو. القفل معناه الاتصال مشفر، مش إن الموقع محترم.
+      - ثغرة في التطبيق نفسه.
+      - معرفة أنت داخل على أنهي موقع. الاسم غالبًا بيبان في أول الاتصال (**SNI**).
+
+      كلمة **SSL** اسم قديم، والمستخدم فعلًا هو **TLS 1.2 و 1.3**.
+  - h: مفتاحين، عام وخاص
+    md: |
+      السيرفر معاه زوج مفاتيح:
+
+      - **Public Key:** جوه الشهادة، وأي حد ياخده.
+      - **Private Key:** عند السيرفر بس. لو اتسرب، أي حد يقدر يمثل إنه أنت.
+
+      أول الاتصال بيستخدموا المفاتيح دي عشان يثبتوا الهوية ويتفقوا على مفتاح مؤقت سريع، وباقي الكلام بيتشفر بيه.
+    diagram:
+      type: flow
+      title: بداية الاتصال
+      items:
+        - { t: TCP, s: "الـ 3 خطوات العادية" }
+        - { t: Hello, s: "العميل: عاوز academy.test" }
+        - { t: الشهادة, s: "السيرفر يبعتها ويثبت معاه المفتاح" }
+        - { t: التأكد, s: "الاسم والتاريخ والجهة" }
+        - { t: مشفر, s: "HTTP عادي جوه القناة" }
+  - h: سلسلة الثقة
+    md: |
+      جهازك فيه قايمة جهات موثوقة اسمها **Root CAs**. الشهادة مقبولة لو قدر يوصل منها لواحدة من القايمة.
+    diagram:
+      type: tree
+      title: مين ضامن مين
+      text: |
+        Root CA            (على جهازك من الأول)
+        └── Intermediate CA (السيرفر لازم يبعتها)
+            └── academy.test (شهادة الموقع)
+  - h: المتصفح بيسأل 4 أسئلة
+    md: |
+      كل سؤال إجابته لأ ليه رسالة خطأ معروفة.
+    diagram:
+      type: table
+      title: من الرسالة للحل
+      head: [السؤال, الرسالة, الحل]
+      rows:
+        - [الاسم مطابق؟, "no alternative certificate subject name matches", "شهادة فيها الاسم ده في SAN"]
+        - [التاريخ صالح؟, "certificate has expired", "جدد، وراجع ساعة السيرفر"]
+        - [الجهة موثوقة؟, "self-signed certificate", "شهادة من CA معروف"]
+        - [السلسلة كاملة؟, "unable to get local issuer", "استخدم fullchain"]
+  - h: شهادات ببلاش
+    md: |
+      **Let's Encrypt** بيدي شهادات مجانية وتلقائية. الأداة `certbot` بتثبت إنك صاحب الدومين بطريقتين:
+
+      - **HTTP-01:** بتحط ملف على موقعك وهو يقراه من بورت 80.
+      - **DNS-01:** بتحط سجل TXT. لازم لشهادات `*.example.com`، ومناسبة لسيرفر مش مفتوح للنت.
+
+      الشهادات مدتها قصيرة وبتقصر مع الوقت، فالتجديد بالإيد مش خطة. لازم يبقى تلقائي ومعاه تنبيه.
+
+      > أوعى تستخدم `curl -k` أو `verify=False` في شغل حقيقي. أنت كده بتلغي سؤال الهوية كله، وأي حد في النص يقدر يقرا.
+commands:
+  - c: openssl s_client
+    ex: openssl s_client -connect example.com:443 -servername example.com </dev/null
+    d: "بيفتح اتصال TLS ويعرض الشهادات اللي السيرفر بعتها."
+  - c: openssl x509
+    ex: openssl x509 -in cert.pem -noout -subject -issuer -dates
+    d: بيقرا الشهادة، لمين ومن مين ولحد امتى.
+  - c: openssl x509 -checkend
+    ex: openssl x509 -in cert.pem -noout -checkend 604800
+    d: هتنتهي خلال أسبوع؟ مفيد في سكريبت تنبيه.
+  - c: curl --cacert
+    ex: curl --cacert ca.crt https://academy.test:8443
+    d: بيثق في CA معين للطلب ده بس.
+lab:
+  title: ابقى أنت جهة الشهادات
+  goal: هتعمل Root CA، وتصدر شهادة لموقع، وتشغله بـ HTTPS، وتطلع كل خطأ مشهور بإيدك.
+  tools: [WSL Ubuntu]
+  minutes: 30
+  steps:
+    - do: اعمل الـ CA.
+      cmd: |
+        sudo apt install -y openssl curl > /dev/null
+        mkdir -p ~/tls-lab && cd ~/tls-lab
+        openssl req -x509 -newkey rsa:2048 -nodes -days 365 -keyout ca.key -out ca.crt -subj "/CN=Academy Root CA" 2>/dev/null
+        openssl x509 -in ca.crt -noout -subject -issuer
+      explain: "`-x509` شهادة موقعة من نفسها. الـ Subject والـ Issuer زي بعض، وده شكل أي Root."
+      expect: "السطرين فيهم `Academy Root CA`."
+    - do: اعمل مفتاح وطلب شهادة للموقع، والـ CA يوقعه.
+      cmd: |
+        openssl req -newkey rsa:2048 -nodes -keyout site.key -out site.csr -subj "/CN=academy.test" 2>/dev/null
+        echo "subjectAltName=DNS:academy.test,DNS:www.academy.test" > san.txt
+        openssl x509 -req -in site.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 90 -extfile san.txt -out site.crt 2>/dev/null
+        openssl x509 -in site.crt -noout -subject -issuer -enddate -ext subjectAltName
+        chmod 600 site.key ca.key
+      explain: "الأسماء المعتمدة هي اللي في **SAN**. المتصفحات مبقتش بتبص على CN."
+      expect: "`issuer=CN = Academy Root CA` و `DNS:academy.test, DNS:www.academy.test`."
+    - do: شغل موقع HTTPS بالشهادة.
+      cmd: |
+        cat > serve.py <<'EOF'
+        import http.server, ssl, sys
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(sys.argv[2], "site.key")
+        s = http.server.HTTPServer(("127.0.0.1", int(sys.argv[1])), http.server.SimpleHTTPRequestHandler)
+        s.socket = ctx.wrap_socket(s.socket, server_side=True)
+        s.serve_forever()
+        EOF
+        echo "secure hello" > index.html
+        python3 serve.py 8443 site.crt 2>/dev/null &
+        sleep 1
+        curl -sS --resolve academy.test:8443:127.0.0.1 https://academy.test:8443/
+      explain: "`--resolve` بيقول لـ curl الاسم ده عنوانه كذا، من غير DNS ولا ملف hosts."
+      expect: "`unable to get local issuer certificate`. الشهادة سليمة بس جهازك ميعرفش الـ CA بتاعك."
+    - do: قول لـ curl يثق في الـ CA.
+      cmd: curl -sS --cacert ca.crt --resolve academy.test:8443:127.0.0.1 https://academy.test:8443/
+      explain: الشركات بتعمل كده بالظبط مع الأنظمة الداخلية، بس بتحط الـ CA على كل الأجهزة.
+      expect: "`secure hello`"
+    - do: جرب اسم مش موجود في الشهادة.
+      cmd: curl -sS --cacert ca.crt --resolve shop.test:8443:127.0.0.1 https://shop.test:8443/
+      explain: نفس السيرفر ونفس الشهادة، بس الاسم مختلف.
+      expect: "`no alternative certificate subject name matches target host name 'shop.test'`"
+    - do: اعمل شهادة منتهية وشغلها.
+      cmd: |
+        openssl x509 -req -in site.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 0 -extfile san.txt -out old.crt 2>/dev/null
+        sleep 2
+        python3 serve.py 8444 old.crt 2>/dev/null &
+        sleep 1
+        curl -sS --cacert ca.crt --resolve academy.test:8444:127.0.0.1 https://academy.test:8444/
+        openssl x509 -in site.crt -noout -checkend 604800 && echo "site.crt: more than a week left"
+      explain: "`-days 0` يعني انتهت فورًا. والأمر الأخير هو أساس أي تنبيه قبل الانتهاء."
+      expect: "`certificate has expired`، وبعدها `more than a week left`."
+  verify: "شغل `openssl s_client -connect 127.0.0.1:8443 -servername academy.test -CAfile ca.crt </dev/null 2>/dev/null | grep -E 'Verify|Protocol|TLSv'` ولازم تلاقي `Verify return code: 0 (ok)`."
+  troubleshooting:
+    - p: "`Address already in use`"
+      s: "`pkill -f serve.py` وشغل تاني."
+    - p: "`key values mismatch`"
+      s: "عملت مفتاح جديد بعد الشهادة. عيد من الخطوة التانية للآخر."
+  extra: "جرب على موقع حقيقي: `openssl s_client -connect github.com:443 -servername github.com </dev/null 2>/dev/null | openssl x509 -noout -dates`."
+  cleanup: |
+    ```Ubuntu
+    pkill -f serve.py
+    rm -r ~/tls-lab
+    ```
+mistakes:
+  - m: "ترفع ملف `.key` على Git."
+    fix: "اعتبره اتسرب: اعمل مفتاح وشهادة جداد وألغي القديمة. مسح الملف من Git مش كفاية لأن التاريخ لسه فيه."
+  - m: "تستخدم `cert.pem` بدل `fullchain.pem` في Nginx."
+    fix: "المتصفح هيشتغل وتطبيقات تانية هتفشل. ابعت السلسلة كاملة دايمًا."
+summary:
+  - TLS بيوفر سرية وسلامة وهوية.
+  - الـ Private Key ميخرجش من السيرفر.
+  - "الأخطاء 4: الاسم، والتاريخ، والجهة، والسلسلة."
+  - التجديد تلقائي ومعاه تنبيه.
+terms:
+  - { t: CA, ar: "جهة بتوقع الشهادات وتضمنها." }
+  - { t: SAN, ar: "قايمة الأسماء اللي الشهادة صالحة ليها." }
+  - { t: CSR, ar: "طلب شهادة فيه المفتاح العام والاسم." }
+  - { t: SNI, ar: "العميل بيقول اسم الموقع في أول الاتصال." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: القفل جنب اسم الموقع معناه إيه بالظبط؟
+    options: [الاتصال مشفر والاسم متأكد منه, الموقع مفيهوش ثغرات, الشركة محترمة, الموقع سريع]
+    explain: موقع نصاب ممكن يكون معاه شهادة سليمة باسمه.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: "المتصفح فاتح الموقع عادي، و `curl` من سيرفر تاني بيقول `unable to get local issuer certificate`. السبب؟"
+    options: [السيرفر مش باعت الشهادة الوسيطة, الشهادة منتهية, الاسم غلط, البورت مقفول]
+    explain: "استخدم `fullchain.pem`."
+  - kind: tf
+    level: 1
+    ref: 1
+    q: الـ Public Key لو حد أخده لازم تغير الشهادة.
+    answer: false
+    explain: أصله معمول عشان الناس كلها تاخده. الخطر في الـ Private Key.
+  - kind: command
+    level: 2
+    ref: 3
+    q: "اكتب أمر openssl يعرض تواريخ الشهادة `cert.pem` بس."
+    accept: ["openssl x509 -in cert.pem -noout -dates", "openssl x509 -noout -dates -in cert.pem", "openssl x509 -noout -in cert.pem -dates", "openssl x509 -in cert.pem -dates -noout"]
+    explain: "`-enddate` لتاريخ النهاية بس."
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: "عاوز شهادة واحدة لكل `*.academy.com`. أنهي طريقة إثبات في Let's Encrypt؟"
+    options: ["DNS-01، بسجل TXT", "HTTP-01، بملف على الموقع", مكالمة تليفون, صورة بطاقة]
+    explain: شهادات الـ Wildcard محتاجة DNS-01.
+  - kind: order
+    level: 2
+    ref: 2
+    q: رتب سلسلة الثقة من جهازك للموقع.
+    items: [Root CA, Intermediate CA, شهادة الموقع]
+    explain: كل واحدة موقعة اللي بعدها.
+  - kind: bug
+    level: 2
+    ref: 4
+    q: إيه أخطر حاجة في الكود ده؟
+    code: |
+      r = requests.get("https://api.bank.test/balance",
+                       headers={"Authorization": token},
+                       verify=False)
+    options: ["`verify=False` بيلغي التأكد من هوية السيرفر", "`get` لازم تبقى `post`", مفيش مشكلة, اسم المتغير قصير]
+    explain: أي حد في النص يقدر يقدم شهادة مزورة وياخد الـ Token.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: "كل المواقع على جهاز واحد بقت تقول `certificate has expired`. إيه أول حاجة تشك فيها؟"
+    options: [ساعة الجهاز غلط, كل المواقع نسيت تجدد, الـ DNS, الـ RAM]
+    explain: التأكد من التاريخ بيعتمد على ساعة جهازك.
+exercise:
+  q: "اكتب سكريبت ياخد اسم موقع ويطبع فاضل كام يوم على انتهاء شهادته، ويحذر لو أقل من 14."
+  hint: "`openssl s_client` للتنزيل، و `openssl x509 -enddate`، و `date -d`."
+  answer: |
+    ```bash
+    #!/bin/bash
+    host=$1
+    end=$(openssl s_client -connect "$host:443" -servername "$host" </dev/null 2>/dev/null \
+      | openssl x509 -noout -enddate | cut -d= -f2)
+    [ -z "$end" ] && { echo "could not read the certificate"; exit 2; }
+    days=$(( ($(date -d "$end" +%s) - $(date +%s)) / 86400 ))
+    echo "$host: $days days left"
+    [ "$days" -lt 14 ] && { echo "WARNING: renew now"; exit 1; }
+    exit 0
+    ```
+
+    شغله من Cron كل يوم على قايمة مواقعك. الـ Exit Code هو اللي هيقول لأداة المراقبة تبعت تنبيه.
+sources:
+  - { t: "Let's Encrypt: How It Works", url: "https://letsencrypt.org/how-it-works/" }
+  - { t: "RFC 8446: TLS 1.3", url: "https://www.rfc-editor.org/rfc/rfc8446" }

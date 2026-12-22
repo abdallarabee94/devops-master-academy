@@ -1,0 +1,382 @@
+id: prog-19
+course: python
+title: "Object-Oriented Programming بشكل عملي"
+en: Practical object-oriented programming
+level: intermediate
+minutes: 25
+topics: [Object-Oriented Programming]
+prereqs: [prog-18]
+objectives:
+  - تعرف Class و Object و Method
+  - تستخدم dataclass للبيانات
+  - تبني كذا نوع بنفس الواجهة
+  - تعرف امتى متستخدمش Class
+simple: |
+  الـ Class رسمة الشقة، والـ Object الشقة نفسها. من رسمة واحدة تبني 20 شقة، وكل واحدة ليها عفشها.
+why: |
+  لما البيانات والشغل اللي عليها يبقوا في مكان واحد، بتبطل تلف بـ 6 متغيرات من Function للتانية. وكل مكتبات الـ Cloud شكلها Objects، فلازم تعرف تقراها.
+where: |
+  - "`boto3` بتاع AWS وعملاء Kubernetes."
+  - أدوات فيها كذا نوع من نفس الحاجة: فحوصات أو تنبيهات.
+  - كود Ansible Modules.
+example: |
+  أداة مراقبة بدأت بفحص HTTP. بعدها طلبوا Port، وبعدها Disk. كل نوع اتضاف كـ if جديدة في 5 أماكن. لما اتحول لـ Class لكل نوع بنفس الـ Method `run()`، النوع الجديد بقى ملف واحد جديد.
+sections:
+  - h: Class
+    md: |
+      ```python
+      class Server:
+          def __init__(self, name, ip):     # runs when you create one
+              self.name = name
+              self.ip = ip
+              self.events = []
+
+          def log(self, text):              # a method
+              self.events.append(text)
+
+      web = Server("web01", "10.0.0.5")
+      web.log("restarted")
+      ```
+
+      `self` هو الـ Object نفسه. Python بتبعته لوحدها.
+  - h: dataclass
+    md: |
+      لو الـ Class شايل بيانات أساسًا، خلي Python تكتب الباقي:
+
+      ```python
+      from dataclasses import dataclass, field
+
+      @dataclass
+      class Server:
+          name: str
+          ip: str
+          port: int = 22
+          tags: list[str] = field(default_factory=list)
+
+          @property
+          def address(self) -> str:
+              return f"{self.ip}:{self.port}"
+      ```
+
+      بتاخد `__init__` وطباعة واضحة ومقارنة ببلاش. و `@property` بتتقري من غير أقواس: `s.address`.
+  - h: وراثة وواجهة مشتركة
+    md: |
+      ```python
+      class Check:
+          def run(self) -> bool:
+              raise NotImplementedError
+
+      class PortCheck(Check): ...
+      class DiskCheck(Check): ...
+
+      for check in checks:
+          check.run()          # no matter which kind
+      ```
+
+      الفكرة دي اسمها **Polymorphism**: اللي بينادي مش مهتم بالنوع.
+    diagram:
+      type: tree
+      title: نوع أساسي وتحته أنواع
+      text: |
+        Check               run() -> Result
+        ├── PortCheck       host, port
+        ├── DiskCheck       path, max_percent
+        └── HttpCheck       url, expected status
+  - h: تركيب بدل وراثة
+    md: |
+      `Monitor` مش نوع من `Check`، هو **عنده** Checks. القاعدة: لو تقدر تقول "هو نوع من" استخدم وراثة، ولو "عنده" حطه جواه كمتغير. والأغلب تركيب.
+  - h: امتى متعملش Class؟
+    md: |
+      لو الـ Class فيه `__init__` و Method واحدة، غالبًا Function أبسط. سكريبت 50 سطر مش محتاج Classes. ابدأ بـ Functions، ولما تلاقي نفس الـ 4 متغيرات بيلفوا مع بعض، ساعتها اعملها.
+commands:
+  - c: "@dataclass"
+    d: بيكتب init والطباعة والمقارنة للـ Class بتاع البيانات.
+  - c: isinstance()
+    ex: "isinstance(check, PortCheck)"
+    d: النوع ده ولا لأ.
+  - c: vars()
+    ex: "vars(server)"
+    d: كل بيانات الـ Object كـ dict.
+  - c: dataclasses.asdict
+    ex: "json.dumps(asdict(server))"
+    d: من dataclass لـ dict عشان تكتبه JSON.
+lab:
+  title: نظام فحوصات قابل للزيادة
+  goal: هتبني 3 أنواع فحص بنفس الواجهة، بيتقروا من ملف JSON، وتضيف نوع رابع من غير ما تلمس القديم.
+  tools: [WSL Ubuntu, Python 3]
+  minutes: 30
+  steps:
+    - do: ابدأ بالبيانات.
+      cmd: |
+        mkdir -p ~/py/mon && cd ~/py/mon
+        python3 - <<'EOF'
+        from dataclasses import asdict, dataclass, field
+
+        @dataclass
+        class Server:
+            name: str
+            ip: str
+            tags: list[str] = field(default_factory=list)
+
+        a, b = Server("web01", "10.0.0.5"), Server("web01", "10.0.0.5")
+        a.tags.append("prod")
+        print(a)
+        print(b.tags, a == b)
+        print(asdict(a))
+        EOF
+      explain: "كل Object ليه قايمته. لو كنا كتبنا `tags: list = []` بايثون كانت هترفض، عشان فخ القيمة الافتراضية."
+      expect: "طباعة واضحة، و `[] False`."
+    - do: اكتب الفحوصات.
+      cmd: |
+        cat > checks.py <<'EOF'
+        import shutil
+        import socket
+        import urllib.request
+        from dataclasses import dataclass
+
+
+        @dataclass
+        class Result:
+            ok: bool
+            detail: str
+
+
+        KINDS: dict[str, type["Check"]] = {}
+
+
+        @dataclass
+        class Check:
+            name: str
+
+            def __init_subclass__(cls, kind: str, **kw):
+                super().__init_subclass__(**kw)
+                KINDS[kind] = cls               # every new kind registers itself
+
+            def probe(self) -> Result:
+                raise NotImplementedError
+
+            def run(self) -> Result:
+                try:
+                    return self.probe()
+                except OSError as e:
+                    return Result(False, f"{type(e).__name__}: {e}")
+
+
+        @dataclass
+        class PortCheck(Check, kind="port"):
+            host: str
+            port: int
+
+            def probe(self):
+                with socket.create_connection((self.host, self.port), timeout=2):
+                    return Result(True, f"{self.host}:{self.port} open")
+
+
+        @dataclass
+        class DiskCheck(Check, kind="disk"):
+            path: str
+            max_percent: float = 85
+
+            def probe(self):
+                u = shutil.disk_usage(self.path)
+                used = u.used / u.total * 100
+                return Result(used < self.max_percent, f"{used:.0f}% used, limit {self.max_percent}%")
+
+
+        @dataclass
+        class HttpCheck(Check, kind="http"):
+            url: str
+
+            def probe(self):
+                with urllib.request.urlopen(self.url, timeout=3) as r:
+                    return Result(r.status == 200, f"HTTP {r.status}")
+        EOF
+        cat > monitor.py <<'EOF'
+        import json
+        import sys
+
+        import checks
+
+
+        class Monitor:
+            """Has checks; does not care what kind they are."""
+
+            def __init__(self, items: list[checks.Check]):
+                self.items = items
+
+            @classmethod
+            def from_file(cls, path: str) -> "Monitor":
+                with open(path, encoding="utf-8") as f:
+                    rows = json.load(f)
+                return cls([checks.KINDS[row.pop("kind")](**row) for row in rows])
+
+            def run(self) -> int:
+                bad = 0
+                for item in self.items:
+                    result = item.run()
+                    print(f"{'ok  ' if result.ok else 'FAIL'} {item.name:<10} {result.detail}")
+                    bad += not result.ok
+                return bad
+
+
+        if __name__ == "__main__":
+            sys.exit(1 if Monitor.from_file(sys.argv[1]).run() else 0)
+        EOF
+        echo done
+      explain: "`run` في الأساس بتمسك أخطاء الشبكة للكل، وكل نوع بيكتب `probe` بس. و `__init_subclass__` بيسجل النوع لوحده."
+      expect: "`done`"
+    - do: شغله من ملف إعدادات.
+      cmd: |
+        python3 -m http.server 8140 >/dev/null 2>&1 & srv=$!; sleep 1
+        cat > checks.json <<'EOF'
+        [
+          {"kind": "port", "name": "web port", "host": "localhost", "port": 8140},
+          {"kind": "http", "name": "web page", "url": "http://localhost:8140/"},
+          {"kind": "disk", "name": "root", "path": "/", "max_percent": 99},
+          {"kind": "port", "name": "database", "host": "localhost", "port": 5999}
+        ]
+        EOF
+        python3 monitor.py checks.json; echo "exit $?"
+        kill $srv
+      explain: "`Monitor` مفيهوش ولا if عن النوع."
+      expect: "3 ok و `FAIL database ConnectionRefusedError` و `exit 1`."
+    - do: ضيف نوع جديد في ملف لوحده.
+      cmd: |
+        cat >> checks.py <<'EOF'
+
+
+        @dataclass
+        class FileCheck(Check, kind="file"):
+            """Fails when a file is missing or older than max_hours (a heartbeat)."""
+            path: str
+            max_hours: float = 24
+
+            def probe(self):
+                import os
+                import time
+                age = (time.time() - os.path.getmtime(self.path)) / 3600
+                return Result(age <= self.max_hours, f"{age:.1f}h old, limit {self.max_hours}h")
+        EOF
+        touch -d '30 hours ago' last-backup
+        echo '[{"kind":"file","name":"backup","path":"last-backup"},{"kind":"file","name":"report","path":"nope"}]' > files.json
+        python3 monitor.py files.json; echo "exit $?"
+      explain: "مالمسناش `Monitor` ولا الأنواع القديمة. ده المكسب كله."
+      expect: "`30.0h old, limit 24h` و `FileNotFoundError`."
+  verify: "ارسم على ورقة: مين نوع من مين؟ ومين عنده مين؟"
+  troubleshooting:
+    - p: "`TypeError: missing 1 required positional argument: 'self'`"
+      s: "ناديت الـ Method على الـ Class مش على Object. لازم `Server(...)` بالأقواس."
+    - p: "`AttributeError: 'NoneType' object has no attribute ...`"
+      s: "المتغير طلع None. دور على Function مفيهاش return."
+  extra: "ضيف Class اسمه `Notifier` بنوعين: طباعة وكتابة في ملف، وخلي Monitor ياخد واحد منهم."
+  cleanup: |
+    ```Ubuntu
+    rm -r ~/py/mon
+    ```
+mistakes:
+  - m: "وراثة 4 مستويات."
+    fix: "محدش هيعرف الـ Method جاية منين. مستوى واحد، والباقي تركيب."
+  - m: "`class` لكل حاجة."
+    fix: "Function هي الاختيار الأول."
+  - m: "قايمة كمتغير على الـ Class نفسه."
+    fix: "كل الـ Objects هيشتركوا فيها. حطها في `__init__` أو `default_factory`."
+summary:
+  - Class رسمة، و Object نسخة.
+  - dataclass للبيانات.
+  - واجهة واحدة بتشيل الـ ifs.
+  - 'التركيب "عنده" أكتر من وراثة "نوع من".'
+terms:
+  - { t: Class, ar: "تعريف البيانات والشغل اللي عليها." }
+  - { t: Object / Instance, ar: "نسخة حقيقية من الـ Class." }
+  - { t: Method, ar: "Function جوه Class." }
+  - { t: Inheritance, ar: "نوع بياخد كل اللي في نوع تاني ويزود." }
+  - { t: Polymorphism, ar: "نفس النداء بيشتغل على أنواع مختلفة." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: "`self` معناها إيه؟"
+    options: [الـ Object الحالي, اسم الـ Class, الملف, متغير Global]
+    explain: بيتبعت لوحده.
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: "بيانات سيرفر: اسم و IP و Port. أبسط شكل واضح؟"
+    options: ["`@dataclass`", "Class بـ 40 سطر", "3 قوايم", "نص مفصول بفواصل"]
+    explain: من غير كتابة init.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: "عندك `if type == \"http\"` و `elif type == \"port\"` في 5 أماكن. الحل؟"
+    options: ["Class لكل نوع بنفس `run()`", تزود elif, "match في الـ 5 أماكن", تمسح نوع]
+    explain: النوع الجديد مش هيلمس القديم.
+  - kind: tf
+    level: 2
+    ref: 3
+    q: "`Monitor` فيه فحوصات، فالأنسب يورث من `Check`."
+    answer: false
+    explain: عنده Checks، مش نوع منها.
+  - kind: code
+    level: 3
+    ref: 0
+    q: هيطبع إيه؟
+    code: |
+      class A:
+          items = []
+          def add(self, x):
+              self.items.append(x)
+      a, b = A(), A()
+      a.add(1)
+      print(b.items)
+    options: ["[1]", "[]", Error, None]
+    explain: القايمة على الـ Class نفسه فمشتركة.
+  - kind: fill
+    level: 1
+    ref: 0
+    q: "اسم الـ Method اللي بتشتغل وقت عمل الـ Object؟"
+    accept: ["__init__", "init"]
+    explain: بشرطتين من كل ناحية.
+  - kind: bug
+    level: 2
+    ref: 1
+    q: "الخطأ `'str' object is not callable`. ليه؟"
+    code: |
+      @property
+      def address(self): return f"{self.ip}:{self.port}"
+      ...
+      print(server.address())
+    options: [الـ property بتتقري من غير أقواس, ناقص self, port لازم نص, ip غلط]
+    explain: "`server.address`"
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: سكريبت 40 سطر بيمسح ملفات قديمة. محتاج Classes؟
+    options: [لأ، 2 أو 3 Functions كفاية, آه Class لكل ملف, آه لازم وراثة, مينفعش من غيرها]
+    explain: الأبسط اللي بيحل المشكلة.
+exercise:
+  q: "اعمل dataclass اسمه `Version` بياخد major و minor و patch، وينفع يترتب، وفيه `parse(\"v1.10.2\")`."
+  hint: "`@dataclass(order=True)` و `@classmethod`"
+  answer: |
+    ```python
+    from dataclasses import dataclass
+
+    @dataclass(order=True, frozen=True)
+    class Version:
+        major: int
+        minor: int
+        patch: int
+
+        @classmethod
+        def parse(cls, text: str) -> "Version":
+            return cls(*(int(x) for x in text.removeprefix("v").split(".")))
+
+        def __str__(self):
+            return f"v{self.major}.{self.minor}.{self.patch}"
+
+    print(max(map(Version.parse, ["v1.9.0", "v1.10.2"])))   # v1.10.2
+    ```
+
+    لو قارنتهم كنصوص هيطلع v1.9.0 أكبر، وده خطأ حقيقي بيحصل في سكريبتات النشر.
+sources:
+  - { t: "Python: Classes", url: "https://docs.python.org/3/tutorial/classes.html" }
+  - { t: "dataclasses", url: "https://docs.python.org/3/library/dataclasses.html" }

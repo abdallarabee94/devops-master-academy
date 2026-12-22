@@ -1,0 +1,216 @@
+id: lx-14
+title: متغيرات البيئة والـ PATH
+en: Environment variables
+level: beginner
+minutes: 20
+topics: [Environment Variables]
+objectives:
+  - تفرق بين متغير عادي و Environment Variable
+  - تعرف تحط المتغير فين حسب مين محتاجه
+  - تضيف مجلد للـ PATH وتحل command not found
+  - تتعامل مع الأسرار وملفات env. بشكل آمن
+simple: |
+  الـ **Environment Variable** ورقة صغيرة بتتلزق على البرنامج وهو بيبدأ، مكتوب عليها إعدادات: اللغة، المستخدم، عنوان قاعدة البيانات.
+
+  البرنامج بيقرا الورقة وقت التشغيل. ولو شغل برنامج تاني بيديله نسخة منها.
+why: |
+  نفس الكود بيشتغل على جهازك وعلى السيرفر، والفرق بس في الإعدادات. بدل ما تكتب باسورد قاعدة البيانات جوه الكود، بتديها من بره كمتغير. ده أساس شغل Docker و Kubernetes و CI/CD.
+where: |
+  - `docker run -e DB_HOST=db`.
+  - أسرار GitHub Actions.
+  - `EnvironmentFile` في خدمات systemd.
+example: |
+  مطور كتب مفتاح AWS في الكود ورفعه على GitHub. في أقل من ساعة فيه برامج لقته وشغلت سيرفرات غالية على حسابه. لو كان المفتاح في متغير بيئة وملف مش مرفوع، مكانش ده حصل.
+sections:
+  - h: عادي ولا Environment؟
+    md: |
+      ```bash
+      color=blue          # متغير للـ Shell دي بس
+      export color        # بقى Environment ويتورث للبرامج
+      export API=http://localhost   # الاتنين في سطر
+      ```
+
+      - مفيش مسافات حوالين `=`.
+      - `$color` القيمة. و `"$color"` بالتنصيص أأمن.
+      - `unset color` بتشيله.
+      - لبرنامج واحد بس: `DEBUG=1 ./app.sh`. المتغير موجود للبرنامج ده وبعدها يختفي.
+
+      الوراثة في اتجاه واحد: الابن بياخد نسخة من الأب، ولو غيرها الأب مش بيحس.
+  - h: PATH
+    md: |
+      لما تكتب `node`، الـ Shell بيدور في مجلدات `$PATH` بالترتيب وياخد أول واحد يلاقيه.
+
+      - `echo "$PATH"` تشوف المجلدات مفصولة بـ `:`.
+      - إضافة: `export PATH="$HOME/bin:$PATH"`. حافظ على القديم، من غيره حتى `ls` مش هتشتغل.
+
+      رسالة `command not found` معناها واحد من تلاتة: البرنامج مش متسطب، أو متسطب في مجلد بره الـ PATH، أو الاسم غلط.
+  - h: تحطه فين؟
+    md: |
+      المتغير اللي بتكتبه في الـ Terminal بيختفي لما تقفلها. عشان يفضل اختار المكان حسب مين محتاجه.
+    diagram:
+      type: table
+      head: [المكان, لمين]
+      rows:
+        - ["~/.bashrc", Terminal جديدة ليك أنت]
+        - ["~/.profile", وقت تسجيل دخولك]
+        - ["/etc/environment", كل المستخدمين وقت الدخول]
+        - [ملف الخدمة أو EnvironmentFile, خدمة systemd]
+        - [ملف env. جنب المشروع, تطبيق معين أو Compose]
+  - h: الأسرار
+    md: |
+      المتغيرات أحسن من الكود، بس مش خزنة:
+
+      - أي حد بنفس المستخدم أو root يقدر يقراها من `/proc/PID/environ`.
+      - ممكن تطلع في السجلات لو البرنامج طبع إعداداته.
+      - ملف `.env` لازم يبقى 600، ومكتوب في `.gitignore`. ارفع بداله `.env.example` من غير قيم.
+
+      في الشركات الأسرار بتبقى في خدمة متخصصة زي Vault أو AWS Secrets Manager. هنوصلها في مرحلة DevSecOps.
+commands:
+  - c: export
+    ex: export DB_HOST=localhost
+    d: بيعمل متغير يتورث لكل برنامج تشغله من الـ Shell دي.
+  - c: printenv
+    ex: printenv HOME
+    d: بيطبع قيمة متغير، أو كلهم لو من غير اسم.
+  - c: env
+    ex: env -i bash --norc -c 'echo "PATH=$PATH"'
+    d: "بيشغل أمر ببيئة معدلة. `-i` بيئة فاضية، ومفيد عشان تقلد cron و systemd."
+  - c: set -a
+    ex: set -a; source .env; set +a
+    d: بيحمل ملف env. ويعمل export لكل اللي فيه.
+lab:
+  title: تطبيق واحد وإعدادات مختلفة
+  goal: هتشغل نفس السكريبت كأنه على بيئة تطوير وبيئة إنتاج من غير ما تعدل سطر فيه، وتضيف أمر خاص بيك للـ PATH.
+  tools: [WSL Ubuntu]
+  minutes: 20
+  steps:
+    - do: شوف الوراثة بعينك.
+      cmd: |
+        a=normal
+        export b=exported
+        bash -c 'echo "a=[$a] b=[$b]"'
+      explain: "`bash -c` بتشغل Shell ابن. التنصيص المفرد عشان الابن هو اللي يترجم المتغيرات."
+      expect: "`a=[] b=[exported]`"
+    - do: اكتب تطبيق بيقرا إعداداته من البيئة.
+      cmd: |
+        mkdir -p ~/env-lab && cd ~/env-lab
+        cat > app.sh <<'EOF'
+        #!/bin/bash
+        : "${APP_ENV:=development}"
+        : "${DB_HOST:?DB_HOST is required}"
+        echo "env=$APP_ENV db=$DB_HOST debug=${DEBUG:-off}"
+        EOF
+        chmod +x app.sh
+      explain: "`:=` قيمة افتراضية. و `:?` وقف برسالة لو مش موجود. و `:-` استخدم بديل من غير ما تحفظه."
+    - do: شغله من غير إعدادات.
+      cmd: ./app.sh
+      explain: المتغير المطلوب ناقص، فبيقف بدل ما يكمل غلط.
+      expect: "`DB_HOST: DB_HOST is required`"
+    - do: شغله ببيئتين.
+      cmd: |
+        DB_HOST=localhost ./app.sh
+        APP_ENV=production DB_HOST=db.internal DEBUG=off ./app.sh
+      explain: المتغيرات قبل الأمر بتبقى ليه هو بس.
+      expect: "`env=development db=localhost`، وبعدها `env=production db=db.internal`."
+    - do: استخدم ملف env. بصلاحيات مقفولة.
+      cmd: |
+        printf 'APP_ENV=staging\nDB_HOST=staging-db\n' > .env
+        chmod 600 .env
+        set -a; source .env; set +a
+        ./app.sh
+      explain: "`set -a` بتعمل export تلقائي لأي متغير بعدها، و `set +a` بتقفلها."
+      expect: "`env=staging db=staging-db`"
+    - do: اعمل أمر خاص بيك وضيفه للـ PATH.
+      cmd: |
+        mkdir -p ~/bin
+        printf '#!/bin/bash\necho "Hello from my own command"\n' > ~/bin/hello
+        chmod +x ~/bin/hello
+        export PATH="$HOME/bin:$PATH"
+        hello
+        type hello
+      explain: دلوقتي بيشتغل من أي مجلد. في Ubuntu ملف ‎`~/.profile` بيضيف `~/bin` لوحده في الدخول الجاي لو المجلد موجود.
+      expect: "الجملة، وبعدها مسار `bin/hello`. ممكن يكتب hashed، يعني الـ Shell حافظ مكانه."
+  verify: "نفس الملف `app.sh` اشتغل بـ 3 بيئات من غير تعديل. ده مبدأ Config في أشهر دليل لتصميم التطبيقات، 12-Factor App."
+  troubleshooting:
+    - p: "`DB_HOST = localhost: command not found`"
+      s: "شيل المسافات حوالين `=`."
+    - p: "بعد تعديل PATH مفيش أمر شغال."
+      s: "كتبت فوق القديم. اقفل الـ Terminal وافتح جديدة، وضيف `:$PATH` في الآخر."
+  cleanup: "`rm -r ~/env-lab ~/bin/hello`، وبعدها `unset APP_ENV DB_HOST`."
+  extra: "شغل السكريبت بـ `env -i ./app.sh` وشوف هيقول إيه. ده بالظبط سبب إن سكريبت بيشتغل معاك ويقع في cron."
+mistakes:
+  - m: "تكتب `NAME = value` بمسافات."
+    fix: "bash هيفتكر إن NAME أمر. من غير مسافات: `NAME=value`."
+  - m: "ترفع ملف `.env` على Git."
+    fix: "ضيفه في `.gitignore` من أول يوم. ولو اترفع، غير الأسرار نفسها لأن تاريخ Git بيحتفظ بيها."
+summary:
+  - "`export` بيخلي المتغير يوصل للبرامج."
+  - الوراثة من الأب للابن بس.
+  - "`command not found` غالبًا PATH."
+  - "الأسرار في env. بصلاحية 600 وبره Git."
+terms:
+  - { t: Environment Variable, ar: "إعداد بيتورث للبرامج وقت التشغيل." }
+  - { t: PATH, ar: "قايمة المجلدات اللي الـ Shell بيدور فيها على الأوامر." }
+  - { t: Secret, ar: "قيمة حساسة زي باسورد أو مفتاح." }
+quiz:
+  - kind: code
+    level: 1
+    ref: 0
+    q: السطر الأخير هيطبع إيه؟
+    code: |
+      city=Giza
+      bash -c 'echo "city is $city"'
+    options: ["`city is `", "`city is Giza`", "`city is $city`", رسالة خطأ]
+    explain: "من غير export الابن مش شايفه."
+  - kind: bug
+    level: 1
+    ref: 0
+    q: "`PORT = 8080` طلع `PORT: command not found`. ليه؟"
+    code: PORT = 8080
+    options: ["المسافات حوالين `=`", الاسم لازم يبقى small, "لازم `$PORT`", الرقم لازم تنصيص]
+    explain: bash اعتبر PORT أمر، و = و 8080 وسايط.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: "كتبت `export PATH=/opt/tool/bin` وبعدها `ls` مش شغال. ليه؟"
+    options: [مسحت المجلدات القديمة من PATH, ls اتمسح, لازم sudo, الـ Terminal محتاجة update]
+    explain: "الصح `export PATH=\"/opt/tool/bin:$PATH\"`."
+  - kind: command
+    level: 1
+    ref: 0
+    q: "اكتب أمر يعمل متغير بيئة اسمه `APP_PORT` قيمته 9000 ويتورث للبرامج."
+    accept: ["export APP_PORT=9000", "export APP_PORT=\"9000\"", "export APP_PORT='9000'"]
+    explain: للجلسة الحالية بس.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: "ضفت المتغير في `~/.bashrc` وتطبيقك اللي شغال كخدمة systemd مش شايفه. ليه؟"
+    options: ["الخدمات مبتقراش `.bashrc`", المتغير لازم capital, systemd محتاج إنترنت, لازم chmod 777]
+    explain: "استخدم `Environment=` أو `EnvironmentFile=` في ملف الخدمة."
+  - kind: tf
+    level: 2
+    ref: 0
+    q: لو سكريبت غير قيمة متغير، القيمة بتتغير في الـ Terminal اللي شغلته.
+    answer: false
+    explain: "السكريبت ابن وليه نسخة. لو عاوز تأثير على جلستك استخدم `source`."
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: مفتاح سري اترفع على GitHub من ساعة. أول تصرف؟
+    options: [تلغي المفتاح وتعمل واحد جديد, تمسح السطر في commit جديد, تخلي الـ repo private, تستنى]
+    explain: المفتاح لسه في التاريخ وممكن يكون اتنسخ. الإلغاء هو اللي بيوقف الضرر.
+  - kind: code
+    level: 3
+    q: "لو `TIMEOUT` مش متعرف، إيه اللي هيحصل؟"
+    code: 'echo "waiting ${TIMEOUT:?set TIMEOUT first}"'
+    options: ["يقف برسالة `set TIMEOUT first`", يطبع waiting بس, يطبع waiting 0, يعرف TIMEOUT بقيمة فاضية]
+    explain: "`:?` ممتازة في أول السكريبتات عشان تفشل بدري وبوضوح."
+exercise:
+  q: "عندك تطبيق محتاج `DB_PASSWORD`. رتب الطرق دي من الأسوأ للأحسن وقول ليه: جوه الكود، في سطر الأمر `./app --password=x`، في ملف env. بصلاحية 600، في خدمة Secrets."
+  answer: |
+    1. **جوه الكود:** الأسوأ. بيترفع على Git وبيشوفه كل اللي معاه الكود.
+    2. **سطر الأمر:** أي مستخدم على الجهاز ممكن يشوفه بـ `ps aux`، وبيتحفظ في الـ history.
+    3. **ملف env. بصلاحية 600:** مقبول لسيرفر واحد، بس محتاج تتابعه بإيدك.
+    4. **خدمة Secrets:** الأحسن. فيها صلاحيات، وسجل مين قرا، وتغيير دوري.
+sources:
+  - { t: "The Twelve-Factor App, Config", url: "https://12factor.net/config" }

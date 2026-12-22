@@ -1,0 +1,329 @@
+id: web-13
+course: main
+title: نشر تطبيق ويب كامل على سيرفر
+en: Deploying a web application
+level: intermediate
+minutes: 45
+topics: [Deploying Web Applications]
+prereqs: [web-12]
+objectives:
+  - تنشر تطبيق وقاعدة وسيرفر ويب على جهاز واحد
+  - تعمل Releases وتبدل بينهم بلينك
+  - تنشر من غير توقف، وترجع في ثواني
+  - تكتب سكريبت نشر بيراجع نفسه
+simple: |
+  بدل ما تغير عفش الأوضة والضيوف جواها، بتجهز أوضة جديدة جنبها كاملة، تتأكد إن النور شغال، وبعدها تنقل يافطة "الاستقبال" عليها. ولو طلع فيها عيب، ترجع اليافطة مكانها.
+why: |
+  ده الدرس اللي بيجمع المرحلة كلها. ونفس الفكرة بالظبط هي اللي Docker و Kubernetes بيعملوها: نسخة جديدة جنب القديمة، فحص، وبعدها تحويل. اللي فاهمها هنا هيفهمها هناك.
+where: |
+  - مشاريع صغيرة على VPS واحد.
+  - أنظمة داخلية من غير Containers.
+  - فهم أي أداة نشر من جوه.
+example: |
+  نشر بـ `git pull` على السيرفر نفسه. الـ pull جاب نص الملفات والنت قطع. الموقع بقى نص قديم ونص جديد، ومفيش حاجة اسمها "رجع القديم". مع Releases منفصلة، النسخة الناقصة مكانش حد هيشوفها أصلًا.
+sections:
+  - h: الشكل
+    md: |
+      كل نسخة في فولدر، و `current` لينك على الشغالة:
+    diagram:
+      type: tree
+      title: /srv/notes
+      text: |
+        /srv/notes/
+        ├── current -> releases/20261222-1010
+        ├── releases/
+        │   ├── 20261221-0930/
+        │   └── 20261222-1010/
+        └── shared/
+            └── env               <- secrets, not in Git, chmod 640
+  - h: خطوات النشر
+    md: |
+      1. حط الكود في فولدر جديد.
+      2. سطب المكتبات جواه.
+      3. شغل الـ Migrations (اللي بتضيف بس).
+      4. حول اللينك في لحظة: `ln -sfn` لملف مؤقت وبعدها `mv -T`.
+      5. اعمل restart أو reload.
+      6. اختبار صحة. لو فشل، رجع اللينك.
+      7. امسح النسخ القديمة، وسيب آخر 5.
+  - h: من غير توقف
+    md: |
+      `systemctl restart` فيه ثانية أو اتنين توقف. حلين:
+
+      - **نسختين** ورا Nginx (درس الـ Proxy)، وrestart واحدة واحدة.
+      - **Socket activation:** ‏systemd نفسه بيمسك الـ Port، والطلبات بتستنى لحد ما التطبيق يقوم. ده اللي هنعمله هنا.
+  - h: قاعدة البيانات والرجوع
+    md: |
+      الكود بيرجع في ثانية، والقاعدة لأ. لو النسخة الجديدة مسحت عمود، القديمة مش هتشتغل. فالقاعدة: النشر بيضيف بس، والمسح في نشر بعده لما تتأكد إنك مش راجع.
+  - h: قايمة قبل ما تقول خلص
+    md: |
+      - HTTPS وتجديد الشهادة أوتوماتيك.
+      - Firewall: ‏22 و 80 و 443 بس.
+      - التطبيق والقاعدة على `127.0.0.1`.
+      - نسخ احتياطي متجرب.
+      - Logs بتتدور، وحد بيراقب `/readyz`.
+      - جربت `reboot` والموقع رجع لوحده.
+commands:
+  - c: ln -sfn
+    ex: ln -sfn /srv/notes/releases/v2 /srv/notes/current
+    d: "يحول اللينك. و `-n` مهمة عشان ميعملش لينك جوه الفولدر القديم."
+  - c: mv -T
+    ex: "ln -s releases/v2 next && mv -T next current"
+    d: تحويل لحظي من غير لحظة اللينك فيها مش موجود.
+  - c: systemctl reload-or-restart
+    d: reload لو الخدمة بتدعمه.
+  - c: curl --retry
+    ex: "curl -fsS --retry 10 --retry-delay 1 --retry-all-errors localhost/readyz"
+    d: يستنى الموقع يبقى جاهز بحد أقصى.
+  - c: rsync -a --delete
+    ex: "rsync -a --delete ./app/ server:/srv/notes/releases/v2/"
+    d: نقل الكود لسيرفر تاني.
+lab:
+  title: من صفر لنشر بيرجع لوحده
+  goal: "هتنشر تطبيق ملاحظات (Flask و PostgreSQL و Nginx)، وتعمل نشر تاني والطلبات شغالة، ونشر بايظ بيرجع لوحده."
+  tools: [WSL Ubuntu, Nginx, PostgreSQL, Python 3]
+  minutes: 50
+  steps:
+    - do: جهز السيرفر.
+      cmd: |
+        sudo apt install -y nginx postgresql python3-flask python3-psycopg2 gunicorn >/dev/null 2>&1
+        sudo useradd -r -d /srv/notes -s /usr/sbin/nologin notes
+        sudo mkdir -p /srv/notes/releases /srv/notes/shared && sudo chown -R "$USER" /srv/notes/releases
+        cd /tmp; sudo -u postgres createuser notes; sudo -u postgres createdb -O notes notes
+        echo 'DATABASE_URL=postgresql:///notes' | sudo tee /srv/notes/shared/env >/dev/null
+        sudo chown root:notes /srv/notes/shared/env && sudo chmod 640 /srv/notes/shared/env; ls -l /srv/notes
+      explain: "مستخدم Linux اسمه notes ومستخدم قاعدة بنفس الاسم، فـ `peer` بيدخله من غير أي باسورد يتسرب."
+      expect: "`releases` ملكك، و `shared` ملك root."
+    - do: اكتب التطبيق والـ Migration.
+      cmd: |
+        mkdir -p ~/web/notes && cd ~/web/notes
+        echo 1.0 > VERSION
+        cat > app.py <<'EOF'
+        import os
+        from pathlib import Path
+
+        import psycopg2
+        from flask import Flask, jsonify, request
+
+        app = Flask(__name__)
+        app.json.ensure_ascii = False
+        VERSION = Path(__file__).with_name("VERSION").read_text().strip()
+
+
+        def query(sql, *args):
+            with psycopg2.connect(os.environ["DATABASE_URL"], connect_timeout=3) as db, db.cursor() as cur:
+                cur.execute(sql, args)
+                return cur.fetchall()
+
+
+        @app.get("/readyz")
+        def readyz():
+            query("SELECT count(*) FROM notes")
+            return {"status": "ok", "version": VERSION}
+
+
+        @app.get("/")
+        def index():
+            return jsonify(version=VERSION, notes=[r[0] for r in query("SELECT body FROM notes ORDER BY id")])
+
+
+        @app.post("/")
+        def add():
+            return {"id": query("INSERT INTO notes (body) VALUES (%s) RETURNING id", request.form["body"])[0][0]}, 201
+        EOF
+        echo "CREATE TABLE IF NOT EXISTS notes (id SERIAL PRIMARY KEY, body TEXT NOT NULL);" > migrate.sql
+        ls
+      explain: "الـ Migration ينفع يتشغل كل مرة من غير ضرر."
+      expect: "`app.py migrate.sql VERSION`"
+    - do: اعمل الخدمة والـ Socket و Nginx.
+      cmd: |
+        sudo tee /etc/systemd/system/notes.socket >/dev/null <<'EOF'
+        [Socket]
+        ListenStream=127.0.0.1:8080
+        [Install]
+        WantedBy=sockets.target
+        EOF
+        sudo tee /etc/systemd/system/notes.service >/dev/null <<'EOF'
+        [Unit]
+        Requires=notes.socket
+        After=network.target postgresql.service
+        StartLimitIntervalSec=0
+
+        [Service]
+        User=notes
+        WorkingDirectory=/srv/notes/current
+        EnvironmentFile=/srv/notes/shared/env
+        Environment=PYTHONDONTWRITEBYTECODE=1
+        ExecStart=/usr/bin/gunicorn --workers 2 --timeout 15 app:app
+        Restart=on-failure
+        NoNewPrivileges=yes
+        ProtectSystem=strict
+        PrivateTmp=yes
+
+        [Install]
+        WantedBy=multi-user.target
+        EOF
+        sudo tee /etc/nginx/sites-available/notes >/dev/null <<'EOF'
+        server {
+            listen 80;
+            server_name notes.local;
+            location / {
+                proxy_pass http://127.0.0.1:8080;
+                proxy_set_header Host $host;
+                proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+                proxy_set_header X-Forwarded-Proto $scheme;
+            }
+        }
+        EOF
+        sudo ln -sf /etc/nginx/sites-available/notes /etc/nginx/sites-enabled/
+        sudo systemctl daemon-reload && sudo systemctl enable -q --now notes.socket && sudo systemctl enable -q notes
+        sudo nginx -t 2>&1 | tail -1 && sudo systemctl reload nginx
+      explain: "systemd هو اللي فاتح 8080. وقت الـ restart الطلبات بتقف في الطابور بدل ما تترفض. و `ProtectSystem=strict` بيخلي النظام كله للقراية بس قدام التطبيق."
+      expect: "`test is successful`"
+    - do: اكتب سكريبت النشر.
+      cmd: |
+        cat > ~/web/notes/deploy.sh <<'EOF'
+        #!/usr/bin/env bash
+        # deploy.sh: ships this folder, checks it, and goes back on its own when it is bad
+        set -euo pipefail
+        cd "$(dirname "$0")"
+        base=/srv/notes; rel="$base/releases/$(date +%Y%m%d-%H%M%S)"
+        old=$(readlink "$base/current" || true)
+
+        switch() { sudo ln -sfn "$1" "$base/next"; sudo mv -T "$base/next" "$base/current"; sudo systemctl restart notes; }
+        healthy() { curl -fsS -m 5 --retry 5 --retry-delay 1 --retry-all-errors -H 'Host: notes.local' localhost/readyz; }
+
+        mkdir "$rel"; cp app.py VERSION migrate.sql "$rel/"
+        python3 -m py_compile "$rel/app.py" && rm -r "$rel/__pycache__"
+        sudo -u notes psql -q -v ON_ERROR_STOP=1 -d notes < "$rel/migrate.sql"
+        switch "$rel"
+        if healthy; then
+          echo "deployed $(cat VERSION)"
+          ls -1d "$base"/releases/* | head -n -5 | xargs -r rm -r --
+        else
+          echo "UNHEALTHY, going back to ${old##*/}" >&2
+          [[ -n "$old" ]] && switch "$old" && healthy
+          exit 1
+        fi
+        EOF
+        chmod +x ~/web/notes/deploy.sh; cd ~/web/notes; ./deploy.sh 2>&1 | grep -v NOTICE
+        curl -s -H 'Host: notes.local' -d 'body=أول ملاحظة' localhost; curl -s -H 'Host: notes.local' localhost
+      explain: "لو الكود فيه خطأ كتابة بيقف قبل ما يلمس أي حاجة. والفحص من خلال Nginx، يعني الطريق كله."
+      expect: "`{\"status\":\"ok\",\"version\":\"1.0\"}` و `deployed 1.0`، والملاحظة ظاهرة."
+    - do: انشر 1.1 والطلبات شغالة.
+      cmd: |
+        (for i in $(seq 120); do curl -s -o /dev/null -w '%{http_code}\n' -m 10 -H 'Host: notes.local' localhost; sleep 0.03; done | sort | uniq -c > hits.txt) &
+        sleep 0.5; echo 1.1 > VERSION; ./deploy.sh 2>&1 | grep -v NOTICE; wait
+        cat hits.txt
+      explain: "120 طلب أثناء النشر، ولا واحد فشل. ده معنى Zero downtime."
+      expect: "`deployed 1.1` و `120 200` بس."
+    - do: انشر نسخة بايظة.
+      cmd: |
+        echo 1.2 > VERSION; cp app.py good.py
+        sed -i 's/SELECT count(\*) FROM notes/SELECT count(*) FROM noets/' app.py
+        ./deploy.sh 2>&1 | grep -vE "NOTICE|Warning|curl"; echo "exit ${PIPESTATUS[0]}"
+        curl -s -H 'Host: notes.local' localhost/readyz; readlink /srv/notes/current
+        mv good.py app.py
+      explain: "الكود سليم كشكل، فعدى أول فحص. اختبار الصحة هو اللي مسكه، والسكريبت رجع لوحده في ثواني."
+      expect: "`UNHEALTHY, going back`، والنسخة `1.1`، و `exit 1`."
+  verify: "اعمل `sudo systemctl restart nginx postgresql notes` واتأكد إن الموقع رجع. وراجع قايمة \"قبل ما تقول خلص\" بند بند."
+  troubleshooting:
+    - p: "`status=226/NAMESPACE` في systemctl status."
+      s: "إعداد من إعدادات الحماية مش متاح في البيئة دي. شيل `ProtectSystem` و `PrivateTmp` للتجربة."
+    - p: "عدلت الكود والموقع لسه القديم."
+      s: "`readlink /srv/notes/current`، وبعدها اتأكد إن الخدمة اتعملها restart."
+    - p: "502 بعد النشر."
+      s: "`sudo journalctl -u notes -n 30`. غالبًا ImportError أو متغير بيئة ناقص."
+  extra: "ضيف `rollback.sh` بيرجع للنسخة اللي قبل الحالية، ويرفض لو مفيش."
+  cleanup: |
+    ```Ubuntu
+    sudo systemctl disable --now notes.service notes.socket
+    sudo rm /etc/systemd/system/notes.* /etc/nginx/sites-enabled/notes && sudo systemctl daemon-reload && sudo systemctl reload nginx
+    sudo rm -r /srv/notes; sudo -u postgres dropdb notes; sudo -u postgres dropuser notes; sudo userdel notes
+    ```
+mistakes:
+  - m: "`git pull` على سيرفر الإنتاج."
+    fix: "فولدر جديد لكل نسخة، وتحويل لحظي."
+  - m: الأسرار في الكود أو جوه الـ Release.
+    fix: "`shared/env` بصلاحية 640، ومش في Git."
+  - m: نشر من غير اختبار صحة.
+    fix: "لو السكريبت مش بيسأل الموقع، العملاء هما اللي هيبلغوك."
+summary:
+  - نسخة جديدة جنب القديمة، وبعدها لينك.
+  - الفحص من بره بيقرر يكمل ولا يرجع.
+  - Migrations بتضيف بس.
+  - نفس الفكرة في Docker و Kubernetes.
+terms:
+  - { t: Release, ar: "نسخة كاملة من التطبيق في فولدر لوحدها." }
+  - { t: Rollback, ar: "رجوع للنسخة اللي قبلها." }
+  - { t: Zero Downtime, ar: "نشر من غير ما طلب واحد يفشل." }
+  - { t: Socket Activation, ar: "systemd بيفتح الـ Port ويسلمه للتطبيق." }
+quiz:
+  - kind: order
+    level: 1
+    ref: 1
+    q: رتب النشر.
+    items: [فولدر جديد بالكود, Migration بيضيف بس, تحويل اللينك, restart, اختبار صحة, مسح القديم]
+    explain: المسح آخر حاجة بعد ما تتأكد.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: النسخة الجديدة بتمسح عمود النسخة القديمة بتستخدمه. المشكلة؟
+    options: [مش هتعرف ترجع, النشر هيبقى أبطأ, Nginx هيقع, مفيش مشكلة]
+    explain: ابعت المسح في نشر لاحق.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: ليه لينك `current` بدل نسخ الملفات فوق القديم؟
+    options: [التحويل لحظي والرجوع سهل, بيوفر مساحة, Python بتطلب كده, أسهل في الكتابة]
+    explain: محدش هيشوف نسخة نصها قديم.
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: السيرفر اتعمله reboot للتحديثات والموقع مرجعش. إيه اللي اتنسى؟
+    options: ["`systemctl enable`", "`nginx -t`", "`git push`", "`chmod 640`"]
+    explain: start بتشغل دلوقتي، و enable مع كل إقلاع.
+  - kind: tf
+    level: 2
+    ref: 2
+    q: مع Socket activation الطلبات بتستنى وقت الـ restart بدل ما تترفض.
+    answer: true
+    explain: لأن systemd لسه فاتح الـ Port.
+  - kind: bug
+    level: 3
+    ref: 1
+    q: "بعد تاني نشر لقينا لينك اسمه `v2` جوه فولدر v1، والموقع لسه القديم. ليه؟"
+    code: |
+      ln -sf /srv/app/releases/v2 /srv/app/current
+    options: ["ناقص `-n`", "ناقص sudo", v2 فاضي, current لازم ملف]
+    explain: من غير n بيدخل جوه الفولدر اللي اللينك بيشاور عليه.
+  - kind: mcq
+    level: 1
+    ref: 4
+    q: أنهي Ports تتفتح للإنترنت على سيرفر ويب؟
+    options: [80 و 443 و SSH محدود, "5432 كمان", "8080 كمان", كله]
+    explain: القاعدة والتطبيق داخليين.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: "اختبار الصحة فشل بعد التحويل. السكريبت يعمل إيه؟"
+    options: [يرجع اللينك القديم ويخرج بخطأ, يستنى ساعة, يمسح القديم, يطبع نجاح]
+    explain: والـ Pipeline يبقى أحمر.
+exercise:
+  q: "اكتب `rollback.sh`: يرجع للنسخة اللي قبل الحالية، يفحص، ويرفض لو مفيش."
+  answer: |
+    ```bash
+    #!/usr/bin/env bash
+    set -euo pipefail
+    base=/srv/notes
+    now=$(basename "$(readlink "$base/current")")
+    prev=$(ls -1 "$base/releases" | awk -v now="$now" '$0 == now {exit} {p = $0} END {print p}')
+    [[ -n "$prev" ]] || { echo "nothing older than $now" >&2; exit 1; }
+    sudo ln -sfn "$base/releases/$prev" "$base/next" && sudo mv -T "$base/next" "$base/current"
+    sudo systemctl restart notes
+    curl -fsS --retry 5 --retry-delay 1 --retry-all-errors -H 'Host: notes.local' localhost/readyz
+    echo "back to $prev"
+    ```
+sources:
+  - { t: "systemd.socket", url: "https://www.freedesktop.org/software/systemd/man/latest/systemd.socket.html" }
+  - { t: "The Twelve-Factor App", url: "https://12factor.net/" }
+  - { t: "Let's Encrypt: Getting Started", url: "https://letsencrypt.org/getting-started/" }

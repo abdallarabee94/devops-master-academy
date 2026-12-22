@@ -1,0 +1,232 @@
+id: net-07
+title: الـ Routing، مين يعرف الطريق؟
+en: Routing
+level: intermediate
+minutes: 30
+topics: [Routing]
+prereqs: [net-04, net-06]
+objectives:
+  - تقرا Routing Table وتعرف الرسالة هتخرج منين
+  - تحول Linux لـ Router بين شبكتين
+  - تفهم ليه الطريق لازم يبقى رايح وراجع
+  - تعرف الفرق بين Static و Dynamic Routing
+simple: |
+  أنت سايق في بلد متعرفهاش. عند كل ميدان فيه لافتة: إسكندرية يمين، وأسوان شمال، وأي مكان تاني قدام. أنت مش محتاج تعرف الطريق كله، محتاج بس تعرف تلف فين عند كل ميدان.
+
+  الـ **Router** هو الميدان، واللافتة هي **الـ Routing Table**، و "أي مكان تاني" هي **الـ Default Route**.
+why: |
+  على الـ Cloud، الفرق بين Public Subnet و Private Subnet سطر واحد في الـ Route Table. ونص مشاكل "السيرفر مش بيطلع إنترنت" و "الـ VPN متوصل ومش شغال" بتبقى Route ناقص.
+where: |
+  - Route Tables في AWS و Azure.
+  - توصيل المكتب بالـ Cloud.
+  - شبكات Docker و Kubernetes بين السيرفرات.
+example: |
+  فريق وصل VPC بالمكتب بـ VPN. من المكتب الـ ping للسيرفر بيفشل، مع إن الـ VPN شغال. الـ tcpdump على السيرفر أثبت إن الطلب بيوصل. المشكلة إن السيرفر مكنش عنده طريق يرجع بيه للمكتب، فالرد كان بيطلع على الإنترنت ويضيع.
+sections:
+  - h: جهازك بيقرر إزاي؟
+    md: |
+      لكل رسالة، الجهاز بيبص في الجدول ويسأل: أنهي سطر بيغطي العنوان ده؟
+
+      ```
+      default via 172.20.0.1 dev eth0
+      10.8.0.0/16 via 172.20.0.9 dev eth0
+      172.20.0.0/20 dev eth0 proto kernel scope link src 172.20.5.4
+      ```
+
+      - السطر التالت من غير `via`، يعني الشبكة دي متوصلة بيا مباشرة وهبعت بـ ARP.
+      - السطر التاني: أي حاجة لـ `10.8` تتسلم لـ `172.20.0.9`.
+      - الأول: كل اللي فاضل يروح للـ Gateway.
+  - h: الأدق يكسب
+    md: |
+      لو أكتر من سطر مناسب، اللي الـ Prefix بتاعه أكبر هو اللي بيكسب. اسمها **Longest Prefix Match**.
+
+      العنوان `10.8.5.7` بيطابق `0.0.0.0/0` وبيطابق `10.8.0.0/16`. الـ `/16` أدق فبيكسب. عشان كده `default`، اللي هو `/0`، دايمًا آخر اختيار.
+  - h: Linux كـ Router
+    md: |
+      أي Linux بكارتين يقدر يبقى Router، بس لازم تسمح له:
+
+      ```bash
+      sudo sysctl -w net.ipv4.ip_forward=1
+      ```
+
+      من غيرها، الجهاز بيرمي أي رسالة مش ليه. Docker بيشغلها لوحده، ولو حد قفلها كل الـ Containers بتفقد الإنترنت.
+  - h: الطريق رايح وراجع
+    md: |
+      كل اتصال محتاج طريقين. لو الطلب وصل ومفيش طريق للرد، هتشوف timeout كأن الشبكة مقطوعة.
+    diagram:
+      type: flow
+      title: لازم الاتنين
+      items:
+        - { t: A, s: "طريق لشبكة B" }
+        - { t: Router, s: "ip_forward=1" }
+        - { t: B, s: "طريق لشبكة A، وده اللي بيتنسي" }
+  - h: Static و Dynamic
+    md: |
+      - **Static:** أنت بتكتب الطرق بإيدك. مناسب لشبكة صغيرة أو Route Table على الـ Cloud.
+      - **Dynamic:** الـ Routers بتتكلم مع بعض وبتتعلم الطرق. لو كابل وقع بتلاقي طريق تاني لوحدها.
+
+      **OSPF** جوه الشركة الواحدة، و **BGP** بين الشركات، وهو اللي ماسك الإنترنت كله. وهتقابله في Kubernetes كمان مع أداة اسمها Calico.
+
+      كل Router بيعدي عليه الـ Packet بينقص رقم اسمه **TTL** بواحد. لو وصل صفر الـ Packet بيترمي، عشان لو فيه لفة غلط متلفش للأبد. و `traceroute` مبني على الفكرة دي.
+commands:
+  - c: ip route
+    d: جدول الطرق كله.
+  - c: ip route get
+    ex: ip route get 8.8.8.8
+    d: "أهم أمر في الدرس: العنوان ده هيخرج منين وبأنهي IP."
+  - c: ip route add
+    ex: sudo ip route add 10.8.0.0/16 via 172.20.0.9
+    d: بيضيف طريق مؤقت لحد إعادة التشغيل.
+  - c: sysctl net.ipv4.ip_forward
+    d: 1 يعني الجهاز بيمرر رسايل غيره، و 0 لأ.
+  - c: traceroute
+    ex: traceroute -n 1.1.1.1
+    d: المحطات اللي في الطريق.
+lab:
+  title: ابني Router بين شبكتين
+  goal: "هتعمل شبكة مكتب وشبكة سيرفرات وبينهم Router، وتكتشف بنفسك ليه الرد ممكن يضيع."
+  tools: [WSL Ubuntu]
+  minutes: 30
+  steps:
+    - do: اسأل جهازك هيخرج منين.
+      cmd: |
+        ip route
+        ip route get 8.8.8.8
+      explain: "`via` هو الـ Gateway، و `src` العنوان اللي هيطلع بيه."
+      expect: "`8.8.8.8 via ... dev eth0 src ...`"
+    - do: "اعمل 3 أجهزة: موظف، و Router بكارتين، وسيرفر."
+      cmd: |
+        for n in office router server; do sudo ip netns add $n; sudo ip -n $n link set lo up; done
+        sudo ip link add eth0 netns office type veth peer name lan netns router
+        sudo ip link add eth0 netns server type veth peer name dmz netns router
+        sudo ip -n office addr add 192.168.10.5/24 dev eth0
+        sudo ip -n router addr add 192.168.10.1/24 dev lan
+        sudo ip -n router addr add 10.20.0.1/24 dev dmz
+        sudo ip -n server addr add 10.20.0.5/24 dev eth0
+        sudo ip -n office link set eth0 up; sudo ip -n server link set eth0 up
+        sudo ip -n router link set lan up; sudo ip -n router link set dmz up
+      explain: الـ Router هو الوحيد اللي ليه رجل في كل شبكة.
+    - do: الموظف يحاول يوصل للسيرفر.
+      cmd: |
+        sudo ip netns exec office ping -c 1 -W 1 10.20.0.5
+        sudo ip -n office route add default via 192.168.10.1
+        sudo ip netns exec office ping -c 1 -W 1 10.20.0.5
+      explain: "في الأول مفيش طريق خالص. بعد ما ضفنا الـ Default بقى عارف يسلم لمين."
+      expect: "الأول `Network is unreachable`، والتاني `100% packet loss`."
+    - do: خلي الـ Router يمرر الرسايل.
+      cmd: |
+        sudo ip netns exec router sysctl -w net.ipv4.ip_forward=1
+        sudo ip netns exec office ping -c 1 -W 1 10.20.0.5
+      explain: "من غير `ip_forward` الـ Router كان بيستلم الرسالة ويرميها."
+      expect: لسه فاشل. ركز في الخطوة الجاية.
+    - do: اتأكد إن الطلب بيوصل، ودور على الرد.
+      cmd: |
+        sudo apt install -y tcpdump > /dev/null
+        sudo timeout 4 ip netns exec server tcpdump -c 1 -ni eth0 icmp 2>/dev/null &
+        sleep 2; sudo ip netns exec office ping -c 1 -W 1 10.20.0.5 > /dev/null
+        sleep 1; sudo ip -n server route get 192.168.10.5
+      explain: "السيرفر استلم الطلب، بس لما سألناه هترد منين قال معرفش."
+      expect: "`IP 192.168.10.5 > 10.20.0.5: ICMP echo request`، وبعدها `Network is unreachable`."
+    - do: ادي السيرفر طريق الرجوع.
+      cmd: |
+        sudo ip -n server route add default via 10.20.0.1
+        sudo ip netns exec office ping -c 2 10.20.0.5
+      explain: دلوقتي الطريق كامل رايح وراجع.
+      expect: "`2 received` و `ttl=63`، لأن الـ Router نقص واحد من 64."
+  verify: "اشرح ليه الـ TTL بقى 63. ولو فيه 3 Routers في الطريق هيبقى كام؟"
+  troubleshooting:
+    - p: "`RTNETLINK answers: File exists`"
+      s: "الطريق أو الجهاز موجود من تجربة قديمة. شغل التنضيف وابدأ من الخطوة التانية."
+    - p: "`Nexthop has invalid gateway`"
+      s: "الـ Gateway لازم يبقى في نفس شبكة الجهاز، وراجع إن الكارت `up`."
+  extra: "ضيف طريق أدق: `sudo ip -n office route add blackhole 10.20.0.5/32` وجرب ping. أنهي سطر كسب، وليه؟ وبعدها امسحه بـ `route del`."
+  cleanup: |
+    ```Ubuntu
+    for n in office router server; do sudo ip netns del $n; done
+    ```
+mistakes:
+  - m: تضيف الطريق في ناحية واحدة بس.
+    fix: "أي توصيل بين شبكتين، راجع الـ Route Table عند الطرفين."
+  - m: "تضيف طريق بـ `ip route add` وتفتكره دايم."
+    fix: "بيضيع مع إعادة التشغيل. الدايم في Netplan أو إعدادات الـ Cloud."
+summary:
+  - "الجدول بيقول كل شبكة تخرج منين، والـ default للي فاضل."
+  - الـ Prefix الأكبر بيكسب.
+  - "Linux محتاج `ip_forward=1` عشان يبقى Router."
+  - لو الطلب وصل والرد ضاع، دور على طريق الرجوع.
+terms:
+  - { t: Gateway, ar: "الـ Router اللي بتسلمه أي حاجة رايحة بره شبكتك." }
+  - { t: Default Route, ar: "الطريق اللي بيتاخد لما مفيش أدق منه." }
+  - { t: TTL, ar: "عدد الـ Routers المسموح الـ Packet يعديهم." }
+  - { t: BGP, ar: "بروتوكول الطرق بين شبكات الإنترنت." }
+quiz:
+  - kind: code
+    level: 2
+    ref: 1
+    q: "رسالة رايحة لـ `10.8.3.4` هتخرج منين؟"
+    code: |
+      default via 172.20.0.1 dev eth0
+      10.0.0.0/8 via 172.20.0.7 dev eth0
+      10.8.0.0/16 via 172.20.0.9 dev eth0
+    options: ["172.20.0.9", "172.20.0.7", "172.20.0.1", هتترمي]
+    explain: "التلاتة مناسبين، و `/16` هو الأدق."
+  - kind: command
+    level: 1
+    ref: 0
+    q: "اكتب أمر يقولك الرسالة لـ 8.8.8.8 هتخرج من أنهي كارت و Gateway."
+    accept: ["ip route get 8.8.8.8", "ip r get 8.8.8.8"]
+    explain: بيجاوب من الجدول من غير ما يبعت حاجة.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: "الـ tcpdump على السيرفر بيقول الطلب وصل، والعميل بيقول timeout. أول حاجة تراجعها؟"
+    options: [طريق الرجوع عند السيرفر, الـ DNS عند العميل, كابل العميل, باسورد السيرفر]
+    explain: الطلب وصل، يبقى الذهاب سليم.
+  - kind: tf
+    level: 1
+    ref: 2
+    q: أي Linux بكارتين شبكة بيمرر الرسايل بينهم من أول ما يتسطب.
+    answer: false
+    explain: "لازم `net.ipv4.ip_forward=1`."
+  - kind: mcq
+    level: 1
+    ref: 4
+    q: أنهي بروتوكول ماسك الطرق بين شركات الإنترنت؟
+    options: [BGP, ARP, DHCP, HTTP]
+    explain: و OSPF غالبًا جوه الشركة الواحدة.
+  - kind: fill
+    level: 2
+    ref: 4
+    q: "رسالة خرجت بـ TTL يساوي 64 وعدت على 4 Routers. وصلت بكام؟"
+    accept: ["60"]
+    explain: كل Router بينقص واحد.
+  - kind: scenario
+    level: 3
+    ref: 3
+    q: "Subnet على AWS والسيرفرات فيها معاها Public IP بس مش بتطلع إنترنت. إيه اللي غالبًا ناقص؟"
+    options: ["سطر `0.0.0.0/0` للـ Internet Gateway في الـ Route Table", سجل DNS, شهادة SSL, VLAN]
+    explain: السطر ده هو اللي بيخلي الـ Subnet اسمها Public.
+  - kind: order
+    level: 2
+    ref: 0
+    q: رتب اللي بيحصل لرسالة رايحة بره شبكتك.
+    items: [الجهاز يبص في الـ Routing Table, يختار الـ Gateway, يعرف الـ MAC بتاعه بـ ARP, يبعت الـ Frame]
+    explain: ARP بيحصل للـ Gateway مش للعنوان البعيد.
+exercise:
+  q: "ضيف للاب شبكة تالتة `10.30.0.0/24` فيها جهاز اسمه db متوصل بنفس الـ Router. اكتب الأوامر، وخلي الموظف يوصله، والسيرفر كمان."
+  answer: |
+    ```bash
+    sudo ip netns add db
+    sudo ip link add eth0 netns db type veth peer name data netns router
+    sudo ip -n router addr add 10.30.0.1/24 dev data
+    sudo ip -n db addr add 10.30.0.5/24 dev eth0
+    sudo ip -n router link set data up
+    sudo ip -n db link set eth0 up
+    sudo ip -n db route add default via 10.30.0.1
+    sudo ip netns exec office ping -c 1 10.30.0.5
+    sudo ip netns exec server ping -c 1 10.30.0.5
+    ```
+
+    محتجناش نضيف حاجة عند office و server، لأن الـ Default عندهم بيشاور على نفس الـ Router، والـ Router متوصل بالتلاتة مباشرة.
+sources:
+  - { t: "ip-route(8) (Ubuntu Manpages)", url: "https://manpages.ubuntu.com/manpages/noble/en/man8/ip-route.8.html" }

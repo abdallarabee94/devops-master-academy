@@ -1,0 +1,361 @@
+id: iac-08
+course: terraform
+title: "مشروع Terraform بمراجعة أوتوماتيك"
+en: Terraform project
+level: advanced
+minutes: 50
+topics: [Terraform Projects]
+prereqs: [iac-07, cloud-14]
+objectives:
+  - تبني تطبيق 3 طبقات من Modules
+  - تكتب سياسات بترفض الخطة الغلط
+  - تعمل Pipeline فيها plan في الـ PR و apply بعد الدمج
+  - تكتشف الـ Drift كل يوم
+simple: |
+  لحد دلوقتي كنت مقاول شغال لوحده. النهاردة بقى فيه مكتب استشاري (السياسات) بيراجع كل رسمة، ومفتش بيعدي كل يوم يتأكد إن محدش بنى حاجة من وراك.
+why: |
+  الفرق بين "بعرف Terraform" و "شغلت Terraform في فريق" هو الـ Pipeline والسياسات والـ Drift. ده اللي بيتسأل عليه في Mid-level.
+where: |
+  - Portfolio.
+  - أي شركة عندها أكتر من مهندس بنية.
+example: |
+  Pull request شكله بريء: "تعديل Tag". الـ Pipeline كتب في التعليق: `1 to destroy: aws_db_instance.main`. إصدار الـ Provider كان اتغير معاه. من غير plan في الـ PR محدش كان هياخد باله.
+sections:
+  - h: المشروع
+    md: |
+      موقع، و API، وقاعدة، على Docker عشان يشتغل عندك. ونفس الهيكل على AWS:
+    diagram:
+      type: layers
+      title: الطبقات
+      items:
+        - { t: "envs/dev و envs/prod", s: "قيم و Backend" }
+        - { t: "modules/network", s: "شبكتين: أمامية وخلفية" }
+        - { t: "modules/database", s: "PostgreSQL، حجم، وباسورد عشوائي" }
+        - { t: "modules/app", s: "API و Proxy" }
+        - { t: "policy/", s: "قواعد على الخطة" }
+  - h: Pipeline لـ Terraform
+    md: |
+      1. **في الـ PR:** ‏`fmt -check` و `validate` و `test` و `plan`، وسياسات، والخطة كتعليق.
+      2. **بعد الدمج:** apply لـ dev لوحده، وموافقة، وبعدها prod **بنفس الخطة المحفوظة**.
+      3. **كل يوم:** ‏plan بيدور على Drift.
+
+      والصلاحيات: الـ PR بهوية **قراية بس**. الكتابة لـ main بس.
+  - h: Policy as Code
+    md: |
+      الخطة JSON، فأي سكريبت يقدر يحكم عليها. أدوات جاهزة: **OPA/Conftest** و **Checkov** و **Trivy**. إحنا هنكتب بـ Python عشان تفهم الفكرة:
+
+      - ممنوع مسح أي حاجة فيها بيانات.
+      - ممنوع بورت على `0.0.0.0`.
+      - كل حاجة عليها Labels.
+  - h: Drift
+    md: |
+      `terraform plan -detailed-exitcode` بيرجع: ‏0 مفيش فرق، و 2 فيه فرق، و 1 خطأ. شغله كل ليلة، و 2 يعني حد لعب بإيده.
+commands:
+  - c: terraform plan -detailed-exitcode
+    d: "0 و 2 و 1. مناسب للـ Drift."
+  - c: terraform show -json
+    ex: "terraform show -json tfplan > plan.json"
+    d: أساس أي سياسة.
+  - c: checkov -d .
+    d: مئات القواعد الجاهزة على الكود.
+  - c: infracost breakdown
+    ex: infracost breakdown --path .
+    d: تكلفة الخطة قبل ما تنفذها (محتاج مفتاح مجاني).
+lab:
+  title: 3 طبقات بحارس ومفتش
+  goal: "هتكتب المشروع بـ 3 Modules، وسياسات، وسكريبت Pipeline واحد، وتشوفه بيرفض تغييرين وبيمسك Drift."
+  tools: [WSL Ubuntu, Docker, Terraform, Python 3]
+  needs: ["Terraform من iac-01"]
+  minutes: 60
+  steps:
+    - do: اكتب الـ Modules.
+      cmd: |
+        export PATH="$HOME/.local/bin:$PATH"; mkdir -p ~/tf/project/{modules/{network,database,app},envs/dev,policy} && cd ~/tf/project
+        need='terraform {
+          required_providers {
+            docker = { source = "kreuzwerker/docker", version = "~> 4.0" }
+            random = { source = "hashicorp/random", version = "~> 3.6" }
+          }
+        }'
+        for m in network database app; do echo "$need" > modules/$m/versions.tf; done
+        cat > modules/network/main.tf <<'EOF'
+        variable "name" { type = string }
+        resource "docker_network" "front" { name = "${var.name}-front" }
+        resource "docker_network" "back" {
+          name     = "${var.name}-back"
+          internal = true # no way out to the internet
+        }
+        output "front" { value = docker_network.front.name }
+        output "back" { value = docker_network.back.name }
+        EOF
+        cat > modules/database/main.tf <<'EOF'
+        variable "name" { type = string }
+        variable "network" { type = string }
+        variable "labels" { type = map(string) }
+        resource "random_password" "db" {
+          length  = 24
+          special = false
+        }
+        resource "docker_volume" "data" {
+          name = "${var.name}-data"
+          lifecycle { ignore_changes = [labels] }
+        }
+        resource "docker_container" "db" {
+          name    = "${var.name}-db"
+          image   = "postgres:18-alpine"
+          restart = "unless-stopped"
+          env     = ["POSTGRES_PASSWORD=${random_password.db.result}"]
+          networks_advanced { name = var.network }
+          volumes {
+            volume_name    = docker_volume.data.name
+            container_path = "/var/lib/postgresql"
+          }
+          dynamic "labels" {
+            for_each = var.labels
+            content {
+              label = labels.key
+              value = labels.value
+            }
+          }
+        }
+        output "url" {
+          value     = "postgresql://postgres:${random_password.db.result}@${docker_container.db.name}:5432/postgres"
+          sensitive = true
+        }
+        EOF
+        cat > modules/app/main.tf <<'EOF'
+        variable "name" { type = string }
+        variable "networks" { type = list(string) }
+        variable "database_url" {
+          type      = string
+          sensitive = true
+        }
+        variable "port" { type = number }
+        variable "listen" {
+          type    = string
+          default = "127.0.0.1"
+        }
+        variable "labels" { type = map(string) }
+        resource "docker_container" "web" {
+          name    = "${var.name}-web"
+          image   = "nginx:1.30-alpine"
+          restart = "unless-stopped"
+          env     = ["DATABASE_URL=${var.database_url}"]
+          dynamic "networks_advanced" {
+            for_each = toset(var.networks)
+            content { name = networks_advanced.value }
+          }
+          ports {
+            internal = 80
+            external = var.port
+            ip       = var.listen
+          }
+          dynamic "labels" {
+            for_each = var.labels
+            content {
+              label = labels.key
+              value = labels.value
+            }
+          }
+        }
+        output "url" { value = "http://127.0.0.1:${var.port}" }
+        EOF
+        cat > envs/dev/main.tf <<'EOF'
+        locals {
+          name   = "tfp-dev"
+          labels = { app = "shop", env = "dev", owner = "platform" }
+        }
+        module "network" {
+          source = "../../modules/network"
+          name   = local.name
+        }
+        module "database" {
+          source  = "../../modules/database"
+          name    = local.name
+          network = module.network.back
+          labels  = local.labels
+        }
+        module "app" {
+          source       = "../../modules/app"
+          name         = local.name
+          networks     = [module.network.front, module.network.back]
+          database_url = module.database.url
+          port         = 8460
+          labels       = local.labels
+        }
+        output "url" { value = module.app.url }
+        EOF
+        terraform fmt -recursive >/dev/null; terraform -chdir=envs/dev init | grep -c Installed; terraform -chdir=envs/dev validate
+      explain: "القاعدة على شبكة من غير إنترنت، وباسوردها متولد ومحدش كتبه."
+      expect: "`2` و `Success!`"
+    - do: اكتب السياسات والـ Pipeline.
+      cmd: |
+        cat > policy/check.py <<'EOF'
+        """Reads `terraform show -json` and fails on changes nobody should make by accident."""
+        import json
+        import sys
+
+        KEEP = {"docker_volume", "aws_db_instance", "aws_s3_bucket"}
+        NEEDED = {"app", "env", "owner"}
+        problems = []
+        for c in json.load(sys.stdin).get("resource_changes", []):
+            do, new = c["change"]["actions"], c["change"].get("after") or {}
+            if "delete" in do and c["type"] in KEEP:
+                problems.append(f"{c['address']}: holds data and would be destroyed")
+            if c["type"] == "docker_container" and do != ["delete"]:
+                if any(p.get("ip") in ("0.0.0.0", "", None) for p in new.get("ports") or []):
+                    problems.append(f"{c['address']}: port open on every interface")
+                missing = NEEDED - {x["label"] for x in new.get("labels") or []}
+                if missing:
+                    problems.append(f"{c['address']}: missing labels {sorted(missing)}")
+        print("\n".join("DENY " + p for p in problems) or "policy: ok")
+        sys.exit(bool(problems))
+        EOF
+        cat > ci.sh <<'EOF'
+        #!/usr/bin/env bash
+        # ci.sh pr|apply|drift <env>
+        set -euo pipefail
+        tf() { terraform -chdir="envs/$env" "$@"; }
+        mode=$1 env=$2
+        case $mode in
+          pr)
+            terraform fmt -recursive -check >/dev/null || { echo "run terraform fmt"; exit 1; }
+            tf validate >/dev/null; tf plan -no-color -input=false -out=tfplan | grep -E "^  # |^Plan:|^No changes" || true
+            tf show -json tfplan | python3 policy/check.py ;;
+          apply) tf apply -no-color -input=false tfplan | grep -E "^Apply"; rm -f "envs/$env/tfplan" ;;
+          drift)
+            code=0; tf plan -no-color -input=false -detailed-exitcode > drift.log 2>&1 || code=$?
+            case $code in 0) echo "no drift";; 2) echo "DRIFT:"; grep -E "^  # |^Plan:" drift.log; exit 2;; *) tail -3 drift.log; exit 1;; esac ;;
+        esac
+        EOF
+        chmod +x ci.sh; ./ci.sh pr dev && ./ci.sh apply dev; curl -s -o /dev/null -w '%{http_code}\n' localhost:8460
+      explain: "نفس السكريبت يشتغل في GitHub Actions أو Jenkins. و apply بينفذ الخطة اللي عدت على السياسة، مش خطة جديدة."
+      expect: "`policy: ok`، و `Apply complete! Resources: 6`، و 200."
+    - do: Pull request خطر.
+      cmd: |
+        cp envs/dev/main.tf /tmp/ok.tf; sed -i 's/port         = 8460/port         = 8460\n  listen       = "0.0.0.0"/; s/, owner = "platform"//' envs/dev/main.tf; terraform fmt -recursive >/dev/null
+        ./ci.sh pr dev || echo "-> merge blocked"; cp /tmp/ok.tf envs/dev/main.tf
+        sed -i 's/name = "${var.name}-data"/name = "${var.name}-pgdata"/' modules/database/main.tf; ./ci.sh pr dev || echo "-> merge blocked"
+        sed -i 's/pgdata"/data"/' modules/database/main.tf; ./ci.sh pr dev
+      explain: "التاني تغيير اسم بس، بس معناه Volume جديد فاضي ومسح القديم بالبيانات. السياسة شافته."
+      expect: "3 أسباب رفض للأول، و `holds data and would be destroyed` للتاني، وبعدها `No changes`."
+    - do: حد لعب من وراك.
+      cmd: |
+        ./ci.sh drift dev; docker rm -f tfp-dev-web >/dev/null; ./ci.sh drift dev || echo "exit $?"
+        ./ci.sh pr dev | tail -1; ./ci.sh apply dev; ./ci.sh drift dev
+      explain: "مهمة ليلية بالأمر ده، وتنبيه لو 2. أحيانًا التصليح إنك تعدل الكود على الواقع، مش العكس."
+      expect: "`no drift`، وبعدها DRIFT و exit 2، وبعد الإصلاح `no drift`."
+    - do: امسح واثبت.
+      cmd: |
+        terraform -chdir=envs/dev destroy -auto-approve | tail -1
+        docker ps -aq --filter name=tfp- | wc -l; docker volume ls -q --filter name=tfp- | wc -l; docker network ls -q --filter name=tfp- | wc -l
+      explain: "صور المخرج ده للـ README."
+      expect: "`6 destroyed` و 3 أصفار."
+  verify: "اعمل `envs/prod` بنفس الـ Modules وبورت تاني، وضيف سياسة: prod لازم Label اسمه `approved-by`."
+  troubleshooting:
+    - p: "الخطة دايمًا فيها تغيير حتى من غير ما تعدل."
+      s: "Perpetual diff: المزود بيرجع قيمة بشكل مختلف. اقرا أنهي خاصية، واكتبها زي ما بيرجعها، أو `ignore_changes`."
+    - p: "`port is already allocated`"
+      s: "غير البورت في envs/dev."
+  extra: "حوله لـ AWS على المحاكي: network يبقى VPC، و database يبقى RDS، و app يبقى Launch template. الهيكل والسياسات زي ما هم."
+  cleanup: |
+    ارفع المشروع على GitHub الأول، وبعدها:
+
+    ```Ubuntu
+    rm -rf ~/tf/project
+    ```
+mistakes:
+  - m: "apply من جهازك على الإنتاج."
+    fix: "من الـ Pipeline بس. أنت معاك قراية."
+  - m: "الـ PR بيشتغل بصلاحية كتابة."
+    fix: "أي كود في PR بيتنفذ وقت plan. قراية بس."
+  - m: "تتجاهل Drift صغير."
+    fix: "الصغير بيكبر، ويوم العطل محدش هيثق في الكود."
+summary:
+  - Modules وبيئات وسياسات.
+  - plan في الـ PR، و apply لنفس الخطة.
+  - السياسة على JSON الخطة.
+  - Drift كل ليلة.
+terms:
+  - { t: Policy as Code, ar: "قواعد بترفض التغيير الغلط لوحدها." }
+  - { t: Conftest, ar: "أداة بتطبق قواعد OPA على ملفات." }
+  - { t: Perpetual Diff, ar: "فرق بيظهر في كل خطة من غير تغيير حقيقي." }
+quiz:
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: "`plan -detailed-exitcode` رجع 2. معناه؟"
+    options: [فيه فرق, خطأ, مفيش فرق, الـ State مقفول]
+    explain: 1 هو الخطأ.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: بين المراجعة والتنفيذ حد غير حاجة. إزاي تضمن إن اللي اتراجع هو اللي يتنفذ؟
+    options: [apply لخطة محفوظة, apply -auto-approve, plan تاني, تستعجل]
+    explain: ولو قدمت هيقولك stale.
+  - kind: scenario
+    level: 3
+    ref: 1
+    q: "PR من حد غريب، والـ Pipeline بيعمل plan بمفتاح أدمن. الخطر؟"
+    options: [كود الـ PR يقدر ينفذ أوامر ويسرق المفتاح, أبطأ, مفيش، ده plan بس, الـ State]
+    explain: "data من نوع external بتشغل برامج وقت الخطة."
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: السياسة بتتطبق على إيه؟
+    options: [JSON الخطة, الـ README, الـ Logs, ذاكرة السيرفر]
+    explain: "`terraform show -json`."
+  - kind: order
+    level: 2
+    ref: 1
+    q: رتب Pipeline التغيير.
+    items: [fmt و validate, plan و policy, مراجعة إنسان ودمج, apply dev, موافقة, apply prod]
+    explain: السريع الأول والإنتاج الآخر.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: Drift لقى قاعدة في Security group اتضافت بإيد وقت عطل. تعمل إيه؟
+    options: [تسأل ليه، وتحطها في الكود أو تشيلها, تتجاهل, تمسح الـ State, تقفل الفحص]
+    explain: الكود لازم يقول الحقيقة.
+  - kind: tf
+    level: 1
+    ref: 0
+    q: القاعدة والتطبيق على نفس الشبكة المفتوحة عادي في الإنتاج.
+    answer: false
+    explain: القاعدة على شبكة من غير طريق لبره.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: أداة جاهزة فيها مئات القواعد على كود Terraform؟
+    options: [Checkov, act, moto, k9s]
+    explain: وكمان Trivy.
+exercise:
+  q: "اكتب Workflow بـ GitHub Actions يشغل `ci.sh pr` في الـ PR ويحط الخطة في Job summary، و drift كل ليلة."
+  answer: |
+    ```yaml
+    name: terraform
+    on:
+      pull_request: { paths: ["modules/**", "envs/**", "policy/**"] }
+      schedule: [{ cron: "0 2 * * *" }]
+    permissions: { contents: read }
+    jobs:
+      check:
+        runs-on: ubuntu-latest
+        steps:
+          - uses: actions/checkout@v6
+          - uses: hashicorp/setup-terraform@v3
+            with: { terraform_wrapper: false }
+          - run: terraform -chdir=envs/dev init -input=false
+          - if: github.event_name == 'pull_request'
+            run: |
+              set -o pipefail
+              ./ci.sh pr dev | tee -a "$GITHUB_STEP_SUMMARY"
+          - if: github.event_name == 'schedule'
+            run: ./ci.sh drift dev
+    ```
+
+    `terraform_wrapper: false` مهم، لأن الغلاف بيخرب أكواد الخروج والـ JSON.
+sources:
+  - { t: "Running Terraform in automation", url: "https://developer.hashicorp.com/terraform/tutorials/automation/automate-terraform" }
+  - { t: "Conftest", url: "https://www.conftest.dev/" }
+  - { t: "Checkov", url: "https://www.checkov.io/" }

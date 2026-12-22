@@ -1,0 +1,211 @@
+id: lx-18
+title: المهام المجدولة بـ Cron
+en: Cron jobs
+level: intermediate
+minutes: 20
+topics: [Cron Jobs]
+objectives:
+  - تقرا وتكتب جدول cron بخمس خانات
+  - تتجنب مشاكل PATH والمخرج والتداخل
+  - تعرف امتى تستخدم systemd timer بدل cron
+  - تتأكد إن المهمة اشتغلت فعلًا
+simple: |
+  الـ **cron** منبه بيشغل أوامر بدل ما يرن. تقوله "كل يوم الساعة 3 الفجر شغل الـ Backup"، وهو بيصحى كل دقيقة يبص في الجدول ويشغل اللي معاده جه.
+why: |
+  الحاجات المتكررة مينفعش تعتمد على ذاكرة حد: نسخ احتياطي، تنضيف، تجديد شهادات، تقارير. بس مهمة مجدولة ساكتة أخطر من مفيش، لأنك فاكرها شغالة.
+where: |
+  - Backup يومي لقاعدة البيانات.
+  - مسح ملفات مؤقتة كل أسبوع.
+  - نفس شكل الجدول هتلاقيه في GitHub Actions و Kubernetes CronJob.
+example: |
+  شركة اكتشفت وقت الحاجة إن الـ Backup واقف من 4 شهور. السكريبت شغال تمام بالإيد، بس في cron الـ PATH مختلف وأداة النسخ متسطبة في `/opt/tools/bin` فمش بتتلاقى، والخطأ مكانش بيروح لأي مكان. سطر Log واحد كان كشفها من أول ليلة.
+sections:
+  - h: الخمس خانات
+    md: |
+      `دقيقة ساعة يوم شهر يوم-الأسبوع  الأمر`
+
+      - `*` كل قيمة.
+      - `*/15` كل 15.
+      - `1-5` من لحد.
+      - `0,30` قيم محددة.
+
+      أيام الأسبوع: 0 أو 7 الأحد، و 5 الجمعة.
+    diagram:
+      type: table
+      head: [الجدول, المعنى]
+      rows:
+        - ["0 3 * * *", كل يوم 3:00 الفجر]
+        - ["*/10 * * * *", كل 10 دقايق]
+        - ["0 9 * * 0-4", الأحد للخميس 9 الصبح]
+        - ["30 1 1 * *", أول يوم في الشهر 1:30]
+        - ["@reboot", مع كل إقلاع]
+  - h: تكتبه فين؟
+    md: |
+      - `crontab -e` جدولك أنت. `crontab -l` عرض. و `sudo crontab -e` جدول root.
+      - `/etc/cron.d/` ملفات للنظام، وفيها خانة سادسة: **اسم المستخدم** قبل الأمر.
+      - `/etc/cron.daily/` سكريبتات بتشتغل مرة في اليوم. اسم الملف من غير نقطة.
+
+      > `crontab -r` بيمسح الجدول كله من غير سؤال، وحرف r جنب e في الكيبورد. احتفظ بنسخة: `crontab -l > cron.bak`.
+  - h: ليه شغال معايا ومش شغال في cron؟
+    md: |
+      1. **PATH مختلف:** على Ubuntu 24.04 بييجي من `/etc/environment`، وعلى أنظمة تانية بيبقى `/usr/bin:/bin` بس. في الحالتين أي مجلد ضفته أنت مش موجود. اكتب مسارات كاملة أو عرف `PATH=` في أول الجدول.
+      2. **مجلد مختلف:** بيبدأ من بيت المستخدم. استخدم مسارات مطلقة.
+      3. **مفيش `.bashrc`:** متغيراتك مش موجودة.
+      4. **علامة `%`:** في الجدول معناها سطر جديد. اكتبها `\%`، زي `date +\%F`.
+      5. **المخرج ضايع:** وجهه لملف: `>> /var/log/job.log 2>&1`.
+  - h: التداخل والبديل الأحدث
+    md: |
+      لو المهمة كل 5 دقايق وساعات بتاخد 7، هيبقى فيه نسختين مع بعض. الحل **flock**: `flock -n /tmp/job.lock ./job.sh`، والنسخة التانية بتنسحب.
+
+      **systemd timer** بديل أحدث: سجله في journalctl، و `Persistent=true` بيعوض معاد فات والجهاز مقفول، وبيبان في `systemctl list-timers`. مجهوده ملفين بدل سطر.
+commands:
+  - c: crontab -e
+    d: بيفتح جدولك للتعديل، وبيتأكد من الشكل قبل الحفظ.
+  - c: crontab -l
+    d: بيعرض جدولك الحالي.
+  - c: flock -n
+    ex: flock -n /tmp/sync.lock ./sync.sh
+    d: بيشغل الأمر بس لو مفيش نسخة تانية ماسكة نفس القفل.
+  - c: systemctl list-timers
+    d: كل المؤقتات ومعادها الجاي وآخر مرة اشتغلت.
+  - c: systemd-analyze calendar
+    ex: systemd-analyze calendar "Fri *-*-* 03:00"
+    d: بيشرح معاد systemd ويقولك المرة الجاية إمتى.
+lab:
+  title: مهمة مجدولة ومتأكدين منها
+  goal: هتجدول سكريبت كل دقيقة، وتشوف مشكلة البيئة بعينك، وتحلها، وتمنع التداخل.
+  tools: [WSL Ubuntu مع systemd]
+  minutes: 20
+  steps:
+    - do: اتأكد إن cron شغال، واكتب سكريبت يسجل البيئة.
+      cmd: |
+        sudo apt install -y cron > /dev/null
+        systemctl is-active cron
+        mkdir -p ~/cron-lab/tools
+        printf '#!/bin/bash\necho "tool works"\n' > ~/cron-lab/tools/mytool
+        cat > ~/cron-lab/env.sh <<'EOF'
+        #!/bin/bash
+        echo "$(date +%T) path=$PATH"
+        mytool
+        EOF
+        chmod +x ~/cron-lab/env.sh ~/cron-lab/tools/mytool
+        export PATH="$HOME/cron-lab/tools:$PATH"
+        ~/cron-lab/env.sh
+      explain: "عملنا أداة في مجلد خاص وضفناه للـ PATH بتاعنا. من الـ Terminal السكريبت شغال."
+      expect: "`active`، وبعدها الـ PATH و `tool works`."
+    - do: ضيفه لجدولك كل دقيقة مع تسجيل المخرج.
+      cmd: |
+        (crontab -l 2>/dev/null; echo "* * * * * $HOME/cron-lab/env.sh >> $HOME/cron-lab/out.log 2>&1") | crontab -
+        crontab -l
+      explain: "بنقرا الجدول الحالي ونضيف عليه سطر ونرجعه. نفس نتيجة `crontab -e` بس من غير محرر."
+      expect: السطر الجديد في آخر الجدول.
+    - do: استنى دقيقة وقارن.
+      cmd: |
+        sleep 65
+        cat ~/cron-lab/out.log
+      explain: "`sleep 65` عشان نضمن دقيقة كاملة عدت."
+      expect: "PATH مفيهوش مجلد tools، و `mytool: command not found`. نفس السكريبت اللي كان شغال من دقيقة."
+    - do: صلحها بالمسار الكامل.
+      cmd: |
+        sed -i "s|^mytool|$HOME/cron-lab/tools/mytool|" ~/cron-lab/env.sh
+        sleep 61
+        tail -n 2 ~/cron-lab/out.log
+      explain: "المسار الكامل مش محتاج PATH أصلًا."
+      expect: "`tool works`"
+    - do: اتأكد من السجل إن cron هو اللي شغله.
+      cmd: sudo journalctl -u cron --since "3 min ago" --no-pager | grep CMD
+      explain: cron بيسجل كل أمر بيشغله.
+      expect: "سطر فيه `CMD (/home/.../env.sh ...)`."
+    - do: امنع التداخل بـ flock.
+      cmd: |
+        cd ~/cron-lab
+        flock -n job.lock sleep 5 &
+        sleep 1
+        flock -n job.lock echo "running" || echo "another copy is running, skipped"
+        wait
+        flock -n job.lock echo "running now"
+      explain: "`-n` متستناش، لو القفل محجوز ارجع بفشل."
+      expect: "`skipped`، وبعد ما الأولى تخلص `running now`."
+  verify: "ملف out.log فيه سطر لكل دقيقة، وتقدر تقول 3 فروق بين الـ Terminal و cron."
+  troubleshooting:
+    - p: out.log مش موجود بعد دقيقة.
+      s: "شوف `systemctl status cron`، وبعدها سطر CMD في السجل. لو موجود يبقى المشكلة في السكريبت."
+    - p: الجهاز بينام فالمهمة مبتشتغلش.
+      s: cron مبيعوضش اللي فات. استخدم systemd timer مع Persistent، أو سيرفر شغال دايمًا.
+  cleanup: "`crontab -l | grep -v cron-lab | crontab -` وبعدها `rm -r ~/cron-lab`"
+  extra: "حول المهمة لـ systemd timer: ملف `.service` من نوع `oneshot` وملف `.timer` فيه `OnCalendar=*:0/5` و `Persistent=true`."
+mistakes:
+  - m: تسيب المهمة من غير سجل.
+    fix: "`>> file.log 2>&1`، أو systemd timer. وللمهم اعمل تنبيه لو مشتغلتش."
+  - m: "تكتب `* 3 * * *` وأنت عاوز مرة الساعة 3."
+    fix: "دي بتشتغل 60 مرة من 3:00 لـ 3:59. الصح `0 3 * * *`."
+summary:
+  - "الترتيب: دقيقة، ساعة، يوم، شهر، يوم أسبوع."
+  - بيئة cron غير بيئتك، فاستخدم مسارات كاملة.
+  - سجل المخرج، وامنع التداخل بـ flock.
+  - systemd timer بديل أقوى للمهام المهمة.
+terms:
+  - { t: Crontab, ar: "ملف جدول المهام لمستخدم." }
+  - { t: flock, ar: "قفل بيمنع نسختين من نفس المهمة." }
+  - { t: systemd timer, ar: "بديل cron مربوط بخدمات systemd." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: "`0 3 * * 5` معناها إيه؟"
+    options: [كل جمعة 3 الفجر, كل يوم 3 الفجر لمدة 5 أيام, يوم 5 في الشهر, كل 3 دقايق]
+    explain: الخانة الأخيرة يوم الأسبوع و 5 هي الجمعة.
+  - kind: fill
+    level: 1
+    ref: 0
+    q: "اكتب الخمس خانات لمهمة كل ربع ساعة."
+    accept: ["*/15 * * * *", "0,15,30,45 * * * *"]
+    explain: "`*/15` في خانة الدقايق."
+  - kind: bug
+    level: 2
+    ref: 0
+    q: عاوز مرة واحدة الساعة 2 الفجر، والمهمة اشتغلت 60 مرة. ليه؟
+    code: "* 2 * * * /opt/backup.sh"
+    options: [خانة الدقيقة نجمة, الساعة غلط, لازم sudo, السكريبت فيه loop]
+    explain: "الصح `0 2 * * *`."
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: "سطبت `node` في `~/tools/bin`. السكريبت شغال بالإيد وفي cron بيقول `node: command not found`."
+    options: ["PATH في cron مختلف، فاكتب المسار الكامل", node اتمسح, cron مش بيشغل node, لازم GUI]
+    explain: "اعرف المسار بـ `which node`."
+  - kind: bug
+    level: 3
+    ref: 2
+    q: فين المشكلة في السطر ده جوه crontab؟
+    code: "0 1 * * * tar -czf /backup/db-$(date +%F).tar.gz /data"
+    options: ["`%` لازم تتكتب `\\%`", tar مش موجود, "`$( )` ممنوعة", الساعة غلط]
+    explain: "`%` في crontab معناها سطر جديد. الأحسن تحط الأمر في سكريبت."
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: مهمة كل 5 دقايق وساعات بتاخد 8. تعمل إيه؟
+    options: [flock يمنع نسختين, تشغلها كل دقيقة, "`kill -9` كل 5 دقايق", تزود الـ RAM]
+    explain: النسخة الجديدة تنسحب لو القديمة لسه شغالة.
+  - kind: tf
+    level: 2
+    ref: 3
+    q: لو الجهاز كان مقفول وقت المعاد، cron العادي بيشغل المهمة أول ما يفتح.
+    answer: false
+    explain: "بيفوتها. `Persistent=true` في systemd timer أو anacron بيعوضوا."
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: "الفرق بين سطر في `/etc/cron.d/` وسطر في `crontab -e`؟"
+    options: ["`/etc/cron.d` فيه خانة اسم المستخدم", مفيش فرق, "`/etc/cron.d` بالثواني", crontab للأوامر القصيرة بس]
+    explain: "لو نسيت المستخدم، أول كلمة في الأمر هتتفهم غلط."
+exercise:
+  q: "اكتب سطر crontab كامل: من الأحد للخميس، كل ساعة من 9 الصبح لـ 5 العصر، يشغل `/opt/sync.sh`، بمنع تداخل، وسجل في `/var/log/sync.log`."
+  answer: |
+    ```
+    0 9-17 * * 0-4 flock -n /tmp/sync.lock /opt/sync.sh >> /var/log/sync.log 2>&1
+    ```
+
+    لاحظ إن المستخدم لازم يكون عنده صلاحية كتابة على ملف السجل.
+sources:
+  - { t: "crontab(5) (Ubuntu Manpages)", url: "https://manpages.ubuntu.com/manpages/noble/en/man5/crontab.5.html" }

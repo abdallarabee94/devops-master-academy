@@ -1,0 +1,258 @@
+id: iac-02
+course: terraform
+title: لغة Terraform وأوامرها
+en: Terraform fundamentals and commands
+level: beginner
+minutes: 30
+topics: [Terraform Fundamentals, Terraform Commands]
+prereqs: [iac-01]
+objectives:
+  - تقرا وتكتب HCL
+  - تفهم دورة init و plan و apply و destroy
+  - تستخدم الأوامر اليومية من غير خوف
+  - تقرا رموز الخطة
+simple: |
+  النجار بيقيس مرتين ويقطع مرة. `plan` هي القياس، و `apply` هي القص. واللي بيقص من غير ما يقيس بيشتري خشب كتير.
+why: |
+  الأوامر قليلة، بس الفرق بينهم فرق بين تغيير بورت ومسح قاعدة. لازم تبقى مرتاح وأنت بتقرا الخطة.
+where: |
+  - يوميًا مع أي بنية.
+example: |
+  مهندس كان عاوز يعيد إنشاء سيرفر واحد، فكتب `terraform destroy`. سأله "yes؟" وهو متعود يكتب yes. البيئة كلها راحت. الأمر اللي كان عاوزه: `terraform apply -replace=aws_instance.web`.
+sections:
+  - h: شكل اللغة
+    md: |
+      كل حاجة **Block**: نوع، وأسماء، وجواه قيم:
+
+      ```hcl
+      resource "docker_container" "web" {
+        #      النوع              الاسم جوه الكود
+        name  = "web"
+        image = docker_image.nginx.image_id   # reference
+      }
+      ```
+
+      المرجع `نوع.اسم.خاصية` بيعمل حاجتين: بيجيب القيمة، وبيقول لـ Terraform مين الأول.
+  - h: رموز الخطة
+    md: |
+      احفظ الخمسة دول:
+    diagram:
+      type: table
+      title: plan بيقول إيه؟
+      head: [الرمز, يعني]
+      rows:
+        - ["+", "هيتعمل"]
+        - ["-", "هيتمسح"]
+        - ["~", "هيتعدل في مكانه"]
+        - ["-/+", "هيتمسح ويتعمل. **خطر**"]
+        - ["(known after apply)", "قيمة لسه مش معروفة، زي IP"]
+  - h: الأوامر اليومية
+    md: |
+      - `fmt` و `validate`: شكل وصحة، قبل كل commit.
+      - `plan -out=tfplan` وبعدها `apply tfplan`: ينفذ **اللي راجعته بالظبط**.
+      - `state list` و `state show`: إيه الموجود عنده؟
+      - `output`: القيم الناتجة.
+      - `console`: تجرب التعبيرات.
+      - `apply -replace=X`: بدل واحد بس.
+  - h: الترتيب والتوازي
+    md: |
+      بيبني شجرة من المراجع، وينفذ 10 حاجات في نفس الوقت لو مش معتمدين على بعض. المسح بالعكس. و `depends_on` لما يكون فيه اعتماد مش باين في القيم.
+  - h: الملفات
+    md: |
+      بيقرا **كل** ملفات `*.tf` في الفولدر كأنها ملف واحد. التقسيم ليك أنت: `main.tf` و `variables.tf` و `outputs.tf` و `versions.tf`.
+commands:
+  - c: terraform fmt
+    ex: terraform fmt -recursive -check
+    d: "يظبط الشكل. و `-check` في الـ CI."
+  - c: terraform validate
+    d: أخطاء اللغة والأنواع من غير ما يكلم المزود.
+  - c: terraform plan -out
+    ex: terraform plan -out=tfplan
+    d: يحفظ الخطة لتنفيذها زي ما هي.
+  - c: terraform show
+    ex: "terraform show -json tfplan | jq '.resource_changes[].change.actions'"
+    d: الخطة كـ JSON عشان سكريبت يراجعها.
+  - c: terraform console
+    ex: "echo 'cidrsubnet(\"10.0.0.0/16\", 8, 3)' | terraform console"
+    d: يجرب أي تعبير.
+  - c: terraform graph
+    d: شجرة الاعتماد.
+lab:
+  title: من خطة لحارس خطة
+  goal: "هتعمل تطبيق من 4 موارد، وتقرا الشجرة، وتبدل واحد بس، وتكتب سكريبت بيرفض أي خطة فيها مسح."
+  tools: [WSL Ubuntu, Docker, Terraform, jq]
+  needs: ["Terraform من درس iac-01"]
+  minutes: 35
+  steps:
+    - do: اكتب التطبيق.
+      cmd: |
+        export PATH="$HOME/.local/bin:$PATH"; mkdir -p ~/tf/basics && cd ~/tf/basics
+        cat > versions.tf <<'EOF'
+        terraform {
+          required_version = ">= 1.9"
+          required_providers {
+            docker = { source = "kreuzwerker/docker", version = "~> 4.0" }
+            random = { source = "hashicorp/random", version = "~> 3.6" }
+          }
+        }
+        EOF
+        cat > main.tf <<'EOF'
+        locals {
+          app = "tfb"
+          labels = { app = local.app, managed-by = "terraform" }
+        }
+
+        resource "random_pet" "name" { length = 2 }
+
+        resource "docker_network" "net" { name = "${local.app}-net" }
+
+        resource "docker_container" "web" {
+              name = "${local.app}-web"
+          image = "nginx:1.30-alpine"
+          networks_advanced { name = docker_network.net.name }
+          env = ["PET=${random_pet.name.id}"]
+          dynamic "labels" {
+            for_each = local.labels
+            content {
+              label = labels.key
+              value = labels.value
+            }
+          }
+        }
+        EOF
+        terraform init >/dev/null; terraform fmt; terraform validate
+      explain: "`fmt` كتب اسم الملف اللي ظبطه. و `dynamic` بيكرر Block من قايمة."
+      expect: "`main.tf` و `Success! The configuration is valid.`"
+    - do: خطة محفوظة، وتنفيذها.
+      cmd: |
+        terraform plan -no-color -out=tfplan | grep "Plan:"
+        terraform apply -no-color tfplan | grep -E "Creating\.\.\.|Creation complete" | cut -c1-70
+        terraform state list; terraform state show random_pet.name | grep ' id '
+      explain: "بص على الترتيب: الشبكة والاسم مع بعض، والـ Container بعدهم لأنه محتاجهم."
+      expect: "`3 to add`، و 3 موارد في الـ state."
+    - do: جرب في الـ console.
+      cmd: |
+        printf '%s\n' 'upper(local.app)' '{ for k, v in local.labels : k => length(v) }' '[for i in range(3) : cidrsubnet("10.0.0.0/16", 8, i)]' 'try(local.labels.owner, "nobody")' > q
+        while read -r e; do echo "$e" | terraform console; done < q
+      explain: "كل دالة ممكن تجربها هنا قبل ما تحطها في الكود. و `try` بتدي قيمة لو المفتاح مش موجود."
+      expect: "`TFB`، وقاموس، و 3 شبكات، و nobody."
+    - do: بدل واحد، وشوف مين اتجر معاه.
+      cmd: |
+        terraform plan -no-color -replace=random_pet.name | grep -E "^  # |forces replacement|Plan:"
+        terraform graph | grep -- '->' | tr -d '\t'
+      explain: "الاسم اتبدل، فالـ Container اللي بيستخدمه لازم يتبدل كمان. الشجرة بتقولك ده قبل ما تلمس حاجة."
+      expect: "اتنين replaced، والشبكة لأ."
+    - do: حارس على المسح.
+      cmd: |
+        cat > guard.sh <<'EOF'
+        #!/usr/bin/env bash
+        # refuses a saved plan that deletes or replaces anything, unless ALLOW_DELETE=1
+        set -euo pipefail
+        gone=$(terraform show -json "$1" | jq -r '.resource_changes[]? | select(.change.actions | index("delete")) | .address')
+        [[ -z $gone ]] && { echo "plan is safe"; exit 0; }
+        echo "this plan destroys:"; sed 's/^/  /' <<<"$gone"
+        [[ ${ALLOW_DELETE:-} == 1 ]] || exit 1
+        EOF
+        chmod +x guard.sh
+        terraform plan -out=p1 >/dev/null; ./guard.sh p1
+        sed -i 's/length = 2/length = 3/' main.tf; terraform plan -out=p2 >/dev/null; ./guard.sh p2 || echo "blocked"
+      explain: "حطه في الـ Pipeline قبل apply. تغيير رقم صغير طلع بيبدل Container كامل."
+      expect: "`plan is safe` وبعدها اسمين و `blocked`."
+    - do: امسح.
+      cmd: |
+        ALLOW_DELETE=1 ./guard.sh p2; terraform destroy -auto-approve | tail -1; terraform state list | wc -l
+      explain: "`destroy` من غير تحديد بيمسح كل حاجة في الفولدر ده."
+      expect: "`3 destroyed` و `0`."
+  verify: "خلي guard.sh يسمح بمسح `random_pet` بس من غير متغير."
+  troubleshooting:
+    - p: "`Saved plan is stale`"
+      s: "حد عمل apply بعد ما حفظت الخطة. اعمل خطة جديدة."
+    - p: "`Reference to undeclared resource`"
+      s: "اسم غلط، أو نسيت النوع: `docker_network.net` مش `net`."
+  extra: "اعمل pre-commit hook يشغل `fmt -check` و `validate`."
+  cleanup: |
+    ```Ubuntu
+    rm -rf ~/tf/basics
+    ```
+mistakes:
+  - m: "`terraform destroy` عشان تعيد حاجة واحدة."
+    fix: "`apply -replace=ADDRESS`."
+  - m: "`-target` كل يوم."
+    fix: "للطوارئ. بيسيب الحالة نص مطبقة."
+  - m: "apply من غير خطة محفوظة في الـ CI."
+    fix: "اللي اتراجع ممكن يختلف عن اللي هيتنفذ."
+summary:
+  - نوع واسم ومراجع.
+  - "`-/+` هو الرمز اللي تدور عليه."
+  - plan محفوظة، ثم apply ليها.
+  - console للتجربة، و replace لواحد.
+terms:
+  - { t: HCL, ar: "لغة ملفات Terraform." }
+  - { t: Block, ar: "وحدة الكتابة: نوع وأسماء وقيم." }
+  - { t: Dependency Graph, ar: "شجرة مين محتاج مين." }
+  - { t: Locals, ar: "أسماء لقيم بتستخدمها كتير في نفس الفولدر." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: "الرمز `-/+` جنب قاعدة بيانات معناه؟"
+    options: [هتتمسح وتتعمل من جديد, هتتعدل, هتتضاف, مفيش تغيير]
+    explain: قف واقرا السبب.
+  - kind: command
+    level: 2
+    ref: 2
+    q: "بدل السيرفر `aws_instance.web` بس."
+    accept: ["terraform apply -replace=aws_instance.web", "terraform apply -replace=\"aws_instance.web\"", "terraform apply -replace aws_instance.web"]
+    explain: مش destroy.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: السيرفر محتاج صلاحية IAM تخلص الأول، ومفيش أي مرجع بينهم. تعمل إيه؟
+    options: [depends_on, sleep, تشغله مرتين, ملف تاني]
+    explain: اعتماد مش باين في القيم.
+  - kind: tf
+    level: 1
+    ref: 4
+    q: لازم ملف اسمه main.tf بالظبط.
+    answer: false
+    explain: كل `*.tf` بيتقروا مع بعض.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: ليه تحفظ الخطة بـ `-out`؟
+    options: [عشان تنفذ اللي راجعته بالظبط, أسرع, أصغر, عشان الـ lock]
+    explain: مفيش مفاجآت بين المراجعة والتنفيذ.
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: "`terraform validate` بيعمل إيه؟"
+    options: [يراجع اللغة والأنواع, ينفذ, يقارن بالسحابة, يظبط المسافات]
+    explain: من غير ما يكلم المزود.
+  - kind: bug
+    level: 2
+    ref: 0
+    q: "الخطأ إيه؟"
+    code: |
+      resource "docker_container" "web" {
+        name  = "web"
+        image = docker_image.nginx
+      }
+    options: ["ناقص الخاصية زي image_id", "الاسم مكرر", "ناقص provider", "الأقواس"]
+    explain: "المرجع: نوع.اسم.خاصية."
+  - kind: order
+    level: 1
+    ref: 2
+    q: رتب خطوات تغيير محترم.
+    items: [عدل, fmt و validate, plan -out, مراجعة, apply الخطة]
+    explain: المراجعة على الخطة مش الكود بس.
+exercise:
+  q: "اكتب أمر واحد يطبع عدد الموارد اللي هتتعمل وتتعدل وتتمسح في خطة محفوظة."
+  answer: |
+    ```bash
+    terraform show -json tfplan | jq -r '[.resource_changes[].change.actions[]] | group_by(.) | map("\(.[0]): \(length)") | .[]'
+    ```
+
+    البدل بيتحسب مرتين (delete و create)، وده صح.
+sources:
+  - { t: "Terraform language", url: "https://developer.hashicorp.com/terraform/language" }
+  - { t: "Terraform CLI commands", url: "https://developer.hashicorp.com/terraform/cli/commands" }

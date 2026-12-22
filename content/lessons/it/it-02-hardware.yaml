@@ -1,0 +1,202 @@
+id: it-02
+title: مكونات الجهاز، الـ Motherboard والـ GPU
+en: Computer hardware, motherboard and GPU
+level: beginner
+minutes: 25
+topics: [Computer Hardware, Motherboard, GPU]
+objectives:
+  - تعرف كل قطعة أساسية في الجهاز ووظيفتها
+  - تفهم إزاي الـ Motherboard بتوصل القطع ببعض
+  - تفرق بين شغل الـ CPU وشغل الـ GPU
+  - تفرق بين جهاز شخصي وسيرفر من ناحية المكونات
+simple: |
+  لو الكمبيوتر مدينة، فالـ **Motherboard** هي الشوارع اللي كل المباني عليها. الـ **CPU** المصنع، الـ **RAM** الورشة السريعة جنبه، الـ **SSD** المخزن، والـ **Power Supply** محطة الكهربا.
+
+  الـ **GPU** مصنع تاني متخصص: فيه آلاف العمال البسطا بيعملوا نفس الحركة في نفس اللحظة، على عكس الـ CPU اللي فيه عمال قليلين بس شاطرين في أي حاجة.
+why: |
+  لما تختار سيرفر في الـ Cloud هتلاقي قايمة فيها عدد vCPU، حجم RAM، نوع Disk، وساعات GPU. دي نفس القطع اللي في الدرس ده، بس بتأجرها بالساعة. اللي مش فاهمها بيدفع في حاجة مش محتاجها.
+where: |
+  - اختيار حجم السيرفر المناسب للتطبيق.
+  - شغل الـ AI والفيديو محتاج GPU، والموقع العادي مش محتاجه خالص.
+  - في مراكز البيانات، معرفة القطع بتخليك تفهم تقرير زي "Power Supply 2 failed" وتعرف إنه مش كارثة لو فيه واحدة تانية شغالة.
+example: |
+  شركة شغلت موقعها على سيرفر فيه GPU غالي لأن حد قال "ده أقوى". الموقع كان بيقرا من قاعدة بيانات ويرجع صفحات، وده شغل CPU و RAM و Disk. الـ GPU كان قاعد فاضي وبيتدفع إيجاره كل ساعة. لما نقلوه لسيرفر من غير GPU فضلت السرعة زي ما هي والفاتورة نزلت.
+sections:
+  - h: القطع ووظيفة كل واحدة
+    md: |
+      - **CPU:** بينفذ التعليمات.
+      - **RAM:** ذاكرة شغل مؤقتة وسريعة.
+      - **SSD أو HDD:** تخزين دايم.
+      - **Motherboard:** اللوحة اللي كل حاجة راكبة فيها.
+      - **PSU** أو Power Supply: بيحول كهربا الحيطة لفولت مناسب للقطع.
+      - **NIC** أو Network Interface Card: كارت الشبكة، بالسلك أو Wi-Fi.
+      - **GPU:** معالجة الرسومات والحسابات المتوازية.
+      - **Cooling:** مراوح وتبريد. لو وقفت، الـ CPU بيبطأ نفسه عشان ميتحرقش، واسمها Thermal Throttling.
+  - h: الـ Motherboard من قريب
+    md: |
+      الـ Motherboard هي اللي بتحدد إيه اللي يركب معاها. أهم الأماكن عليها:
+
+      - **Socket:** مكان الـ CPU. كل Socket بيقبل عيلة معينة من المعالجات بس.
+      - **DIMM Slots:** أماكن الـ RAM.
+      - **PCIe Slots:** أماكن سريعة لكارت الشاشة وكروت الشبكة.
+      - **M.2 Slot:** مكان SSD صغير من نوع NVMe.
+      - **Chipset:** شريحة بتنظم الكلام بين الـ CPU وباقي الأجهزة زي USB.
+
+      الطرق اللي بتنقل البيانات بين القطع اسمها **Bus**. أسرع طريقين هما اللي بين الـ CPU والـ RAM، وخطوط PCIe.
+    diagram:
+      type: layers
+      title: مين متوصل بمين
+      items:
+        - { t: CPU, s: متوصل مباشرة بالـ RAM وبخطوط PCIe }
+        - { t: RAM و GPU و NVMe SSD, s: الأقرب والأسرع }
+        - { t: Chipset, s: بيوصل باقي الأجهزة }
+        - { t: USB و SATA وكارت الصوت, s: أبطأ شوية }
+  - h: CPU ولا GPU؟
+    md: |
+      الـ **CPU** فيه أنوية قليلة وقوية، بتاخد قرارات معقدة: لو كده اعمل كده. الـ **GPU** فيه آلاف الأنوية البسيطة، ممتاز لما نفس الحسبة تتكرر على ملايين القيم.
+
+      رسم شاشة 1920×1080 يعني أكتر من مليونين نقطة، كل واحدة ليها لون بيتحسب بنفس الطريقة. ده شغل GPU. وتدريب نماذج الـ AI نفس الفكرة: ضرب أرقام كتير في نفس الوقت.
+
+      فيه **Integrated GPU** جوه الـ CPU نفسه وبياخد من الـ RAM، وفيه **Dedicated GPU** كارت لوحده وليه ذاكرته واسمها VRAM.
+    diagram:
+      type: table
+      head: [المقارنة, CPU, GPU]
+      rows:
+        - [عدد الأنوية, قليل وقوي, كتير وبسيط]
+        - [شاطر في, قرارات ومهام مختلفة, نفس العملية على بيانات كتير]
+        - [أمثلة, "Web Server, Database", "ألعاب, AI, فيديو"]
+  - h: الفرق بين جهازك والسيرفر
+    md: |
+      السيرفر نفس المكونات بس متصمم يشتغل سنين من غير ما يقفل:
+
+      - **Power Supply اتنين:** لو واحد مات التاني شايل.
+      - **ECC RAM:** ذاكرة بتكتشف وتصلح أخطاء الـ Bits البسيطة.
+      - **أكتر من Disk مع RAID:** لو هارد وقع البيانات لسه موجودة.
+      - **إدارة عن بعد:** منفذ زي iDRAC أو iLO تدخل منه حتى لو نظام التشغيل واقع.
+
+      > مبدأ إن يبقى فيه بديل لكل قطعة ممكن تقع اسمه Redundancy، وهتقابله في كل مرحلة جاية.
+commands:
+  - c: lsusb
+    d: بيعرض أجهزة USB المتوصلة. جوه WSL ممكن يطلع فاضي أو شبه فاضي لأن أجهزة USB ملك Windows.
+  - c: lsblk
+    d: "بيعرض الـ Disks والأقسام اللي عليها على شكل شجرة. الاسم من list block devices."
+  - c: Get-CimInstance Win32_BaseBoard
+    ex: Get-CimInstance Win32_BaseBoard | Select-Object Manufacturer, Product
+    d: أمر **PowerShell** مش Ubuntu. بيعرض الشركة المصنعة للـ Motherboard وموديلها.
+lab:
+  title: بطاقة تعريف لجهازك
+  goal: هتجمع موديل كل قطعة في جهازك من PowerShell وتحفظهم في ملف، زي ما الشركات بتعمل Inventory لأجهزتها.
+  tools: [Windows 11, PowerShell]
+  minutes: 20
+  steps:
+    - do: افتح **PowerShell** من قايمة Start، من غير Administrator.
+      expect: سطر بيبدأ بـ `PS C:\Users\...`
+    - do: اعرف موديل الـ Motherboard.
+      where: PowerShell
+      cmd: Get-CimInstance Win32_BaseBoard | Select-Object Manufacturer, Product
+      explain: "`Get-CimInstance` بيسأل Windows عن مكون. `Win32_BaseBoard` هو اسم الـ Motherboard عنده. و `Select-Object` بيختار الأعمدة اللي تهمك."
+      expect: اسم الشركة والموديل.
+    - do: اعرف قطع الـ RAM.
+      where: PowerShell
+      cmd: Get-CimInstance Win32_PhysicalMemory | Select-Object Manufacturer, Speed, @{n='GB';e={$_.Capacity/1GB}}
+      explain: "كل سطر قطعة RAM. الجزء `@{...}` بيعمل عمود جديد اسمه GB بيقسم الحجم على جيجا عشان الرقم يبقى مقروء."
+      expect: سطر لكل قطعة وفيه السرعة والحجم.
+    - do: اعرف كارت الشاشة.
+      where: PowerShell
+      cmd: Get-CimInstance Win32_VideoController | Select-Object Name, DriverVersion
+      explain: "`Win32_VideoController` يعني كارت الشاشة. لو ظهر اسم فيه Intel أو Radeon Graphics بس فغالبًا Integrated."
+      expect: اسم كارت أو اتنين.
+    - do: احفظ كل المعلومات دي في ملف على سطح المكتب.
+      where: PowerShell
+      cmd: Get-ComputerInfo -Property CsManufacturer, CsModel, CsProcessors, CsTotalPhysicalMemory, OsName | Out-File "$([Environment]::GetFolderPath('Desktop'))\my-pc.txt"
+      explain: "`Get-ComputerInfo` بيجمع معلومات الجهاز، والعلامة `|` بتديها لـ `Out-File` اللي بيكتبها في ملف. الجزء `GetFolderPath('Desktop')` بيجيب مكان سطح المكتب الحقيقي حتى لو OneDrive ناقله."
+      expect: ملف اسمه `my-pc.txt` على سطح المكتب.
+  verify: "افتح `my-pc.txt`. لازم تلاقي اسم المعالج ونظام التشغيل. وتقدر تجاوب: عندك GPU منفصل ولا Integrated؟"
+  troubleshooting:
+    - p: الـ Motherboard مكتوبة `To be filled by O.E.M.`
+      s: الشركة المجمعة مكتبتش الاسم. الموديل هتلاقيه مطبوع على اللوحة أو على كرتونتها.
+    - p: قطع الـ RAM مش ظاهرة أو السرعة فاضية.
+      s: بيحصل في بعض اللابتوبات. افتح Task Manager، بعده Performance، بعده Memory.
+  extra: "من Task Manager افتح تاب Performance وشغل فيديو على YouTube بجودة عالية. راقب الـ CPU والـ GPU. مين فيهم اللي زاد؟ وليه؟"
+mistakes:
+  - m: تشتري معالج أو RAM من غير ما تتأكد إنهم متوافقين مع الـ Motherboard.
+    fix: الـ Socket والـ Chipset ونوع الـ RAM (DDR4 أو DDR5) لازم يطابقوا اللي مكتوب في مواصفات اللوحة.
+  - m: تطلب GPU لأي سيرفر على أساس إنه أقوى.
+    fix: اسأل الأول، الشغل ده بيكرر نفس الحسبة على بيانات كتير؟ لو لأ يبقى فلوس ضايعة.
+summary:
+  - الـ Motherboard بتوصل كل القطع وبتحدد إيه اللي يركب.
+  - الـ CPU قليل الأنوية وشاطر في كل حاجة، والـ GPU كتير الأنوية وشاطر في التكرار.
+  - السيرفر نفس المكونات مع بديل لكل قطعة مهمة.
+  - في الـ Cloud بتأجر نفس القطع بالساعة، فلازم تعرف محتاج إيه.
+terms:
+  - { t: Motherboard, ar: "اللوحة الأم اللي بتركب فيها كل القطع وتوصلها ببعض." }
+  - { t: PCIe, ar: "خطوط سريعة على الـ Motherboard لكروت الشاشة والشبكة والـ NVMe." }
+  - { t: GPU, ar: "معالج متخصص في تنفيذ نفس العملية على بيانات كتير مع بعض." }
+  - { t: NIC, ar: "كارت الشبكة." }
+  - { t: Redundancy, ar: "وجود بديل جاهز لأي جزء ممكن يقع." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: أنهي قطعة بتحول كهربا الحيطة لفولت مناسب لمكونات الجهاز؟
+    options: [PSU, CPU, NIC, Chipset]
+    explain: الـ PSU اختصار Power Supply Unit.
+  - kind: tf
+    level: 1
+    ref: 1
+    q: أي معالج بيركب على أي Motherboard.
+    answer: false
+    explain: لازم الـ Socket يطابق، والـ Chipset والـ BIOS يدعموا المعالج.
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: أنهي شغلانة الـ GPU هيبقى أسرع فيها بكتير من الـ CPU؟
+    options: [تدريب نموذج AI, تشغيل نظام التشغيل, الرد على طلبات موقع بسيط, نسخ ملف من مجلد لمجلد]
+    explain: التدريب ملايين عمليات الضرب المتشابهة في نفس الوقت.
+  - kind: fill
+    level: 2
+    ref: 1
+    q: الـ SSD الصغير من نوع NVMe بيركب غالبًا في Slot اسمه إيه؟
+    accept: ["M.2", "m2", "M.2 slot"]
+    explain: الـ M.2 شكل المكان، و NVMe طريقة الكلام مع الـ SSD.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: وصلك تنبيه من سيرفر "Power Supply 1 failed" والسيرفر لسه شغال وفيه Power Supply تانية. تعمل إيه؟
+    options:
+      - تطلب تغيير القطعة في أقرب وقت، لأن مفيش بديل باقي لو التانية وقعت
+      - تتجاهله لأن السيرفر شغال
+      - تقفل السيرفر فورًا
+      - تعيد تسطيب نظام التشغيل
+    explain: الـ Redundancy اشتغلت، بس دلوقتي أنت من غير بديل. مش كارثة، ومش حاجة تتنسي.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: إيه اللي بتزود بيه ECC RAM عن الـ RAM العادية؟
+    options: [بتكتشف وتصلح أخطاء بسيطة في البيانات, بتحتفظ بالبيانات من غير كهربا, بتشتغل كـ GPU, بتزود مساحة الهارد]
+    explain: ECC اختصار Error Correcting Code.
+  - kind: tf
+    level: 2
+    ref: 2
+    q: الـ Integrated GPU بيستخدم جزء من RAM الجهاز.
+    answer: true
+    explain: معندوش ذاكرة خاصة بيه زي الـ VRAM اللي في الكارت المنفصل.
+  - kind: scenario
+    level: 3
+    ref: 0
+    q: سيرفر أداؤه بيقل كل يوم الضهر وبيرجع كويس بالليل، والحمل ثابت طول اليوم. الأوضة تكييفها ضعيف. إيه أقرب تفسير؟
+    options:
+      - الـ CPU بيقلل سرعته من الحرارة (Thermal Throttling)
+      - الـ RAM بتتمسح الضهر
+      - الـ Motherboard مش متوافقة
+      - الهارد بيمتلي الضهر ويفضى بالليل
+    explain: الحمل ثابت والحرارة هي اللي بتتغير، والمعالج بيبطأ نفسه عشان يحمي نفسه.
+exercise:
+  q: "مطلوب منك مواصفات لـ 3 أجهزة: موقع شركة صغير، سيرفر قاعدة بيانات، وجهاز تدريب AI. اكتب لكل واحد أهم قطعتين تصرف عليهم وليه."
+  hint: اسأل كل واحد فيهم بيستنى إيه أكتر، حساب ولا ذاكرة ولا قراية من التخزين.
+  answer: |
+    - **موقع صغير:** CPU متوسط و RAM كفاية. الحمل قليل، ومفيش داعي لأي حاجة غالية.
+    - **قاعدة بيانات:** RAM كبيرة عشان البيانات المستخدمة تفضل قريبة، و NVMe SSD سريع للكتابة والقراية.
+    - **تدريب AI:** GPU بذاكرة VRAM كبيرة، وبعده SSD سريع عشان يغذيه بالبيانات.
+sources:
+  - { t: "Get-CimInstance (Microsoft Learn)", url: "https://learn.microsoft.com/en-us/powershell/module/cimcmdlets/get-ciminstance" }

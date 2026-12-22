@@ -1,0 +1,215 @@
+id: dk-11
+title: Docker Hub والـ Registries
+en: Docker Hub and registries
+level: intermediate
+minutes: 20
+topics: [Docker Hub, Docker Registries]
+objectives:
+  - ترفع Image وتنزلها من جهاز تاني
+  - تسمي الصور بشكل صح لأي Registry
+  - تستخدم Access Token بدل الباسورد
+  - تعرف البدايل وحدود الاستخدام المجاني
+simple: |
+  الـ **Registry** زي App Store بس للـ Images. بتبني على جهازك، وترفع (**push**)، والسيرفر ينزل (**pull**). و Docker Hub أشهر متجر، بس مش الوحيد.
+why: |
+  السيرفر مش هيبني الكود. الـ CI بيبني مرة ويرفع، وكل السيرفرات تنزل نفس الـ Image. من غير Registry مفيش Kubernetes ومفيش CD.
+where: |
+  - Docker Hub للصور العامة.
+  - Amazon ECR و Azure Container Registry و GitHub Container Registry للشركات.
+  - Registry داخلي لشبكات من غير إنترنت.
+example: |
+  فريق رفع Image على Docker Hub ونسي إن المستودع عام، وجواها ملف إعدادات بباسورد القاعدة. بعد يومين القاعدة اتمسحت واتساب مكانها رسالة فدية. اتعلموا درسين: خاص افتراضيًا، ومفيش أسرار جوه Image.
+sections:
+  - h: الاسم هو العنوان
+    md: |
+      `docker push` بيعرف يرفع فين من **اسم** الـ Image نفسه:
+
+      - `yourname/app:1.0` لـ Docker Hub.
+      - `ghcr.io/yourname/app:1.0` لـ GitHub.
+      - `123456789012.dkr.ecr.eu-west-1.amazonaws.com/app:1.0` لـ AWS.
+      - `localhost:5000/app:1.0` لـ Registry محلي.
+
+      عشان ترفع Image موجودة بتديها اسم تاني بـ `docker tag` وبعدها push.
+    diagram:
+      type: flow
+      items:
+        - { t: build, s: على جهازك أو CI }
+        - { t: tag, s: العنوان والإصدار }
+        - { t: push, s: للـ Registry }
+        - { t: pull, s: على السيرفر }
+        - { t: run, s: نفس الـ Image بالظبط }
+  - h: حساب Docker Hub
+    md: |
+      1. اعمل حساب مجاني من الموقع الرسمي. مفيش بطاقة مطلوبة للحساب الشخصي.
+      2. من إعدادات الحساب اعمل **Personal Access Token** بصلاحية Read & Write.
+      3. `docker login -u yourname` والصق التوكن مكان الباسورد.
+
+      حسب صفحة الحدود الرسمية: من غير حساب 100 pull كل 6 ساعات لكل IP، وبحساب شخصي 200، ومستودع خاص واحد. الأرقام بتتغير، فراجع اللينك في المصادر.
+
+      > التوكن بيتحفظ على جهازك. على Linux من غير credential helper بيبقى في `~/.docker/config.json` بترميز Base64 مش تشفير. على جهاز مشترك اعمل `docker logout`.
+  - h: تسمية الإصدارات
+    md: |
+      ارفع أكتر من Tag لنفس الـ Image:
+
+      - `1.4.2` ثابت ومش بيتعاد استخدامه.
+      - `1.4` بيتنقل لآخر Patch.
+      - `git-3f2a1bc` يوصلك للكود بالظبط.
+      - `latest` للراحة في التطوير، ومش للإنتاج.
+
+      بعض الـ Registries فيها Immutable Tags بتمنع حد يرفع فوق رقم موجود. فعلها.
+  - h: البدايل
+    md: |
+      اختار اللي قريب من مكان التشغيل، لأن النقل جوه نفس الـ Cloud أسرع وغالبًا أرخص.
+    diagram:
+      type: table
+      head: [الخدمة, مناسبة لـ]
+      rows:
+        - [Docker Hub, صور عامة وتعلم]
+        - [GitHub Container Registry, مشاريع كودها على GitHub]
+        - [Amazon ECR, تشغيل على ECS أو EKS]
+        - [Azure Container Registry, تشغيل على AKS]
+        - [Harbor أو registry, داخلي عندك]
+commands:
+  - c: docker login
+    ex: docker login -u yourname
+    d: "بيدخل Docker Hub. لغيره اكتب العنوان: `docker login ghcr.io`."
+  - c: docker push
+    ex: docker push yourname/app:1.0
+    d: "بيرفع. لو المستودع عام، أي حد يقدر ينزل كل اللي جوه الـ Image."
+  - c: docker pull
+    ex: docker pull localhost:5000/app:1.0
+    d: بينزل من الـ Registry المكتوب في الاسم.
+  - c: docker logout
+    d: بيمسح بيانات الدخول من جهازك.
+  - c: docker buildx imagetools inspect
+    ex: docker buildx imagetools inspect nginx:1.30-alpine
+    d: بيعرض المعماريات المتاحة من غير تنزيل.
+lab:
+  title: Registry خاص بيك على جهازك
+  goal: هتشغل Registry، وترفع Image، وتمسحها من عندك، وتنزلها تاني، من غير أي حساب. وبعدها Docker Hub لو حابب.
+  tools: [Docker]
+  minutes: 20
+  steps:
+    - do: شغل Registry محلي.
+      cmd: |
+        docker run -d --name registry -p 127.0.0.1:5000:5000 -v regdata:/var/lib/registry registry:3
+        sleep 2
+        curl -s http://localhost:5000/v2/_catalog
+      explain: الـ Registry نفسه Container. و `127.0.0.1` عشان محدش غيرك يوصله لأنه من غير دخول.
+      expect: '`{"repositories":[]}`'
+    - do: ابني Image صغيرة وسميها بعنوان الـ Registry.
+      cmd: |
+        mkdir -p ~/reg-lab && cd ~/reg-lab
+        printf 'FROM alpine:3.23\nCMD ["echo", "pulled from my registry"]\n' > Dockerfile
+        docker build -q -t localhost:5000/hello:1.0 .
+        docker tag localhost:5000/hello:1.0 localhost:5000/hello:latest
+      explain: العنوان بقى جزء من الاسم.
+    - do: ارفع الاتنين.
+      cmd: |
+        docker push -q localhost:5000/hello:1.0
+        docker push -q localhost:5000/hello:latest
+        curl -s http://localhost:5000/v2/hello/tags/list
+      explain: التاني سريع لأن الطبقات موجودة خلاص.
+      expect: "الـ Tags الاتنين `1.0` و `latest`."
+    - do: امسحها من جهازك ونزلها كأنك السيرفر.
+      cmd: |
+        docker image rm localhost:5000/hello:1.0 localhost:5000/hello:latest
+        docker run --rm localhost:5000/hello:1.0
+      explain: "`run` ملقاهاش محليًا فنزلها من الـ Registry بتاعك."
+      expect: "`pulled from my registry`"
+    - do: شوف المعماريات المتاحة لصورة رسمية.
+      cmd: docker buildx imagetools inspect alpine:3.23 | grep Platform
+      explain: اسم واحد وراه نسخة لكل نوع معالج. Docker بيختار المناسب.
+      expect: "`linux/amd64` و `linux/arm64` وغيرهم."
+    - do: |
+        اختياري، على Docker Hub بحسابك المجاني: اعمل مستودع **Private** من الموقع، واعمل توكن، وبعدها `docker login -u yourname`، وبعدها `docker tag localhost:5000/hello:1.0 yourname/hello:1.0`، وبعدها `docker push yourname/hello:1.0`.
+      explain: "اللي بترفعه في مستودع عام بيشوفه أي حد. اتأكد إن مفيش أسرار جوه، واعمل `docker logout` لو الجهاز مش بتاعك."
+      expect: الـ Image ظاهرة في صفحة المستودع.
+  verify: "نزلت Image من Registry بعد ما مسحتها. وتقدر تقول اسم الـ Image اللي هترفعها لـ GitHub هيبقى شكله إيه."
+  troubleshooting:
+    - p: "`denied: requested access to the resource is denied`"
+      s: "الاسم مش بادئ بحسابك، أو مش عامل login، أو التوكن للقراية بس."
+    - p: "`http: server gave HTTP response to HTTPS client`"
+      s: "Docker بيقبل HTTP لـ localhost بس. أي Registry حقيقي محتاج HTTPS."
+  cleanup: "`docker rm -f registry && docker volume rm regdata && docker image rm localhost:5000/hello:1.0`"
+  extra: "ابني Image لمعماريتين بـ `docker buildx build --platform linux/amd64,linux/arm64`، وارفعها لحسابك وشوفها بـ imagetools."
+mistakes:
+  - m: تدخل بالباسورد في CI.
+    fix: Access Token بأقل صلاحية، ويتلغي لوحده لو اتسرب.
+  - m: "ترفع فوق نفس الـ Tag كل مرة."
+    fix: رقم جديد لكل Build، عشان الرجوع يبقى ممكن.
+summary:
+  - اسم الـ Image فيه عنوان الـ Registry.
+  - "tag وبعده push، والسيرفر pull."
+  - توكن بدل باسورد، ومستودع خاص افتراضيًا.
+  - رقم إصدار ثابت لكل نشر.
+terms:
+  - { t: Repository, ar: "مجموعة Tags لـ Image واحدة جوه Registry." }
+  - { t: Access Token, ar: "مفتاح دخول محدود الصلاحية ويتلغي لوحده." }
+  - { t: Multi-arch, ar: "Image ليها نسخة لأكتر من نوع معالج." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: "`docker push ghcr.io/ali/api:2.1` هيرفع فين؟"
+    options: [GitHub Container Registry, Docker Hub, جهاز محلي, AWS]
+    explain: أول جزء هو العنوان.
+  - kind: order
+    level: 1
+    ref: 0
+    q: رتب رحلة الـ Image للسيرفر.
+    items: [build, tag, login, push, pull على السيرفر, run]
+    explain: login مرة واحدة قبل push.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: "الـ CI بيقول `toomanyrequests` من Docker Hub."
+    options: [تعمل login عشان الحد يزيد أو تستخدم Mirror, تمسح الـ Images, تعيد كتابة الـ Dockerfile, تفتح بورت 443]
+    explain: الـ Runners بتشارك IP فبيخلص حد المجهول بسرعة.
+  - kind: tf
+    level: 1
+    ref: 1
+    q: ملف `~/.docker/config.json` بيشفر التوكن دايمًا.
+    answer: false
+    explain: من غير credential helper بيبقى Base64 وده مش تشفير.
+  - kind: command
+    level: 1
+    q: "عندك Image اسمها `app:1.0` وحسابك `sara`. اكتب الأمر اللي يجهزها للرفع على Docker Hub بنفس الاسم والإصدار."
+    accept: ["docker tag app:1.0 sara/app:1.0", "docker image tag app:1.0 sara/app:1.0"]
+    explain: "وبعدها `docker push sara/app:1.0`."
+  - kind: scenario
+    level: 2
+    q: "Image مبنية على Mac بمعالج ARM، والسيرفر بيقول `exec format error`."
+    options: [المعمارية مختلفة وابني لـ linux/amd64, الـ Image تالفة, الـ RAM قليلة, الـ Tag غلط]
+    explain: "`docker buildx build --platform linux/amd64`."
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: أنهي Tag أحسن للإنتاج؟
+    options: ["`git-3f2a1bc` أو `1.4.2`", "`latest`", "`new`", "`test`"]
+    explain: يوصلك للكود ومش بيتغير.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: تطبيقك على EKS في AWS. أنسب Registry غالبًا؟
+    options: [Amazon ECR, Registry على لابتوبك, FTP, Docker Hub عام]
+    explain: نفس الشبكة ونفس نظام الصلاحيات.
+exercise:
+  q: "اكتب سكريبت بيبني Image ويرفعها بتاجين: رقم إصدار من أول Argument، وأول 7 حروف من Git Commit، ويقف لو فيه تعديلات مش متعملها Commit."
+  answer: |
+    ```bash
+    #!/bin/bash
+    set -euo pipefail
+    version="${1:?usage: release.sh VERSION}"
+    repo="yourname/app"
+    [[ -z "$(git status --porcelain)" ]] || { echo "commit your changes first" >&2; exit 1; }
+    sha=$(git rev-parse --short=7 HEAD)
+    docker build -t "$repo:$version" -t "$repo:git-$sha" .
+    docker push "$repo:$version"
+    docker push "$repo:git-$sha"
+    ```
+
+    الشرط على Git عشان الـ Tag اللي فيه Commit يبقى كلام صادق.
+sources:
+  - { t: "Docker Hub usage and limits", url: "https://docs.docker.com/docker-hub/usage/" }
+  - { t: "Personal access tokens (Docker Docs)", url: "https://docs.docker.com/security/access-tokens/" }

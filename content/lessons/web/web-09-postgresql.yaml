@@ -1,0 +1,244 @@
+id: web-09
+course: main
+title: PostgreSQL، وليه بقى الاختيار الأول
+en: PostgreSQL
+level: intermediate
+minutes: 25
+topics: [PostgreSQL]
+prereqs: [web-08]
+objectives:
+  - تسطب PostgreSQL وتستخدم psql بسرعة
+  - تفهم Roles و Schemas و pg_hba.conf
+  - تستخدم JSONB و RETURNING والـ Constraints
+  - تقارنه بـ MySQL بعقل
+simple: |
+  لو MySQL عربية مدينة خفيفة ومنتشرة، PostgreSQL عربية نقل: بتشيل أنواع حمولة أكتر، وصارمة في التحميل. لو الحمولة غلط مش هتتحرك، وده في صالحك.
+why: |
+  أغلب المشاريع الجديدة بتبدأ بيه، وكل Cloud بيقدمه مُدار. وعشان بيعرف JSON وبحث نصي وامتدادات زي PostGIS، ساعات بيغنيك عن قاعدة تانية كاملة.
+where: |
+  - تطبيقات Django و Rails و Go.
+  - أدوات زي GitLab و Grafana و SonarQube.
+  - "RDS و Aurora و Azure Database for PostgreSQL."
+example: |
+  تطبيق ماقدرش يتصل: `no pg_hba.conf entry for host "10.0.3.8"`. المهندس قعد يغير الباسورد ساعة. الرسالة كانت بتقول إن العنوان نفسه مش مسموح، والسطر الناقص في ملف واحد.
+sections:
+  - h: psql
+    md: |
+      ```bash
+      sudo -u postgres psql          # admin, on the server
+      psql "postgresql://shop@localhost/shop"
+      ```
+
+      أوامر بتبدأ بـ `\`:
+
+      - `\l` القواعد، و `\c shop` ادخل قاعدة.
+      - `\dt` الجداول، و `\d orders` تفاصيل جدول.
+      - `\du` المستخدمين.
+      - `\x auto` عرض طولي، و `\timing` وقت كل استعلام، و `\q` خروج.
+  - h: Roles و Schemas
+    md: |
+      المستخدم اسمه **Role**. والتقسيم: Server، جواه Databases، وكل Database جواها **Schemas** (الافتراضي `public`)، وجواها الجداول.
+
+      ```sql
+      CREATE ROLE shop LOGIN PASSWORD '...';
+      CREATE DATABASE shop OWNER shop;
+      ```
+
+      من الإصدار 15، مستخدم عادي مش بيقدر يعمل جداول في `public` بتاعة قاعدة مش ملكه.
+  - h: مين يدخل ومنين؟
+    md: |
+      ملفين:
+
+      - `postgresql.conf`: ‏`listen_addresses` بيسمع على أنهي شبكة.
+      - `pg_hba.conf`: مين، على أنهي قاعدة، من أنهي عنوان، وبأنهي طريقة. أول سطر يطابق هو اللي بيتطبق.
+    diagram:
+      type: table
+      title: سطور pg_hba.conf
+      head: [TYPE, DATABASE, USER, ADDRESS, METHOD]
+      rows:
+        - ["local", "all", "postgres", "من الجهاز", "peer"]
+        - ["host", "shop", "shop", "10.0.3.0/24", "scram-sha-256"]
+        - ["hostssl", "all", "report", "10.0.5.0/24", "scram-sha-256"]
+  - h: حاجات هتحبها
+    md: |
+      ```sql
+      INSERT INTO orders (total) VALUES (500) RETURNING id;
+
+      INSERT INTO stock (sku, qty) VALUES ('A1', 5)
+      ON CONFLICT (sku) DO UPDATE SET qty = stock.qty + EXCLUDED.qty;
+
+      SELECT data->>'city' FROM events WHERE data @> '{"type": "login"}';
+      ```
+
+      و `CREATE TABLE` جوه Transaction بترجع مع ROLLBACK. في MySQL لأ. وده بيخلي الـ Migrations آمن.
+  - h: PostgreSQL ولا MySQL؟
+    md: |
+      الاتنين ممتازين. لو الفريق أو التطبيق ماشي على واحد، كمل عليه. لو بتبدأ من الصفر، PostgreSQL اختيار مريح. الفرق اللي هيلمسك في التشغيل: كل اتصال في PostgreSQL ‏Process كاملة، فمع اتصالات كتير بتحط قدامه **PgBouncer**.
+commands:
+  - c: "\\d"
+    ex: "\\d orders"
+    d: أعمدة الجدول و Indexes والعلاقات.
+  - c: psql -c
+    ex: "sudo -u postgres psql -d shop -c 'SELECT now()'"
+    d: "أمر واحد من الـ Shell. و `-At` نتيجة خام للسكريبتات."
+  - c: createuser / createdb
+    ex: sudo -u postgres createdb -O shop shop
+    d: نفس أوامر SQL من الـ Shell.
+  - c: SELECT pg_reload_conf()
+    d: تطبيق تعديل pg_hba من غير restart.
+  - c: pg_lsclusters
+    d: "على Ubuntu: الإصدارات المتسطبة والـ Ports وحالتها."
+lab:
+  title: قاعدة PostgreSQL لتطبيق
+  goal: "هتعمل قاعدة ومستخدم، وتجرب الدخول من عنوان ممنوع وتسمح بيه، وتجرب JSONB و Transaction على جدول."
+  tools: [WSL Ubuntu]
+  minutes: 30
+  steps:
+    - do: سطب واتعرف.
+      cmd: |
+        sudo apt install -y postgresql >/dev/null 2>&1
+        pg_lsclusters
+        cd /tmp; sudo -u postgres psql -Atc "SELECT version()" | cut -d' ' -f1-2
+        sudo -u postgres psql -Atc "SHOW hba_file"
+      explain: "`peer` يعني لو مستخدم Linux اسمه postgres فأنت postgres، من غير باسورد."
+      expect: "`online` على 5432، ومكان pg_hba.conf."
+    - do: اعمل مستخدم وقاعدة، وادخل بيهم.
+      cmd: |
+        sudo -u postgres psql -q <<'EOF'
+        CREATE ROLE shop LOGIN PASSWORD 'lab-only-pass';
+        CREATE DATABASE shop OWNER shop;
+        EOF
+        echo '*:5432:shop:shop:lab-only-pass' > ~/.pgpass && chmod 600 ~/.pgpass
+        psql -h localhost -U shop shop -c "CREATE TABLE orders (id INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, customer TEXT NOT NULL, total NUMERIC(10,2) CHECK (total > 0), meta JSONB DEFAULT '{}')"
+        psql -h localhost -U shop shop -c "INSERT INTO orders (customer, total, meta) VALUES ('سارة', 349.50, '{\"city\": \"Giza\", \"coupon\": true}'), ('عمر', 90, '{\"city\": \"Cairo\"}') RETURNING id, customer"
+      explain: "`NUMERIC` للفلوس، مش `FLOAT`. و `RETURNING` رجعت الأرقام من غير استعلام تاني."
+      expect: "`CREATE TABLE` وبعدها صفين بأرقامهم."
+    - do: جرب JSONB والصرامة.
+      cmd: |
+        psql -h localhost -U shop shop -c "SELECT customer, meta->>'city' AS city FROM orders WHERE meta @> '{\"coupon\": true}'"
+        psql -h localhost -U shop shop -c "INSERT INTO orders (customer, total) VALUES ('x', 'abc')"
+        psql -h localhost -U shop shop -c "INSERT INTO orders (customer, total) VALUES ('x', -1)"
+      explain: "مفيش تحويل ساكت لصفر. البيانات الغلط بتترفض."
+      expect: "سارة و Giza، وبعدها `invalid input syntax` و `violates check constraint`."
+    - do: الهيكل جوه Transaction.
+      cmd: |
+        psql -h localhost -U shop shop <<'EOF'
+        BEGIN;
+        ALTER TABLE orders ADD COLUMN status TEXT NOT NULL DEFAULT 'new';
+        DROP TABLE orders;
+        ROLLBACK;
+        \dt
+        SELECT count(*) FROM orders;
+        EOF
+      explain: "رجعنا في DROP TABLE. أدوات الـ Migrations بتعتمد على كده: يا كله يا مفيش."
+      expect: الجدول موجود و `2`.
+    - do: ادخل من عنوان الشبكة، واتمنع، واسمح.
+      cmd: |
+        ip=$(hostname -I | awk '{print $1}')
+        sudo -u postgres psql -qc "ALTER SYSTEM SET listen_addresses = '*'"; sudo systemctl restart postgresql; sleep 2
+        psql -h "$ip" -U shop shop -c "SELECT 1" 2>&1 | grep -o "no pg_hba.conf entry[^,]*" | head -1
+        hba=$(sudo -u postgres psql -Atc "SHOW hba_file")
+        echo "host shop shop $ip/32 scram-sha-256" | sudo tee -a "$hba"
+        sudo -u postgres psql -Atc "SELECT pg_reload_conf()"; sleep 1
+        psql -h "$ip" -U shop shop -Atc "SELECT inet_client_addr(), current_user"
+        sudo -u postgres psql -qc "ALTER SYSTEM RESET listen_addresses"; sudo systemctl restart postgresql
+      explain: "`listen_addresses` محتاج restart، و pg_hba محتاج reload بس. وفتحنا لعنوان واحد وقاعدة واحدة ومستخدم واحد."
+      expect: "`no pg_hba.conf entry for host`، وبعدها عنوانك و `shop`."
+  verify: "من جوه psql: `\\l` و `\\du` و `\\d orders`. فسر كل سطر في نتيجة الأخير."
+  troubleshooting:
+    - p: "`Peer authentication failed for user \"shop\"`"
+      s: "دخلت من غير `-h localhost`، فاستخدم الـ Socket وطابق اسم مستخدم Linux."
+    - p: "`permission denied for schema public`"
+      s: "المستخدم مش مالك القاعدة. `CREATE DATABASE ... OWNER` أو `GRANT CREATE ON SCHEMA public`."
+    - p: "`sorry, too many clients already`"
+      s: "شوف `SELECT state, count(*) FROM pg_stat_activity GROUP BY 1`. لو أغلبهم idle يبقى محتاج Pool."
+  extra: "اعمل Role للقراية بس: `GRANT pg_read_all_data TO report`."
+  cleanup: |
+    ```Ubuntu
+    sudo -u postgres dropdb shop && sudo -u postgres dropuser shop && rm ~/.pgpass
+    ```
+
+    سيب PostgreSQL نفسه، هتحتاجه في الدرسين الجايين.
+mistakes:
+  - m: "`host all all 0.0.0.0/0 trust` عشان يشتغل."
+    fix: "دي بتدخل أي حد من غير باسورد. عنوان محدد و `scram-sha-256`."
+  - m: "التطبيق بيدخل بـ `postgres`."
+    fix: "Role لكل تطبيق، مالك قاعدته بس."
+  - m: "الفلوس في `FLOAT`."
+    fix: "`NUMERIC`. الـ FLOAT بيقرب."
+summary:
+  - "`\\dt` و `\\d` و `\\x auto`."
+  - "pg_hba: مين ومنين وبإيه."
+  - JSONB و RETURNING و ON CONFLICT.
+  - DDL جوه Transaction بيرجع.
+terms:
+  - { t: Role, ar: "المستخدم أو المجموعة في PostgreSQL." }
+  - { t: Schema, ar: "مساحة أسماء للجداول جوه القاعدة." }
+  - { t: pg_hba.conf, ar: "ملف قواعد الدخول." }
+  - { t: JSONB, ar: "عمود JSON مخزن بشكل يتبحث فيه بسرعة." }
+  - { t: PgBouncer, ar: "وسيط بيجمع اتصالات كتير على عدد قليل." }
+quiz:
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: "`no pg_hba.conf entry for host \"10.0.3.8\"`. المشكلة؟"
+    options: [العنوان مش مسموح, الباسورد غلط, PostgreSQL واقف, الجدول ناقص]
+    explain: لو الباسورد كانت الرسالة password authentication failed.
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: تعرض أعمدة جدول orders في psql؟
+    options: ["`\\d orders`", "`DESCRIBE orders`", "`SHOW orders`", "`\\q orders`"]
+    explain: DESCRIBE بتاعة MySQL.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: "`psql -U shop shop` بيقول Peer authentication failed. أبسط حل؟"
+    options: ["ضيف `-h localhost`", تغير الباسورد, تعيد التسطيب, "`chmod 777`"]
+    explain: بيستخدم TCP و الباسورد بدل الـ Socket.
+  - kind: tf
+    level: 2
+    ref: 3
+    q: "في PostgreSQL، تقدر تعمل ROLLBACK لـ `DROP TABLE`."
+    answer: true
+    explain: طول ما لسه في نفس الـ Transaction.
+  - kind: mcq
+    level: 1
+    ref: 3
+    q: نوع العمود الأنسب لسعر؟
+    options: [NUMERIC, FLOAT, TEXT, JSONB]
+    explain: دقة ثابتة من غير تقريب.
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: 40 نسخة من التطبيق كل واحدة فاتحة 20 اتصال، والقاعدة بتشتكي. الحل المعتاد؟
+    options: [PgBouncer, max_connections = 10000, سيرفر لكل نسخة, MySQL]
+    explain: كل اتصال Process بذاكرتها.
+  - kind: bug
+    level: 3
+    ref: 2
+    q: "أول سطر يطابق هو اللي بيتطبق. إيه الخطر؟"
+    code: |
+      host  all   all   0.0.0.0/0     trust
+      host  shop  shop  10.0.3.0/24   scram-sha-256
+    options: [أي حد هيدخل من غير باسورد, shop مش هيدخل, السطر التاني بيلغي الأول, مفيش خطر]
+    explain: trust على كل العناوين، والتاني مش هيتوصله.
+  - kind: fill
+    level: 1
+    ref: 3
+    q: "الكلمة اللي بترجعلك الـ id بعد INSERT؟"
+    accept: ["RETURNING", "RETURNING id"]
+    explain: وبتشتغل مع UPDATE و DELETE كمان.
+exercise:
+  q: "جدول `stock(sku PRIMARY KEY, qty)`. اكتب أمر واحد بيضيف 5 لصنف، ولو مش موجود يعمله، ويرجع الكمية الجديدة."
+  answer: |
+    ```sql
+    INSERT INTO stock (sku, qty) VALUES ('A1', 5)
+    ON CONFLICT (sku) DO UPDATE SET qty = stock.qty + EXCLUDED.qty
+    RETURNING qty;
+    ```
+
+    لو عملتها SELECT وبعده UPDATE، طلبين مع بعض ممكن يضيعوا واحد.
+sources:
+  - { t: "PostgreSQL documentation", url: "https://www.postgresql.org/docs/current/" }
+  - { t: "PostgreSQL: pg_hba.conf", url: "https://www.postgresql.org/docs/current/auth-pg-hba-conf.html" }

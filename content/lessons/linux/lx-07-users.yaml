@@ -1,0 +1,248 @@
+id: lx-07
+title: المستخدمين والمجموعات و sudo
+en: Users, groups and sudo
+level: beginner
+minutes: 30
+topics: [Users and Groups, sudo]
+objectives:
+  - تعمل مستخدم ومجموعة وتضيف وتشيل
+  - تفهم ملفات passwd و shadow و group
+  - تدي صلاحية sudo محدودة بأمان
+  - تقفل حساب موظف مشي من غير ما تمسح شغله
+simple: |
+  شركة: كل موظف ليه **كارت** باسمه، وفيه **أقسام**. الباب بيفتح لقسم الحسابات مش لأحمد بالاسم. لما موظف جديد ييجي، تضيفه للقسم وخلاص.
+
+  و **sudo** زي مفتاح المدير اللي بتستلفه لدقيقة، ومتسجل مين استلفه وعمل بيه إيه.
+why: |
+  لو كل الناس بتدخل بـ root، مش هتعرف مين مسح قاعدة البيانات. ولو خدمة اتخترقت وهي شغالة بـ root، المهاجم خد السيرفر كله. فصل المستخدمين أول خط دفاع.
+where: |
+  - حساب لكل موظف على السيرفر.
+  - كل خدمة بمستخدم خاص، زي `www-data` و `postgres`.
+  - صلاحية محددة لفريق: يعيد تشغيل Nginx ومش أكتر.
+example: |
+  شركة عندها باسورد root واحد معروف لـ 6 أشخاص. واحد ساب الشغل ومحدش غير الباسورد. بعد شهر السيرفر اتغيرت إعداداته ومحدش عارف مين. الحل كان حساب لكل واحد، و sudo، وقفل دخول root.
+sections:
+  - h: فين البيانات دي؟
+    md: |
+      - `/etc/passwd` قايمة المستخدمين. أي حد يقراها، ومفيهاش باسوردات.
+      - `/etc/shadow` الباسوردات **مشفرة باتجاه واحد** (Hash). root بس.
+      - `/etc/group` المجموعات وأعضاءها.
+
+      سطر من passwd متقسم بـ `:`:
+
+      `sami:x:1000:1000:Sami:/home/sami:/bin/bash`
+
+      الاسم، علامة إن الباسورد في shadow، رقم المستخدم **UID**، رقم المجموعة **GID**، وصف، المجلد، والـ Shell.
+    diagram:
+      type: table
+      title: أرقام المستخدمين في Ubuntu
+      head: [UID, مين]
+      rows:
+        - ["0", root وهو اللي ليه كل الصلاحيات]
+        - [1 إلى 999, مستخدمين الخدمات والنظام]
+        - [1000 وطالع, الناس]
+  - h: إدارة الحسابات
+    md: |
+      - عمل مستخدم: `sudo adduser sara`. بيسأل عن الباسورد ويعمل المجلد. وفيه `useradd` وده أبسط ومناسب للسكريبتات، وبيحتاج `-m` عشان يعمل المجلد.
+      - إضافة لمجموعة: `sudo usermod -aG developers sara`.
+      - قفل حساب: `sudo usermod -L sara`، وده بيقفل الباسورد بس. عشان تمنع أي دخول، ومنه مفاتيح SSH، حدد تاريخ انتهاء: `sudo usermod --expiredate 1 sara`.
+      - مسح: `sudo deluser sara`. المجلد بيفضل إلا لو طلبت غير كده.
+
+      > الـ `-a` في `usermod -aG` معناها append. من غيرها المستخدم بيتشال من كل مجموعاته الإضافية، وممكن تشيل نفسك من sudo.
+
+      التغيير في المجموعات بيظهر في جلسة جديدة، فاخرج وادخل تاني.
+  - h: sudo صح
+    md: |
+      أعضاء مجموعة `sudo` في Ubuntu يقدروا ينفذوا أي أمر بصلاحية root بباسوردهم هما.
+
+      لصلاحية محدودة، اعمل ملف في `/etc/sudoers.d/` بأمر **visudo**، لأنه بيراجع الكتابة قبل الحفظ. غلطة في الملف ده ممكن تقفل sudo على الكل.
+
+      ```sudoers
+      deploy ALL=(root) NOPASSWD: /usr/bin/systemctl restart nginx
+      ```
+
+      يعني المستخدم deploy، من أي جهاز، ينفذ الأمر ده بالظبط كـ root من غير باسورد.
+
+      > متدّيش sudo على محرر نصوص زي vim أو أمر زي `find`. من جواهم أي حد يقدر يفتح Shell بصلاحية root كاملة.
+  - h: su و sudo
+    md: |
+      - `sudo cmd` أمر واحد بصلاحية root، ومتسجل باسمك.
+      - `sudo -i` جلسة root كاملة. استخدمها قليل.
+      - `sudo -u postgres cmd` أمر كمستخدم تاني، مش لازم root.
+      - `su - sara` تتحول لمستخدم بباسورده هو. الشرطة بتحمل بيئته كاملة.
+commands:
+  - c: id
+    ex: id sara
+    d: بيعرض رقم المستخدم وكل مجموعاته.
+  - c: adduser
+    ex: sudo adduser sara
+    d: بيعمل مستخدم ومجلده وبيسأل عن الباسورد.
+  - c: usermod -aG
+    ex: sudo usermod -aG docker sami
+    d: "بيضيف مستخدم لمجموعة من غير ما يشيل القديمة. خد بالك إن مجموعة docker تساوي عمليًا صلاحية root."
+  - c: groups
+    d: مجموعات المستخدم الحالي.
+  - c: visudo
+    ex: sudo visudo -f /etc/sudoers.d/deploy
+    d: "بيفتح ملف sudoers ويراجعه قبل الحفظ. و `visudo -c` بيفحص الملفات من غير تعديل."
+  - c: last
+    d: آخر عمليات دخول على الجهاز.
+lab:
+  title: فريق ومشروع مشترك
+  goal: هتعمل مستخدمين ومجموعة ومجلد مشترك، وتدي واحد منهم أمر sudo محدد، وبعدها تقفل حساب.
+  tools: [WSL Ubuntu]
+  minutes: 30
+  steps:
+    - do: اعمل المجموعة والمستخدمين.
+      cmd: |
+        sudo groupadd devteam
+        sudo useradd -m -s /bin/bash sara
+        sudo useradd -m -s /bin/bash omar
+        sudo usermod -aG devteam sara
+      explain: "`-m` تعمل المجلد، و `-s` تحدد الـ Shell. لاحظ إن omar مش في المجموعة."
+    - do: اتأكد من العضوية.
+      cmd: |
+        id sara
+        id omar
+      explain: "`groups=` فيها كل المجموعات."
+      expect: "`devteam` ظاهرة عند sara بس."
+    - do: اقرا سطر sara في الملفين.
+      cmd: |
+        grep sara /etc/passwd
+        sudo grep sara /etc/shadow
+      explain: "في shadow هتلاقي `!` مكان الباسورد، يعني مفيش باسورد متحدد ومينفعش يدخل بيه."
+    - do: اعمل مجلد للفريق بس.
+      cmd: |
+        sudo mkdir -p /srv/project
+        sudo chown root:devteam /srv/project
+        sudo chmod 2770 /srv/project
+        ls -ld /srv/project
+      explain: "صاحب المجلد root والمجموعة devteam. و 770 يعني الفريق كامل الصلاحية والباقي ولا حاجة. والـ 2 في الأول بتخلي أي ملف جديد ياخد مجموعة devteam لوحده. هنشرحها في الدرس الجاي."
+      expect: "`drwxrws---`"
+    - do: جرب بالاتنين.
+      cmd: |
+        sudo -u sara touch /srv/project/plan.txt && echo "sara OK"
+        sudo -u omar touch /srv/project/hack.txt || echo "omar DENIED"
+      explain: "`sudo -u` بتنفذ الأمر كأنك المستخدم ده."
+      expect: "`sara OK`، وبعدها `Permission denied` و `omar DENIED`."
+    - do: اسمح لـ omar بأمر واحد بس بصلاحية root.
+      cmd: |
+        echo 'omar ALL=(root) NOPASSWD: /usr/bin/ls /root' | sudo tee /etc/sudoers.d/omar
+        sudo chmod 440 /etc/sudoers.d/omar
+        sudo visudo -c
+      explain: "`visudo -c` بتفحص كل ملفات sudoers. لو قالت خطأ امسح الملف فورًا قبل ما تقفل الـ Terminal."
+      expect: "`parsed OK` لكل الملفات."
+    - do: اختبر الحد.
+      cmd: |
+        sudo -u omar sudo -n ls /root && echo "allowed"
+        sudo -u omar sudo -n cat /etc/shadow || echo "blocked"
+      explain: "`-n` معناها متسألش عن باسورد، ارفض على طول."
+      expect: "`allowed` وبعدها `blocked`."
+    - do: sara سابت الشركة. اقفل حسابها من غير ما تمسح شغلها.
+      cmd: |
+        sudo usermod --expiredate 1 sara
+        sudo chage -l sara | grep "Account expires"
+        sudo ls -l /srv/project
+      explain: "التاريخ 1 معناه يوم بعد 1 يناير 1970، يعني منتهي. `chage -l` بتعرض تواريخ الحساب."
+      expect: "`Jan 02, 1970`، والملف `plan.txt` لسه موجود."
+  verify: "omar بينفذ أمر واحد بس، و sara مقفولة وشغلها موجود، والمجلد للفريق بس. دي 3 مبادئ أمان في Lab واحد."
+  troubleshooting:
+    - p: "`useradd: user 'sara' already exists`"
+      s: "من محاولة قديمة. نفذ خطوات التنضيف تحت وابدأ تاني."
+    - p: "`visudo -c` طلع خطأ."
+      s: "`sudo rm /etc/sudoers.d/omar` واكتب السطر تاني بحرص."
+  cleanup: |
+    ```Ubuntu
+    sudo rm /etc/sudoers.d/omar
+    sudo deluser --remove-home sara
+    sudo deluser --remove-home omar
+    sudo groupdel devteam
+    sudo rm -r /srv/project
+    ```
+  extra: "اعمل مستخدم خدمة اسمه `myapp` من غير مجلد ومن غير إمكانية دخول. تلميح: `--system` و `/usr/sbin/nologin`."
+mistakes:
+  - m: "`sudo usermod -G docker me` من غير `-a`."
+    fix: "شالك من باقي مجموعاتك. الصح `-aG`. لو خرجت من مجموعة sudo هتحتاج تدخل كـ root من طريق تاني، في WSL: `wsl -u root`."
+  - m: تعدل ملف sudoers بـ nano مباشرة.
+    fix: "`visudo` بيمنعك تحفظ ملف مكسور."
+summary:
+  - "الصلاحيات للمجموعات، والناس بتدخل وتخرج من المجموعات."
+  - "`-aG` دايمًا، والـ `a` مش اختيارية."
+  - sudo بيدي صلاحية مؤقتة ومتسجلة، وممكن تتحدد بأمر واحد.
+  - قفل الحساب أحسن من مسحه لما موظف يمشي.
+terms:
+  - { t: UID / GID, ar: "رقم المستخدم ورقم المجموعة، والـ Kernel بيتعامل بيهم مش بالأسماء." }
+  - { t: Hash, ar: "تحويل باتجاه واحد، مينفعش ترجع منه للباسورد." }
+  - { t: sudoers, ar: "إعدادات مين يقدر يستخدم sudo وفي إيه." }
+  - { t: Least Privilege, ar: "أقل صلاحية تخلي الشغل يمشي." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: المستخدم اللي رقمه 0 مين؟
+    options: [root, أول موظف, www-data, مستخدم محذوف]
+    explain: الـ Kernel بيشوف الرقم، مش الاسم.
+  - kind: bug
+    level: 1
+    ref: 1
+    q: "مستخدم كان في مجموعة sudo، وبعد الأمر ده sudo وقفت عنده. ليه؟"
+    code: sudo usermod -G docker ali
+    options: ["ناقص `-a` فاتشال من مجموعاته القديمة", مجموعة docker بتمنع sudo, لازم restart, الأمر مسح الحساب]
+    explain: "`-G` بتحدد القايمة كلها من جديد."
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: الباسوردات المشفرة موجودة فين؟
+    options: ["`/etc/shadow`", "`/etc/passwd`", "`/home`", "`/etc/group`"]
+    explain: و root بس اللي يقراها.
+  - kind: command
+    level: 2
+    ref: 1
+    q: "اكتب الأمر اللي يضيف المستخدم `mona` لمجموعة `devteam` من غير ما يشيل القديم."
+    accept: ["sudo usermod -aG devteam mona", "usermod -aG devteam mona", "sudo usermod -a -G devteam mona", "sudo adduser mona devteam", "sudo gpasswd -a mona devteam"]
+    explain: وبعدها لازم تفتح جلسة جديدة.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: فريق الدعم محتاج يعيد تشغيل Nginx بس. الأنسب؟
+    options:
+      - "قاعدة في sudoers.d لأمر `systemctl restart nginx` بس"
+      - إضافتهم لمجموعة sudo
+      - باسورد root ليهم
+      - "`chmod 777` على Nginx"
+    explain: أقل صلاحية تخلي الشغل يمشي.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: "قفلت حساب بـ `usermod -L` والموظف لسه بيدخل بـ SSH. ليه؟"
+    options: [بيدخل بمفتاح SSH والقفل للباسورد بس, الأمر بياخد 24 ساعة, لازم تعيد تشغيل السيرفر, SSH مش بيستخدم مستخدمين Linux]
+    explain: "`--expiredate 1` بيقفل كل الطرق."
+  - kind: tf
+    level: 2
+    ref: 3
+    q: "`sudo -u postgres psql` بينفذ psql كمستخدم postgres."
+    answer: true
+    explain: sudo مش لـ root بس.
+  - kind: scenario
+    level: 3
+    ref: 2
+    q: "إيه الخطر في السطر ده؟ `dev ALL=(root) NOPASSWD: /usr/bin/vim`"
+    options:
+      - من جوه vim يقدر يفتح Shell بصلاحية root
+      - vim بطيء مع sudo
+      - مفيش خطر لأنه محرر
+      - هيمسح ملف sudoers
+    explain: "`:!bash` جوه vim بتديله كل حاجة. أي برنامج بيشغل أوامر تانية ليه نفس المشكلة."
+exercise:
+  q: "عندك تطبيق Python هيشتغل على السيرفر. اكتب الأوامر اللي تعمل بيها مستخدم خاص ليه، ومجلد في `/opt/myapp` ملكه، بحيث محدش يقدر يدخل بالحساب ده."
+  answer: |
+    ```bash
+    sudo useradd --system --no-create-home --shell /usr/sbin/nologin myapp
+    sudo mkdir -p /opt/myapp
+    sudo chown myapp:myapp /opt/myapp
+    sudo chmod 750 /opt/myapp
+    ```
+
+    لو التطبيق اتخترق، المهاجم هيبقى `myapp` بس: مش هيقدر يعدل النظام ولا يقرا ملفات باقي الخدمات.
+sources:
+  - { t: "User management (Ubuntu Server docs)", url: "https://documentation.ubuntu.com/server/how-to/security/user-management/" }

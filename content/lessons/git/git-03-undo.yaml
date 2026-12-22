@@ -1,0 +1,232 @@
+id: git-03
+title: زرار التراجع، إزاي ترجع من أي غلطة
+en: Undoing changes
+level: intermediate
+minutes: 25
+topics: [Git Commands, Commits]
+prereqs: [git-02]
+objectives:
+  - تختار أمر التراجع الصح حسب مكان الغلطة
+  - تفرق بين restore و reset و revert
+  - تسيب شغلك على جنب بـ stash
+  - ترجع Commit ضاع بـ reflog
+simple: |
+  بتكتب جواب. لو الغلطة لسه بالقلم الرصاص، امسحها. ولو كتبتها بالحبر ولسه عندك، اعمل ورقة جديدة. ولو الجواب اتبعت خلاص، مينفعش تسحبه، بتبعت جواب تاني بيصحح.
+
+  الأوامر التلاتة هما نفس الحالات: `restore` و `reset` و `revert`.
+why: |
+  الخوف من Git سببه الخوف من الغلط. لما تعرف ترجع من أي حاجة، هتجرب براحتك. وساعة عطل الإنتاج، الرجوع السريع والآمن هو أهم أمر هتكتبه.
+where: |
+  - رجوع نشر كسر الموقع.
+  - تصليح رسالة أو ملف منسي في آخر Commit.
+  - توقف شغلك فجأة عشان مشكلة عاجلة.
+example: |
+  نسخة جديدة وقعت الموقع. مهندس عمل `git reset --hard` و `push --force` فالتاريخ اتغير، وشغل 3 زمايل اتلخبط. اللي بعده اتعلم: `git revert` بيعمل نفس النتيجة في ثواني من غير ما يلمس تاريخ حد.
+sections:
+  - h: الغلطة فين؟
+    md: |
+      ده السؤال الوحيد. الإجابة بتحدد الأمر.
+    diagram:
+      type: table
+      title: من المكان للأمر
+      head: [الغلطة, الأمر, بيمسح شغل؟]
+      rows:
+        - [في الملف ولسه متضافتش, "git restore FILE", أيوه التعديل بيروح]
+        - ["في الـ Staging", "git restore --staged FILE", لأ]
+        - ["في آخر Commit ولسه متبعتش", "git commit --amend", لأ]
+        - ["في كام Commit ولسه متبعتوش", "git reset", حسب النوع]
+        - ["Commit اتبعت للناس", "git revert ID", لأ]
+  - h: أنواع reset التلاتة
+    md: |
+      `reset` بيحرك الفرع لورا. الفرق في اللي بيحصل للشغل:
+
+      - `--soft` التعديلات ترجع للـ Staging. مناسب تجمع كام Commit في واحد.
+      - `--mixed` (الافتراضي) ترجع للملفات من غير Staging.
+      - `--hard` التعديلات بتتمسح. فكر مرتين.
+
+      > القاعدة: `reset` و `amend` للي لسه عندك. أي حاجة اتبعتت لناس تانية، استخدم `revert`.
+  - h: revert، التصحيح بالعلن
+    md: |
+      بيعمل Commit جديد عكس القديم. التاريخ بيقول: عملنا كذا، وبعدها رجعناه، والسبب كذا. محدش محتاج يعمل حاجة عنده غير `pull` عادي.
+
+      عشان كده هو الأساس في رجوع النشر.
+  - h: stash، حط شغلك في الدرج
+    md: |
+      في نص شغل وجاتلك مشكلة عاجلة على main. مش جاهز تعمل Commit:
+
+      1. `git stash push -m "half of login page"`
+      2. صلح المشكلة وارجع.
+      3. `git stash pop`
+
+      `git stash` مش بياخد الملفات الجديدة غير مع `-u`. وميبقاش مخزن، ناس كتير بتنسى فيه شغل شهور.
+  - h: reflog، شبكة الأمان
+    md: |
+      عملت `reset --hard` وندمت؟ Git بيسجل كل مكان `HEAD` عدى عليه في سجل محلي اسمه **reflog**، وبيحتفظ بيه 90 يوم افتراضيًا (30 للـ Commits اللي مبقاش ليها فرع).
+
+      هات الرقم من `git reflog` واعمل `git reset --hard ID` أو `git branch rescue ID`.
+
+      اللي مبيرجعش هو اللي عمره ما اتعمله Commit أو add. عشان كده احفظ كتير.
+commands:
+  - c: git restore
+    ex: git restore nginx.conf
+    d: "بيرجع الملف لآخر Commit. `--staged` بتطلعه من الـ Staging بس."
+  - c: git commit --amend
+    ex: git commit --amend -m "Better message"
+    d: بيستبدل آخر Commit، برسالة أو ملفات جديدة.
+  - c: git reset
+    ex: git reset --soft HEAD~2
+    d: بيرجع الفرع لورا ويسيب الشغل في الـ Staging.
+  - c: git revert
+    ex: git revert --no-edit HEAD
+    d: بيعمل Commit عكس Commit قديم.
+  - c: git stash
+    ex: git stash push -u -m "wip"
+    d: بيحط التعديلات على جنب مؤقتًا.
+  - c: git reflog
+    d: كل الأماكن اللي HEAD كان عليها، وبيها ترجع أي Commit ضاع.
+lab:
+  title: اغلط 5 مرات وارجع 5 مرات
+  goal: هتعمل كل نوع غلطة بقصد وتصلحها، لحد ما الخوف يروح.
+  tools: [WSL Ubuntu]
+  minutes: 25
+  steps:
+    - do: جهز مشروع بـ 3 نقط حفظ.
+      cmd: |
+        mkdir -p ~/undo && cd ~/undo && git init -q
+        for i in 1 2 3; do echo "line $i" >> app.txt; git add .; git commit -qm "Add line $i"; done
+        git log --oneline
+      explain: لوب بيضيف سطر ويحفظ، 3 مرات.
+      expect: 3 سطور.
+    - do: غلطة 1، خربت الملف ولسه متضافش.
+      cmd: |
+        echo "garbage" > app.txt
+        git restore app.txt
+        cat app.txt
+      explain: "التعديل الغلط راح للأبد لأنه متسجلش في أي مكان."
+      expect: الـ 3 سطور رجعوا.
+    - do: غلطة 2، ضفت ملف مكنش المفروض.
+      cmd: |
+        echo "secret" > key.pem && git add .
+        git restore --staged key.pem
+        git status -s
+      explain: الملف فضل عندك، بس خرج من الـ Staging.
+      expect: "`?? key.pem`"
+    - do: غلطة 3، نسيت ملف في آخر Commit.
+      cmd: |
+        rm key.pem; echo "docs" > README.md; git add README.md
+        git commit -q --amend -m "Add line 3 and the README"
+        git log --oneline; git show --stat --oneline | tail -n 3
+      explain: "`amend` عمل Commit جديد مكان القديم، والـ Hash اتغير. عشان كده منعملوش بعد push."
+      expect: لسه 3 سطور، وآخر واحد فيه ملفين.
+    - do: غلطة 4، نشرت حاجة كسرت الموقع والناس خدتها.
+      cmd: |
+        echo "BUG" >> app.txt && git commit -qam "Speed up checkout"
+        git revert --no-edit HEAD
+        git log --oneline -n 2; cat app.txt
+      explain: "`-am` بتضيف الملفات المتابعة وتحفظ في خطوة واحدة."
+      expect: "`Revert \"Speed up checkout\"` فوق، والملف من غير BUG."
+    - do: غلطة 5، مسحت شغل بـ reset وندمت.
+      cmd: |
+        git reset --hard HEAD~3
+        git log --oneline
+        git reflog | head -n 3
+        git reset --hard HEAD@{1}
+        git log --oneline | wc -l
+      explain: "`HEAD@{1}` معناها المكان اللي كنت فيه قبل آخر حركة."
+      expect: "بعد الـ reset سطرين بس، وبعد الرجوع 5."
+    - do: جرب الدرج.
+      cmd: |
+        echo "half done" >> app.txt
+        git stash push -m "checkout page"
+        git status -s; git stash list
+        git stash pop -q; git status -s
+      explain: "الملفات رجعت نضيفة، وبعد `pop` التعديل رجع."
+      expect: "`stash@{0}: On main: checkout page`، وبعدها ` M app.txt`."
+  verify: "من غير ما تبص: عملت push لـ Commit فيه مشكلة. أنهي أمر؟ وليه مش `reset`؟"
+  troubleshooting:
+    - p: "`git revert` بيقول conflict."
+      s: "سطور قريبة اتغيرت بعده. صلح الملف واعمل `git add` وبعدها `git revert --continue`، أو `--abort` عشان ترجع."
+    - p: "`error: Your local changes would be overwritten`"
+      s: "عندك تعديل متحفظش. اعمل Commit أو stash الأول."
+  extra: "اجمع آخر 2 Commits في واحد بـ `git reset --soft HEAD~2` وبعدها `git commit`."
+  cleanup: |
+    ```Ubuntu
+    rm -rf ~/undo
+    ```
+mistakes:
+  - m: "`git reset --hard` وعندك شغل متحفظش."
+    fix: "`git status` الأول، ولو مش متأكد `git stash`. اللي متسجلش مش هيرجع بـ reflog."
+  - m: "`amend` أو `reset` لحاجة اتبعتت."
+    fix: "استخدم `revert`. تغيير تاريخ مشترك بيبوظ نسخ زمايلك."
+summary:
+  - اسأل الغلطة فين، والأمر هيبان.
+  - "`restore` للملف، و `amend` لآخر Commit، و `revert` للي اتبعت."
+  - "`reset --hard` بيمسح، و `--soft` بيحتفظ."
+  - "`reflog` بيرجع أي حاجة اتعملها Commit."
+terms:
+  - { t: Revert, ar: "Commit جديد بيعكس قديم." }
+  - { t: Amend, ar: "استبدال آخر Commit." }
+  - { t: Stash, ar: "درج مؤقت لشغل مش جاهز." }
+  - { t: Reflog, ar: "سجل محلي بكل حركات HEAD." }
+quiz:
+  - kind: scenario
+    level: 1
+    ref: 2
+    q: "Commit اتعمله push وكسر الإنتاج، و 5 زمايل عملوا pull. الأمر الآمن؟"
+    options: ["`git revert ID`", "`git reset --hard HEAD~1` و `push --force`", "`git commit --amend`", "`git stash`"]
+    explain: بيصلح من غير ما يغير تاريخ حد.
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: "عملت `git add` لملف بالغلط وعاوز تطلعه من غير ما تخسر تعديلاته."
+    options: ["`git restore --staged FILE`", "`git restore FILE`", "`git reset --hard`", "`rm FILE`"]
+    explain: "من غير `--staged` التعديل نفسه بيتمسح."
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: "عملت `git reset --hard HEAD~4` وبعدها عرفت إنك محتاجهم. إيه اللي ينقذك؟"
+    options: ["`git reflog`", "`git log`", "`git stash pop`", مفيش حل]
+    explain: "`git log` مش هيعرضهم لأنهم مش على الفرع."
+  - kind: tf
+    level: 2
+    ref: 4
+    q: "الـ reflog بيرجع تعديلات متعملهاش add ولا commit."
+    answer: false
+    explain: اللي متسجلش في Git ملوش أثر.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: عاوز تجمع آخر 3 Commits محلية في واحد والشغل يفضل جاهز في الـ Staging.
+    options: ["`git reset --soft HEAD~3`", "`git reset --hard HEAD~3`", "`git revert HEAD~3`", "`git restore .`"]
+    explain: وبعدها Commit واحد برسالة كويسة.
+  - kind: command
+    level: 1
+    ref: 2
+    q: اكتب أمر يعكس آخر Commit بـ Commit جديد.
+    accept: ["git revert HEAD", "git revert --no-edit HEAD", "git revert HEAD --no-edit"]
+    explain: "`--no-edit` بتقبل الرسالة الجاهزة."
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: "في نص شغل ولازم تصلح حاجة على فرع تاني، و `git switch` رافض. الأنسب؟"
+    options: ["`git stash`", "`git reset --hard`", تمسح الملفات, تعمل clone جديد كل مرة]
+    explain: "أو Commit مؤقت على فرعك، الاتنين ينفعوا."
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: "`git reset HEAD~1` من غير أي خيار. التعديلات بتروح فين؟"
+    options: [بتفضل في الملفات بره الـ Staging, بتتمسح, بتفضل في الـ Staging, في الـ stash]
+    explain: "الافتراضي `--mixed`."
+exercise:
+  q: "اكتب لنفسك بطاقة: 5 مواقف غلط، وقدام كل واحد الأمر، وهل بيمسح شغل ولا لأ. وحطها فين هتلاقيها ساعة الزنقة."
+  answer: |
+    1. ملف خربته: `git restore FILE`. بيمسح التعديل.
+    2. ضفت ملف غلط: `git restore --staged FILE`. آمن.
+    3. رسالة غلط ولسه مبعتش: `git commit --amend`. آمن.
+    4. اتبعت: `git revert ID`. آمن ومعلن.
+    5. ضيعت Commit: `git reflog` وبعدها `git branch rescue ID`. آمن لأنه بيعمل فرع بدل ما يحرك اللي أنت عليه.
+
+    احفظها كملاحظة في التطبيق هنا وهتلاقيها من البحث.
+sources:
+  - { t: "Pro Git: Undoing Things", url: "https://git-scm.com/book/en/v2/Git-Basics-Undoing-Things" }
+  - { t: "git-reflog", url: "https://git-scm.com/docs/git-reflog" }

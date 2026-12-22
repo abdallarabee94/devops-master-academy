@@ -1,0 +1,217 @@
+id: lx-19
+title: النسخ الاحتياطي والاسترجاع
+en: Backup and recovery
+level: intermediate
+minutes: 30
+topics: [Backup and Recovery]
+objectives:
+  - تحدد RPO و RTO لأي نظام
+  - تطبق قاعدة 3-2-1
+  - تعمل Backup بـ tar و rsync وتتأكد من سلامته
+  - تختبر الاسترجاع مش النسخ بس
+simple: |
+  الـ Backup زي مفتاح احتياطي للشقة. لو سايبه جوه الشقة مش هينفعك. ولو عمرك ما جربته في الباب، ممكن تكتشف إنه غلط وأنت واقف بره في المطر.
+
+  يعني: نسخة في مكان تاني، ومتجربة.
+why: |
+  الـ Disk بيتلف، والناس بتمسح بالغلط، وفيروسات الفدية بتشفر كل حاجة. السؤال مش "هيحصل؟"، السؤال "لما يحصل هترجع لإمتى وفي قد إيه؟".
+where: |
+  - قبل أي ترقية أو تعديل كبير.
+  - قواعد البيانات يوميًا أو كل ساعة.
+  - إعدادات السيرفرات في `/etc`.
+example: |
+  شركة عندها نسخة كل ليلة على نفس السيرفر. برنامج فدية شفر الـ Disk ومعاه النسخ. بعدها بقى عندهم نسخة على جهاز تاني، ونسخة في الـ Cloud مينفعش حد يعدلها لمدة 30 يوم.
+sections:
+  - h: سؤالين قبل أي أداة
+    md: |
+      - **RPO:** أقصى بيانات أقبل أخسرها. لو ساعة، يبقى لازم نسخة كل ساعة.
+      - **RTO:** أقصى وقت أقبل أكون واقف. لو 30 دقيقة، يبقى الاسترجاع لازم يخلص في أقل من كده.
+
+      مدونة شخصية: RPO يوم و RTO يوم. نظام دفع: دقايق في الاتنين، وده أغلى بكتير. السؤال ده لصاحب الشغل مش للمهندس لوحده.
+  - h: قاعدة 3-2-1
+    md: |
+      3 نسخ من البيانات، على نوعين تخزين مختلفين، وواحدة بره المكان.
+
+      وفي أيام الفدية بنضيف: نسخة **Immutable** مينفعش تتمسح أو تتعدل لمدة محددة، وصفر أخطاء بعد اختبار استرجاع.
+
+      > RAID مش Backup. لو مسحت ملف، RAID بيمسحه من الـ Disk التاني فورًا. و Snapshot على نفس الجهاز بيساعد في الرجوع السريع بس مش بديل.
+  - h: أنواع النسخ
+    md: |
+      كل نوع بيوازن بين المساحة وسرعة الاسترجاع.
+    diagram:
+      type: table
+      head: [النوع, بينسخ إيه, الاسترجاع]
+      rows:
+        - [Full, كل حاجة كل مرة, أسهل وأسرع]
+        - [Incremental, اللي اتغير من آخر نسخة, محتاج Full وكل اللي بعده]
+        - [Differential, اللي اتغير من آخر Full, محتاج Full وآخر واحدة]
+  - h: الأدوات
+    md: |
+      - **tar** أرشيف واحد مضغوط بيحفظ الصلاحيات.
+      - **rsync** مزامنة، ومع `--link-dest` بيعمل نسخ يومية كاملة الشكل والملفات اللي متغيرتش مبتاخدش مساحة.
+      - **restic** و **BorgBackup** مشفرة وبتشيل التكرار، ودول الاختيار الجاد للسيرفرات.
+      - **قواعد البيانات:** متنسخش ملفاتها وهي شغالة، لأنك ممكن تاخدها في نص كتابة. استخدم أداتها: `pg_dump` أو `mysqldump`.
+
+      > `rsync --delete` بيمسح من الوجهة أي حاجة مش في المصدر. لو عكست الاتجاه هتمسح بياناتك. `--dry-run` الأول.
+  - h: نسخة محدش جربها مش نسخة
+    md: |
+      1. **Checksum:** `sha256sum` وقت النسخ وتحقق بعد النقل.
+      2. **استرجاع تجريبي:** في مجلد أو سيرفر تاني، كل شهر مثلًا.
+      3. **تنبيه:** لو النسخة مجاتش أو حجمها أصغر من العادي.
+      4. **خطوات مكتوبة:** اللي هيرجع البيانات الساعة 3 الفجر ممكن ميكونش أنت.
+commands:
+  - c: tar -czf
+    ex: tar -czf etc-2026-12-22.tar.gz -C / etc
+    d: "بيعمل أرشيف مضغوط. `-C` بتغير المجلد قبل ما يبدأ عشان المسارات تطلع نضيفة."
+  - c: tar -tzf
+    ex: tar -tzf backup.tar.gz | head
+    d: بيعرض محتوى الأرشيف من غير فك.
+  - c: tar -xzf
+    ex: tar -xzf backup.tar.gz -C /tmp/restore
+    d: "بيفك في مجلد معين. لازم يكون موجود."
+  - c: rsync -a --delete
+    ex: rsync -a --delete --dry-run /data/ /backup/data/
+    d: "بيخلي الوجهة نسخة طبق الأصل. **بيمسح الزيادة في الوجهة.** شيل `--dry-run` بعد المراجعة."
+  - c: sha256sum -c
+    ex: sha256sum -c backup.sha256
+    d: بيتأكد إن الملف متغيرش من ساعة ما اتحسبت بصمته.
+lab:
+  title: كارثة متفق عليها
+  goal: هتعمل نسخة، وتمسح البيانات بإيدك، وترجعها وتثبت بالبصمة إنها رجعت زي ما كانت بالظبط.
+  tools: [WSL Ubuntu]
+  minutes: 30
+  steps:
+    - do: اعمل بيانات مشروع.
+      cmd: |
+        sudo apt install -y rsync > /dev/null
+        mkdir -p ~/bk-lab/project/{conf,data} ~/bk-lab/backups && cd ~/bk-lab
+        echo "port=8080" > project/conf/app.conf
+        for i in 1 2 3; do seq 1 $((i*1000)) > project/data/file$i.txt; done
+        chmod 600 project/conf/app.conf
+        find project -type f | sort | xargs sha256sum > before.sha256
+        cat before.sha256
+      explain: "بناخد بصمة كل ملف قبل أي حاجة، دي هتبقى الحكم في الآخر."
+      expect: 4 سطور.
+    - do: نسخة كاملة بـ tar مع بصمتها.
+      cmd: |
+        tar -czf backups/full.tar.gz project
+        sha256sum backups/full.tar.gz > backups/full.sha256
+        tar -tzf backups/full.tar.gz
+        sha256sum -c backups/full.sha256
+      explain: "`-t` بيعرض المحتوى، والبصمة هي اللي بتكشف أي تغيير بعد كده."
+      expect: "قايمة الملفات، وبعدها `OK`."
+    - do: نسختين يوميتين بـ rsync من غير تكرار المساحة.
+      cmd: |
+        rsync -a project/ backups/day1/
+        echo "port=9090" > project/conf/app.conf
+        rsync -a --link-dest=../day1 project/ backups/day2/
+        ls -i backups/day1/data/file3.txt backups/day2/data/file3.txt
+        cat backups/day1/conf/app.conf backups/day2/conf/app.conf
+      explain: "`--link-dest` بيعمل Hard Link للملفات اللي متغيرتش. رقم الـ inode الواحد معناه نفس البيانات على الهارد."
+      expect: "نفس الرقم لـ file3، و `port=8080` وبعدها `port=9090`."
+    - do: الكارثة.
+      cmd: |
+        rm -r ~/bk-lab/project
+        ls ~/bk-lab
+      explain: المشروع اختفى. دلوقتي هنعرف النسخ بتنفع ولا لأ.
+      expect: "`backups` و `before.sha256` بس."
+    - do: رجع النسخة الكاملة وقارن البصمات.
+      cmd: |
+        cd ~/bk-lab
+        tar -xzf backups/full.tar.gz
+        sha256sum -c before.sha256
+        stat -c '%a %n' project/conf/app.conf
+      explain: "لو كل السطور OK يبقى رجعت بالحرف. والصلاحيات رجعت كمان."
+      expect: "4 مرات `OK`، و `600`."
+    - do: اعرف النسخة كانت هتكشف التلف ولا لأ.
+      cmd: |
+        cp backups/full.tar.gz backups/broken.tar.gz
+        printf 'X' | dd of=backups/broken.tar.gz bs=1 seek=300 conv=notrunc status=none
+        gzip -t backups/broken.tar.gz || echo "CORRUPTED backup detected"
+        cmp backups/full.tar.gz backups/broken.tar.gz
+      explain: "غيرنا حرف واحد جوه الملف، زي تلف في النقل. `gzip -t` بيقرا الملف كله ويقارن الـ CRC. عرض القايمة بـ `tar -t` لوحده ممكن يعدي ومياخدش باله."
+      expect: "`CORRUPTED backup detected`، وبعدها مكان الحرف المختلف."
+  verify: "البصمات كلها OK بعد الاسترجاع. وتقدر تجاوب: لو عاوز `port=9090` ترجع من فين؟ من day2."
+  troubleshooting:
+    - p: "`Cannot stat: No such file` مع tar."
+      s: "شغله من المجلد اللي فوق المشروع، أو استخدم `-C`."
+  cleanup: "`rm -r ~/bk-lab`"
+  extra: "ادمج الدرس مع cron و Bash: نسخة كل ليلة، وتنبيه بـ `logger -p user.err` لو tar فشل."
+mistakes:
+  - m: النسخة على نفس الـ Disk.
+    fix: واحدة على الأقل على جهاز أو مكان تاني.
+  - m: محدش جرب الاسترجاع.
+    fix: معاد ثابت كل شهر، وسجل خد وقت قد إيه، وده الـ RTO الحقيقي.
+summary:
+  - RPO كام أخسر، و RTO كام أقف.
+  - "3 نسخ، نوعين تخزين، وواحدة بره."
+  - RAID و Snapshot مش بديل.
+  - النسخة اللي متجربتش مش نسخة.
+terms:
+  - { t: RPO, ar: "أقصى كمية بيانات مقبول تخسرها، بالوقت." }
+  - { t: RTO, ar: "أقصى وقت توقف مقبول." }
+  - { t: Incremental, ar: "نسخ اللي اتغير من آخر نسخة بس." }
+  - { t: Immutable, ar: "مينفعش تتعدل أو تتمسح لمدة محددة." }
+quiz:
+  - kind: scenario
+    level: 1
+    ref: 0
+    q: الشركة بتقول "مينفعش نخسر أكتر من ساعة شغل". ده إيه؟
+    options: [RPO ساعة, RTO ساعة, SLA ساعة, Uptime ساعة]
+    explain: كمية البيانات اللي ممكن تضيع هي RPO.
+  - kind: tf
+    level: 1
+    ref: 1
+    q: وجود RAID 1 بيغني عن الـ Backup.
+    answer: false
+    explain: بيحمي من تلف Disk، مش من المسح أو الفدية.
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: الرقم 1 في 3-2-1 معناه إيه؟
+    options: [نسخة واحدة بره المكان, نسخة واحدة كفاية, نسخة كل يوم, مسؤول واحد]
+    explain: عشان حريق أو سرقة أو فدية.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: "عاوز تنسخ PostgreSQL وهو شغال. الأصح؟"
+    options: ["`pg_dump`", "`cp -r /var/lib/postgresql`", "`tar` على المجلد", Screenshot]
+    explain: نسخ الملفات والقاعدة بتكتب ممكن يطلع نسخة مكسورة.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: Full يوم السبت و Incremental كل يوم. الجهاز وقع الأربع بعد نسخة اليوم. محتاج إيه؟
+    options: [Full السبت وكل الـ Incremental لحد الأربع, Full بس, آخر Incremental بس, Full وآخر Incremental]
+    explain: كل Incremental فيه تغييرات يومه بس.
+  - kind: command
+    level: 2
+    ref: 4
+    q: "اكتب الأمر اللي يعرض محتوى `site.tar.gz` من غير ما يفكه."
+    accept: ["tar -tzf site.tar.gz", "tar tzf site.tar.gz", "tar -tf site.tar.gz", "tar tf site.tar.gz", "tar -tzvf site.tar.gz", "tar -tvf site.tar.gz"]
+    explain: "بيعرض القايمة بس. للتأكد إن الملف سليم استخدم `gzip -t` أو البصمة."
+  - kind: bug
+    level: 3
+    ref: 3
+    q: "المصدر `/data` والوجهة `/backup`. الـ `/data` اتركب غلط وبقى فاضي. الأمر ده هيعمل إيه؟"
+    code: rsync -a --delete /data/ /backup/
+    options: [يمسح كل النسخة الاحتياطية, ولا حاجة, يرجع البيانات, يوقف بخطأ]
+    explain: "المصدر فاضي، و `--delete` بتخلي الوجهة زيه. استخدم نسخ بتواريخ بدل مرآة واحدة."
+  - kind: order
+    level: 2
+    ref: 4
+    q: رتب دورة Backup صحية.
+    items: [أخذ النسخة, حساب الـ Checksum, نقلها لمكان تاني, استرجاع تجريبي, تسجيل النتيجة والوقت]
+    explain: من غير الاسترجاع التجريبي أنت بتتمنى مش متأكد.
+exercise:
+  q: "سيرفر عليه تطبيق ملفاته 5 جيجا بتتغير قليل، و PostgreSQL حجمه 2 جيجا بيتغير كل دقيقة. صاحب الشغل عاوز RPO ساعة و RTO ساعتين. اقترح خطة."
+  answer: |
+    - **القاعدة:** `pg_dump` كل ساعة مضغوط (أو أرشفة WAL لو الـ RPO قل بعدين).
+    - **الملفات:** `restic` أو rsync مرة يوميًا.
+    - **الإعدادات:** `/etc` وملفات النشر في Git.
+    - **الأماكن:** نسخة محلية سريعة لـ 24 ساعة، ونسخة في تخزين Cloud بـ Immutable لـ 30 يوم.
+    - **الاحتفاظ:** كل ساعة ليوم، ويومي لشهر، وشهري لسنة.
+    - **الاختبار:** أول كل شهر استرجاع كامل على VM جديدة وقياس الوقت. لازم أقل من ساعتين.
+    - **التنبيه:** لو مفيش نسخة جديدة من ساعتين.
+sources:
+  - { t: "GNU tar manual", url: "https://www.gnu.org/software/tar/manual/tar.html" }
+  - { t: "restic documentation", url: "https://restic.readthedocs.io/" }

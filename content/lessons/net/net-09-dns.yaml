@@ -1,0 +1,242 @@
+id: net-09
+title: الـ DNS، دفتر تليفونات الإنترنت
+en: DNS
+level: beginner
+minutes: 30
+topics: [DNS]
+prereqs: [net-03, net-08]
+objectives:
+  - تتبع رحلة الاسم من المتصفح لحد الـ IP
+  - تفرق بين سجلات A و CNAME و MX و TXT و NS
+  - تفهم الـ TTL وتخطط بيه لنقل موقع
+  - تشغل DNS Server صغير وتسأله بـ dig
+simple: |
+  أنت حافظ اسم صاحبك مش رقمه. الموبايل بيفتح دفتر الأسماء ويجيب الرقم ويتصل.
+
+  الـ **DNS** هو الدفتر ده للإنترنت. بتكتب `example.com` وهو يرجعلك الـ IP. ولو الدفتر وقع، الأرقام لسه شغالة بس محدش فاكرها.
+why: |
+  في الشغل فيه نكتة مشهورة: "المشكلة دايمًا DNS". معظم الأعطال اللي بتبان غريبة، زي موقع شغال عند ناس وواقف عند ناس، بيبقى سببها سجل قديم متخزن في مكان ما.
+where: |
+  - ربط دومين بسيرفر أو Load Balancer.
+  - نقل موقع من استضافة لاستضافة.
+  - أسماء الخدمات جوه Docker و Kubernetes.
+  - إثبات ملكية الدومين عند إصدار شهادة SSL.
+example: |
+  شركة نقلت موقعها لسيرفر جديد وقفلت القديم على طول. 24 ساعة والعملاء بيشتكوا. الـ TTL كان 86400 ثانية، يعني يوم كامل والأجهزة حافظة العنوان القديم. لو كانوا نزلوه لـ 300 قبلها بيوم، كان النقل هياخد 5 دقايق.
+sections:
+  - h: الاسم بيتقري من اليمين
+    md: |
+      `www.shop.example.com.`
+
+      - النقطة الأخيرة هي **الـ Root**، وعادة مبتتكتبش.
+      - `com` هو **الـ TLD**.
+      - `example` هو الدومين اللي بتشتريه.
+      - `shop` و `www` أسماء فرعية بتعملها أنت ببلاش.
+  - h: رحلة السؤال
+    md: |
+      جهازك بيسأل **Resolver** واحد بس، زي `1.1.1.1` أو راوتر البيت، والـ Resolver هو اللي بيلف. لو الإجابة متخزنة عنده بيرد على طول.
+    diagram:
+      type: flow
+      title: لو مفيش إجابة متخزنة
+      items:
+        - { t: Resolver, s: "بيسأل بدالك" }
+        - { t: Root, s: "أنا مش عارف، اسأل بتوع com" }
+        - { t: TLD, s: "اسأل السيرفر المسؤول عن example.com" }
+        - { t: Authoritative, s: "الإجابة: 203.0.113.10" }
+  - h: أنواع السجلات
+    md: |
+      كل سجل فيه اسم ونوع وقيمة و TTL.
+    diagram:
+      type: table
+      title: اللي هتستخدمهم فعلًا
+      head: [النوع, بيعمل إيه, مثال]
+      rows:
+        - [A, "اسم لـ IPv4", "shop -> 203.0.113.10"]
+        - [AAAA, "اسم لـ IPv6", "shop -> 2001:db8::10"]
+        - [CNAME, "اسم لاسم تاني", "www -> shop.example.com"]
+        - [MX, "سيرفر الإيميل", "10 mail.example.com"]
+        - [TXT, "نص، لإثبات الملكية وحماية الإيميل", "v=spf1 ..."]
+        - [NS, "مين المسؤول عن الدومين", "ns1.provider.com"]
+  - h: الـ TTL، مدة الصلاحية
+    md: |
+      رقم بالثواني بيقول الإجابة دي تتخزن قد إيه. طول ما هي متخزنة محدش هيسأل تاني، حتى لو غيرت السجل.
+
+      خطة نقل موقع:
+
+      1. قبلها بيوم أو أكتر، نزل الـ TTL لـ 300.
+      2. استنى مدة الـ TTL **القديم** تخلص.
+      3. غير السجل. الناس هتتنقل في 5 دقايق.
+      4. سيب السيرفر القديم شغال لحد ما الزيارات عليه تبقى صفر.
+      5. رجع الـ TTL لساعة أو أكتر.
+  - h: جهازك بيسأل مين؟
+    md: |
+      الترتيب على Linux:
+
+      1. ملف `/etc/hosts`.
+      2. الـ Resolver اللي في `/etc/resolv.conf`. في Ubuntu غالبًا `127.0.0.53`، وده برنامج محلي اسمه systemd-resolved بيخزن ويسأل بره.
+
+      وأنواع الردود:
+
+      - **NOERROR** ومعاه إجابة: تمام.
+      - **NXDOMAIN:** الاسم ده مش موجود أصلًا.
+      - **SERVFAIL:** الـ Resolver حاول وفشل، غالبًا مشكلة عند سيرفر الدومين.
+
+      > CNAME مينفعش يتحط على الدومين نفسه (`example.com`)، بس على الأسماء الفرعية. مزودين كتير عندهم بديل اسمه ALIAS أو Flattening.
+commands:
+  - c: dig +short
+    ex: dig +short example.com
+    d: الإجابة بس من غير تفاصيل.
+  - c: dig TYPE
+    ex: dig MX gmail.com +short
+    d: بيسأل عن نوع سجل معين.
+  - c: dig @SERVER
+    ex: dig @1.1.1.1 example.com
+    d: بيسأل سيرفر محدد. مفيد عشان تقارن إجابة شركتك بإجابة العالم.
+  - c: dig +trace
+    ex: dig +trace example.com
+    d: بيمشي الرحلة كلها من الـ Root بنفسه.
+  - c: nslookup
+    ex: nslookup example.com 8.8.8.8
+    d: نفس الفكرة وموجود على Windows كمان.
+lab:
+  title: شغل DNS Server بتاعك
+  goal: هتعمل دفتر أسماء لشركة وهمية، وتسأله عن كل نوع سجل، وتغير سجل وتشوف أثر الـ TTL.
+  tools: [WSL Ubuntu]
+  minutes: 25
+  steps:
+    - do: سطب الأدوات.
+      cmd: sudo apt install -y dnsmasq-base dnsutils > /dev/null
+      explain: "`dnsmasq` DNS Server خفيف. و `dnsutils` فيها `dig`."
+    - do: اكتب سجلات الشركة.
+      cmd: |
+        mkdir -p ~/dns-lab && cd ~/dns-lab
+        cat > dns.conf <<'EOF'
+        port=5353
+        listen-address=127.0.0.1
+        bind-interfaces
+        no-resolv
+        no-hosts
+        local=/academy.test/
+        local-ttl=300
+        host-record=shop.academy.test,203.0.113.10
+        cname=www.academy.test,shop.academy.test
+        mx-host=academy.test,mail.academy.test,10
+        txt-record=academy.test,"owner=sami"
+        EOF
+      explain: "نهاية `.test` محجوزة للتجارب. وبورت 5353 عشان منخبطش في DNS الجهاز على 53."
+    - do: شغله واسأله.
+      cmd: |
+        dnsmasq --conf-file=dns.conf --pid-file=$PWD/dns.pid --user=$USER
+        dig @127.0.0.1 -p 5353 shop.academy.test +short
+        dig @127.0.0.1 -p 5353 www.academy.test +noall +answer
+      explain: "`+noall +answer` بيعرض جزء الإجابة بس، وفيه الـ TTL في العمود التاني."
+      expect: "`203.0.113.10`، وبعدها سطرين: CNAME وبعده A، و 300 في كل واحد."
+    - do: جرب باقي الأنواع.
+      cmd: |
+        dig @127.0.0.1 -p 5353 MX academy.test +short
+        dig @127.0.0.1 -p 5353 TXT academy.test +short
+      explain: "رقم 10 قبل اسم سيرفر الإيميل هو الأولوية، والأقل بيتجرب الأول."
+      expect: "`10 mail.academy.test.` و `\"owner=sami\"`."
+    - do: اسأل عن اسم مش موجود.
+      cmd: dig @127.0.0.1 -p 5353 blog.academy.test | grep -E "status|ANSWER:"
+      explain: أول حاجة تبص عليها في أي مشكلة DNS هي status.
+      expect: "`status: NXDOMAIN` و `ANSWER: 0`."
+    - do: انقل الموقع لسيرفر جديد.
+      cmd: |
+        sed -i 's/203.0.113.10/203.0.113.99/; s/local-ttl=300/local-ttl=30/' dns.conf
+        kill $(cat dns.pid); sleep 1
+        dnsmasq --conf-file=dns.conf --pid-file=$PWD/dns.pid --user=$USER
+        dig @127.0.0.1 -p 5353 www.academy.test +noall +answer
+      explain: "غيرنا الـ A بس. الـ CNAME اتنقل معاه لوحده، وده سبب استخدامه."
+      expect: "العنوان بقى `203.0.113.99` والـ TTL بقى 30."
+  verify: "اشرح لنفسك: لو جهاز سأل قبل التغيير بدقيقة وكان الـ TTL 300، هيشوف العنوان الجديد بعد قد إيه؟"
+  troubleshooting:
+    - p: "`failed to create listening socket ... Address already in use`"
+      s: "نسخة قديمة شغالة. `kill $(cat ~/dns-lab/dns.pid)` وشغل تاني."
+    - p: "`communications error to 127.0.0.1#5353: connection refused`"
+      s: "dnsmasq مقامش. شغله بـ `--no-daemon` في الآخر عشان تشوف الخطأ على الشاشة."
+  extra: "شغل `dig +trace example.com` على النت الحقيقي وحدد فين الـ Root وفين الـ TLD وفين السيرفر المسؤول."
+  cleanup: |
+    ```Ubuntu
+    kill $(cat ~/dns-lab/dns.pid)
+    rm -r ~/dns-lab
+    ```
+mistakes:
+  - m: تغير السجل وتقفل السيرفر القديم في نفس اللحظة.
+    fix: "نزل الـ TTL قبلها، وسيب القديم شغال لحد ما الزيارات تخلص."
+  - m: "تجرب بالمتصفح بس وتقول الـ DNS لسه متغيرش."
+    fix: "المتصفح والجهاز والراوتر كلهم بيخزنوا. اسأل السيرفر المسؤول مباشرة بـ `dig @ns1.provider.com`."
+summary:
+  - الـ DNS بيحول الاسم لـ IP.
+  - الـ Resolver بيسأل بدالك وبيخزن الإجابة مدة الـ TTL.
+  - "A لعنوان، و CNAME لاسم تاني، و MX للإيميل، و TXT للإثبات."
+  - "NXDOMAIN يعني الاسم مش موجود، و SERVFAIL يعني السؤال فشل."
+terms:
+  - { t: Resolver, ar: "سيرفر بيدور على الإجابة بدالك ويخزنها." }
+  - { t: Authoritative, ar: "السيرفر اللي عنده السجلات الأصلية للدومين." }
+  - { t: TTL, ar: "مدة تخزين الإجابة بالثواني." }
+  - { t: NXDOMAIN, ar: "رد معناه إن الاسم مش موجود." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: "عاوز `www.shop.com` يمشي ورا `shop.com` لوحده لو العنوان اتغير. تعمل سجل إيه؟"
+    options: [CNAME, MX, TXT, NS]
+    explain: CNAME بيشاور على اسم مش على رقم.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: "الـ TTL بتاع السجل 86400 وعاوز تنقل بكرة من غير توقف. تعمل إيه النهاردة؟"
+    options: ["تنزل الـ TTL لـ 300", تقفل السيرفر القديم, تزود الـ TTL, تمسح السجل]
+    explain: عشان بكرة محدش يبقى حافظ العنوان القديم أكتر من 5 دقايق.
+  - kind: order
+    level: 2
+    ref: 1
+    q: رتب مين بيتسأل لو مفيش أي تخزين.
+    items: [الـ Resolver, الـ Root, "سيرفرات com", السيرفر المسؤول عن الدومين]
+    explain: كل واحد بيدلك على اللي بعده.
+  - kind: fill
+    level: 1
+    ref: 4
+    q: حالة الرد لما الاسم مش موجود أصلًا اسمها إيه؟
+    accept: [NXDOMAIN, nxdomain]
+    explain: Non-Existent Domain.
+  - kind: command
+    level: 1
+    ref: 2
+    q: "اكتب أمر dig يجيب سيرفرات الإيميل بتاعة `gmail.com` باختصار."
+    accept: ["dig MX gmail.com +short", "dig +short MX gmail.com", "dig gmail.com MX +short", "dig +short gmail.com MX", "dig -t MX gmail.com +short", "dig mx gmail.com +short", "dig +short mx gmail.com"]
+    explain: سجل MX هو اللي بيقول الإيميل يروح فين.
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: "الموقع بيفتح عند كل الناس إلا جهازك، و `dig` بيرجع العنوان الصح. تبص فين؟"
+    options: ["`/etc/hosts` عندك", سيرفر الموقع, "سجل MX", الـ TLD]
+    explain: "dig بيتخطى ملف hosts، والمتصفح لأ. ممكن يكون فيه سطر قديم."
+  - kind: tf
+    level: 2
+    ref: 3
+    q: لما تغير سجل DNS كل العالم بيشوف التغيير في نفس الثانية.
+    answer: false
+    explain: كل Resolver هيفضل يرد بالقديم لحد ما الـ TTL يخلص.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: "`ping 1.1.1.1` شغال و `ping example.com` بيقول `Temporary failure in name resolution`. المشكلة؟"
+    options: ["الـ DNS عندك، راجع `/etc/resolv.conf`", الإنترنت مقطوع, الموقع واقع, كابل الشبكة]
+    explain: الاتصال سليم بدليل إن الرقم رد. الترجمة هي اللي واقفة.
+exercise:
+  q: "اكتب سجلات دومين `myshop.com` كاملة: موقع على `203.0.113.10`، و `www` يمشي وراه، و `api` على سيرفر تاني `203.0.113.20`، وإيميل على Google، وإثبات ملكية بنص. وبعدها اكتب خطة نقل `api` لسيرفر جديد."
+  answer: |
+    ```
+    myshop.com.      300  A      203.0.113.10
+    www              300  CNAME  myshop.com.
+    api              300  A      203.0.113.20
+    myshop.com.      3600 MX     1 smtp.google.com.
+    myshop.com.      3600 TXT    "google-site-verification=..."
+    ```
+
+    **خطة نقل api:** شغل السيرفر الجديد وجربه بـ `curl --resolve api.myshop.com:443:NEW_IP https://api.myshop.com`. الـ TTL أصلًا 300 فغير الـ A على طول. راقب الـ Logs في القديم لحد ما الطلبات تقف، وبعدها اقفله.
+sources:
+  - { t: "RFC 1034: Domain Names", url: "https://www.rfc-editor.org/rfc/rfc1034" }
+  - { t: "dig(1) (Ubuntu Manpages)", url: "https://manpages.ubuntu.com/manpages/noble/en/man1/dig.1.html" }

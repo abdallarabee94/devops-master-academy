@@ -1,0 +1,188 @@
+id: it-05
+title: BIOS و UEFI، من زرار التشغيل لحد الـ Login
+en: BIOS, UEFI and the boot process
+level: beginner
+minutes: 20
+topics: [BIOS and UEFI]
+objectives:
+  - تشرح إيه اللي بيحصل من لحظة ما تدوس Power
+  - تفرق بين BIOS و UEFI و MBR و GPT
+  - تعرف وظيفة Secure Boot والـ Bootloader
+  - تحدد مرحلة العطل لما جهاز ميقومش
+simple: |
+  لما تدوس زرار التشغيل، الـ RAM فاضية والـ CPU مش عارف حتى فين الهارد. محتاج حد يصحيه ويقوله يبدأ منين.
+
+  الحد ده برنامج صغير محفوظ على شريحة في الـ Motherboard. القديم اسمه **BIOS** والحديث اسمه **UEFI**. بيختبر القطع، يدور على نظام التشغيل، ويسلمه الجهاز.
+why: |
+  سيرفر عمل Restart ومقامش. لو عارف ترتيب الإقلاع هتعرف من آخر سطر على الشاشة المشكلة في القطع، ولا في الـ Bootloader، ولا في خدمة جوه النظام. اللي مش عارفه هيعيد تسطيب كل حاجة.
+where: |
+  - تفعيل الـ Virtualization عشان WSL و Docker يشتغلوا.
+  - تغيير ترتيب الـ Boot عشان تسطب من USB.
+  - سيرفرات بتقوم من الشبكة مباشرة، واسمها PXE Boot.
+example: |
+  مهندس حاول يشغل WSL 2 وظهرت له رسالة إن الـ Virtualization مش متفعلة. قعد يومين يسطب Windows من الأول. الحل كان إعداد واحد في شاشة الـ UEFI اسمه Intel VT-x، أو SVM Mode في معالجات AMD.
+sections:
+  - h: خطوات الإقلاع بالترتيب
+    md: |
+      1. **POST:** اختبار سريع للقطع. لو الـ RAM مش راكبة كويس هتسمع صفارات أو تشوف لمبة خطأ.
+      2. **اختيار جهاز الإقلاع:** حسب ترتيب الـ Boot Order: هارد، USB، شبكة.
+      3. **Bootloader:** برنامج صغير بيحمل نظام التشغيل. في Ubuntu اسمه **GRUB**، وفي Windows اسمه Windows Boot Manager.
+      4. **Kernel:** قلب النظام بيشتغل ويتعرف على القطع.
+      5. **Init:** أول برنامج. في Ubuntu هو **systemd** ورقمه دايمًا 1، وهو اللي بيشغل باقي الخدمات.
+      6. **Login:** شاشة الدخول.
+    diagram:
+      type: flow
+      title: من الزرار للـ Login
+      items:
+        - { t: UEFI / BIOS, s: POST واختبار القطع }
+        - { t: Bootloader, s: GRUB في Ubuntu }
+        - { t: Kernel, s: التعرف على القطع }
+        - { t: systemd, s: "PID 1، تشغيل الخدمات" }
+        - { t: Login }
+  - h: BIOS مقابل UEFI
+    md: |
+      الـ BIOS من التمانينات وليه حدود واضحة. الـ UEFI جه بديل ليه وكل الأجهزة الحديثة بتستخدمه، مع إن الناس لسه بتسمي الشاشة "البايوس".
+
+      الفرق في تقسيم الهارد مهم: الـ **MBR** القديم أقصاه حوالي 2 تيرا و 4 أقسام أساسية. الـ **GPT** بيتعامل مع أحجام ضخمة و 128 قسم في الإعداد المعتاد، وبيحتفظ بنسخة احتياطية من جدول الأقسام.
+    diagram:
+      type: table
+      head: [المقارنة, BIOS, UEFI]
+      rows:
+        - [تقسيم الهارد, MBR, GPT]
+        - [أقصى حجم للإقلاع, حوالي 2TB, أكبر بكتير]
+        - [الواجهة, نص وكيبورد, رسومية وماوس]
+        - [Secure Boot, مفيش, موجود]
+        - [ملفات الإقلاع, أول قطاع في الهارد, قسم اسمه ESP]
+  - h: Secure Boot والـ Virtualization
+    md: |
+      **Secure Boot** بيتأكد إن الـ Bootloader موقع من جهة موثوقة، فبيمنع برنامج خبيث يشتغل قبل النظام نفسه. Ubuntu بتدعمه، فغالبًا مش محتاج تقفله.
+
+      **Virtualization** إعداد في الـ UEFI بيسمح للـ CPU يشغل Virtual Machines بكفاءة. لازم يكون شغال عشان WSL 2 و Docker Desktop. اتأكد منه في Task Manager، تاب Performance، وبعدها CPU، هتلاقي سطر Virtualization.
+
+      > قبل ما تغير إعداد في الـ UEFI صور الشاشة بموبايلك. ولو Windows عندك متشفر بـ BitLocker، احتفظ بالـ Recovery Key لأنه ممكن يطلبه بعد التغيير.
+  - h: لو الجهاز ميقومش
+    md: |
+      اسأل نفسك وقف فين:
+
+      - **مفيش صورة خالص:** كهربا أو RAM أو كارت شاشة.
+      - **"No bootable device":** الـ UEFI شغال بس مش لاقي نظام. هارد مفصول أو Boot Order غلط.
+      - **شاشة `grub>` أو `grub rescue>`:** الـ Bootloader مش لاقي ملفاته.
+      - **Kernel panic:** الـ Kernel نفسه مقدرش يكمل.
+      - **النظام قام وخدمة معينة واقعة:** المشكلة جوه systemd، وده أسهل نوع.
+commands:
+  - c: systemd-analyze
+    d: "بيقولك الإقلاع خد وقت قد إيه وموزع على إيه. محتاج systemd شغال."
+  - c: systemd-analyze blame
+    ex: systemd-analyze blame | head
+    d: بيرتب الخدمات من الأبطأ في الإقلاع للأسرع. مفيد لما سيرفر يبقى بطيء في القيام.
+  - c: ps -p 1 -o comm=
+    d: "بيعرض اسم أول برنامج في النظام (PID 1). في Ubuntu العادية هيطلع `systemd`."
+  - c: Confirm-SecureBootUEFI
+    d: "أمر **PowerShell** كـ Administrator. بيرد `True` لو Secure Boot شغال."
+lab:
+  title: افحص إقلاع جهازك
+  goal: هتعرف جهازك UEFI ولا BIOS، والـ Virtualization شغال ولا لأ، وتقيس إقلاع Ubuntu.
+  tools: [Windows 11, PowerShell, WSL Ubuntu]
+  minutes: 15
+  steps:
+    - do: اعرف نوع الـ Firmware من Windows.
+      where: PowerShell
+      cmd: (Get-ComputerInfo).BiosFirmwareType
+      explain: "`Get-ComputerInfo` بيجمع معلومات الجهاز، والنقطة بتختار معلومة واحدة منها. ممكن ياخد كام ثانية."
+      expect: كلمة `Uefi` في أي جهاز حديث.
+    - do: اتأكد إن الـ Virtualization شغال. افتح Task Manager، بعده Performance، بعده CPU.
+      expect: "سطر `Virtualization: Enabled` تحت على اليمين."
+    - do: من Ubuntu اعرف مين أول برنامج في النظام.
+      cmd: ps -p 1 -o comm=
+      explain: "`ps` بيعرض العمليات، و `-p 1` بتختار رقم 1، و `-o comm=` بتطبع الاسم بس من غير عنوان."
+      expect: "`systemd`"
+    - do: شوف الإقلاع خد قد إيه.
+      cmd: systemd-analyze
+      explain: "`userspace` هو الوقت اللي systemd خده لتشغيل الخدمات. في WSL مش هتشوف UEFI ولا GRUB لأن Windows هو اللي بيشغل الـ Kernel."
+      expect: سطر زي `Startup finished in 2.1s`.
+    - do: مين أبطأ خدمة؟
+      cmd: systemd-analyze blame | head -n 5
+      explain: "`blame` بترتب الخدمات بالوقت، و `head -n 5` بتاخد أول 5."
+      expect: 5 سطور، كل سطر وقت واسم خدمة.
+  verify: "تقدر تقول من غير ما تبص: جهازك UEFI ولا BIOS، مين PID 1، وليه GRUB مش ظاهر في WSL."
+  troubleshooting:
+    - p: "`System has not been booted with systemd`"
+      s: "النسخة دي مش شغالة بـ systemd. ضيف في ملف `/etc/wsl.conf` سطر `[boot]` وتحته `systemd=true`، وبعدها اكتب `wsl --shutdown` في PowerShell وافتح Ubuntu تاني."
+    - p: "الـ Virtualization مكتوب قدامه Disabled."
+      s: "ادخل إعدادات الـ UEFI (غالبًا F2 أو Del أو F10 وقت التشغيل) وفعل Intel VT-x أو AMD SVM."
+  extra: "من غير ما تغير حاجة، ادخل شاشة الـ UEFI في جهازك وصور ترتيب الـ Boot. فين الهارد في الترتيب؟ وإيه اللي هيحصل لو حطيت USB قبله؟"
+mistakes:
+  - m: تعيد تسطيب النظام لأي مشكلة إقلاع.
+    fix: حدد وقف في أنهي مرحلة الأول. أغلب المشاكل إعداد واحد أو خدمة واحدة.
+  - m: تعمل تحديث للـ BIOS والكهربا مش مضمونة.
+    fix: لو الكهربا قطعت في النص الجهاز ممكن ميقومش. وصله ببطارية أو UPS، ومتحدثش إلا لسبب.
+summary:
+  - "الترتيب: POST، Bootloader، Kernel، systemd، Login."
+  - الـ UEFI حل محل الـ BIOS ومعاه GPT و Secure Boot.
+  - الـ Virtualization لازم يكون شغال عشان WSL 2 و Docker.
+  - آخر رسالة على الشاشة هي اللي بتقولك المشكلة في أنهي مرحلة.
+terms:
+  - { t: UEFI, ar: "البرنامج الحديث اللي بيشغل الجهاز قبل نظام التشغيل." }
+  - { t: POST, ar: "اختبار القطع أول ما الجهاز يشتغل." }
+  - { t: Bootloader, ar: "البرنامج اللي بيحمل نظام التشغيل، زي GRUB." }
+  - { t: Kernel, ar: "قلب نظام التشغيل، حلقة الوصل بين البرامج والقطع." }
+  - { t: GPT / MBR, ar: "طريقتين لتقسيم الهارد، GPT الأحدث." }
+quiz:
+  - kind: order
+    level: 1
+    ref: 0
+    q: رتب مراحل الإقلاع في سيرفر Ubuntu.
+    items: [POST, GRUB, Kernel, systemd, شاشة الـ Login]
+    explain: كل مرحلة بتسلم الجهاز للي بعدها.
+  - kind: fill
+    level: 1
+    ref: 0
+    q: "أول برنامج بيشتغل في Ubuntu ورقمه 1 اسمه إيه؟"
+    accept: [systemd]
+    explain: وهو اللي بيشغل كل الخدمات بعده.
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: عندك هارد 4 تيرا وعاوز تستخدمه كله. أنهي نوع تقسيم؟
+    options: [GPT, MBR, NTFS, POST]
+    explain: الـ MBR بيقف عند حوالي 2 تيرا. و NTFS نظام ملفات مش جدول أقسام.
+  - kind: tf
+    level: 1
+    ref: 2
+    q: الـ Secure Boot بيسرع الجهاز.
+    answer: false
+    explain: وظيفته أمان، بيتأكد إن اللي بيشتغل وقت الإقلاع موثوق.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: "سيرفر عمل Restart وظهر `No bootable device`. إيه أول حاجة تراجعها؟"
+    options: [ترتيب الـ Boot واتصال الهارد, ملف إعدادات Nginx, باسورد المستخدم, سرعة الإنترنت]
+    explain: الـ UEFI اشتغل بس ملقاش نظام يسلمه. لسه موصلناش لأي حاجة جوه Ubuntu.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: "WSL 2 مش راضي يشتغل، و Task Manager بيقول `Virtualization: Disabled`. الحل؟"
+    options: [تفعيل VT-x أو SVM من إعدادات الـ UEFI, إعادة تسطيب Windows, شراء RAM, قفل الـ Secure Boot]
+    explain: الإعداد ده في الـ Firmware مش في Windows.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: شاشة السيرفر واقفة على `grub rescue>`. المشكلة في أنهي مرحلة؟
+    options: [الـ Bootloader, الـ POST, خدمة Web Server, شاشة الـ Login]
+    explain: GRUB اشتغل بس مش لاقي باقي ملفاته على الهارد.
+  - kind: mcq
+    level: 3
+    ref: 0
+    q: سيرفر بياخد 6 دقايق عشان يقوم. أنهي أمر يقولك مين السبب؟
+    options: ["`systemd-analyze blame`", "`df -h`", "`free -h`", "`Confirm-SecureBootUEFI`"]
+    explain: بيرتب الخدمات حسب الوقت اللي خدته في الإقلاع.
+exercise:
+  q: "زميلك بعتلك صورة شاشة سيرفر مكتوب فيها `Kernel panic - not syncing: VFS: Unable to mount root fs`. اشرحله بالبلدي وصلنا لحد فين وإيه الاحتمالات."
+  hint: "الـ Kernel اشتغل. الجملة بتقول إنه مش قادر يوصل للجذر `/`."
+  answer: |
+    القطع سليمة والـ UEFI و GRUB عملوا شغلهم، والـ Kernel قام. وقف عند خطوة فتح الهارد اللي عليه النظام.
+
+    الاحتمالات: عنوان القسم اتغير في إعدادات GRUB، أو الـ Driver بتاع التخزين ناقص بعد تحديث للـ Kernel، أو الهارد نفسه فيه مشكلة. أول تجربة سهلة: نختار Kernel أقدم من قايمة GRUB.
+sources:
+  - { t: "تفعيل systemd في WSL (Microsoft Learn)", url: "https://learn.microsoft.com/en-us/windows/wsl/systemd" }
+  - { t: "systemd-analyze (Ubuntu Manpages)", url: "https://manpages.ubuntu.com/manpages/noble/en/man1/systemd-analyze.1.html" }

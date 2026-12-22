@@ -1,0 +1,349 @@
+id: iac-10
+course: ansible
+title: "Playbooks: الوصفة المكتوبة"
+en: Playbooks, tasks and modules
+level: intermediate
+minutes: 35
+topics: [Playbooks, Tasks, Modules]
+prereqs: [iac-09, web-04]
+objectives:
+  - تكتب Playbook بمهام و Handlers و Templates
+  - تجرب التغيير قبل تنفيذه
+  - تخلي مهمة shell تتكرر بأمان
+  - تتعامل مع الفشل من غير ما تسيب السيرفر مكسور
+simple: |
+  الأوامر السريعة كانت مكالمات. الـ Playbook وصفة مكتوبة: المقادير، والخطوات بالترتيب، وجملة زي "لو غيرت الملح، دوق تاني" ودي الـ Handler.
+why: |
+  الوصفة بتتراجع في Git، وأي زميل يشغلها ويطلع نفس السيرفر. ومفيش "أنا ظبطت حاجة بس مش فاكرها".
+where: |
+  - تجهيز سيرفر جديد من الصفر.
+  - تغيير إعداد على كل السيرفرات.
+  - تسليم تطبيق على VMs.
+example: |
+  تعديل في Nginx نزل على 12 سيرفر بـ restart على طول، وفيه قوس ناقص. الـ 12 وقعوا في ثانية. بعدها بقت المهمة فيها `validate`، والـ reload من Handler، وبيمشي على سيرفرين في المرة.
+sections:
+  - h: الشكل
+    md: |
+      ```yaml
+      - name: Web servers
+        hosts: web
+        become: true
+        tasks:
+          - name: Nginx is installed
+            ansible.builtin.apt: { name: nginx, state: present, update_cache: true }
+          - name: Site config
+            ansible.builtin.template: { src: site.conf.j2, dest: /etc/nginx/conf.d/site.conf }
+            notify: Reload nginx
+        handlers:
+          - name: Reload nginx
+            ansible.builtin.service: { name: nginx, state: reloaded }
+      ```
+
+      ‏**Play** يربط سيرفرات بمهام. و **Task** نداء لـ Module. و **Handler** مهمة بتشتغل في الآخر **لو** حد ناداها، ومرة واحدة.
+  - h: Modules هتستخدمها كل يوم
+    md: |
+      اكتبها بالاسم الكامل `ansible.builtin.x`:
+    diagram:
+      type: table
+      title: الأساسيات
+      head: [Module, بيعمل]
+      rows:
+        - ["apt و package", "برامج"]
+        - ["copy و template", "ملف زي ما هو، وملف فيه متغيرات Jinja2"]
+        - ["file", "فولدر وصلاحيات و links و absent"]
+        - ["lineinfile و blockinfile", "سطر أو جزء جوه ملف"]
+        - ["service و systemd_service", "started و enabled و reloaded"]
+        - ["user و authorized_key", "مستخدمين ومفاتيح"]
+        - ["uri و wait_for", "تتأكد إن الخدمة ردت"]
+        - ["command و shell", "آخر حل"]
+  - h: command بأدب
+    md: |
+      `command` بيقول changed كل مرة لأنه مش عارف. قوله:
+
+      - `creates: /path`: متشغلوش لو الملف موجود.
+      - `changed_when: "'updated' in out.stdout"`
+      - `failed_when: out.rc not in [0, 2]`
+      - `changed_when: false` لأمر بيقرا بس.
+  - h: جرب الأول
+    md: |
+      ```bash
+      ansible-playbook site.yaml --check --diff
+      ```
+
+      `--check` تمثيل، و `--diff` يوريك السطور. ومش مثالي: مهمة معتمدة على حاجة لسه ماتعملتش ممكن تفشل في التمثيل.
+  - h: ترتيب ودفعات
+    md: |
+      - `serial: 1` أو `"25%"`: دفعات. لو دفعة فشلت يقف.
+      - `block` و `rescue`: زي try و except.
+      - `when: ansible_facts['os_family'] == 'Debian'`: شرط.
+      - `loop: [a, b]`: تكرار.
+commands:
+  - c: ansible-playbook
+    ex: ansible-playbook site.yaml --limit web1
+    d: ينفذ، وعلى سيرفر واحد بس.
+  - c: ansible-playbook --check --diff
+    d: يوريك هيتغير إيه من غير ما يغير.
+  - c: ansible-playbook --tags
+    ex: ansible-playbook site.yaml --tags config
+    d: مهام معينة بس.
+  - c: ansible-lint
+    d: يمسك العادات الوحشة.
+  - c: ansible-playbook --start-at-task
+    ex: ansible-playbook site.yaml --start-at-task "Site config"
+    d: يكمل من مهمة معينة.
+lab:
+  title: موقع على سيرفرين من غير ما تلمسهم
+  goal: "هتكتب Playbook لـ Nginx بقالب وحارس، وتشغله مرتين، وتجرب تغيير بـ check، وتنزل إعداد غلط وتشوف إنه متكسرش."
+  tools: [WSL Ubuntu, Docker, Ansible]
+  needs: ["الفولدر `~/ansible/lab` من iac-09"]
+  minutes: 40
+  steps:
+    - do: سيرفرات نضيفة، و Playbook.
+      cmd: |
+        . ~/ansible/.venv/bin/activate; ~/ansible/lab/up.sh; mkdir -p ~/ansible/site/templates && cd ~/ansible/site
+        printf '[defaults]\ninventory = ../lab/hosts.yaml\ninterpreter_python = auto_silent\n' > ansible.cfg
+        cat > site.yaml <<'EOF'
+        - name: Web servers
+          hosts: web
+          become: true
+          serial: 1
+          vars:
+            site_title: Hello from Ansible
+            keepalive: 30
+          tasks:
+            - name: Nginx is installed
+              ansible.builtin.apt:
+                name: nginx
+                state: present
+                update_cache: true
+                cache_valid_time: 3600
+
+            - name: Default site is gone
+              ansible.builtin.file:
+                path: /etc/nginx/sites-enabled/default
+                state: absent
+              notify: Reload nginx
+
+            - name: Page
+              ansible.builtin.template:
+                src: index.html.j2
+                dest: /var/www/html/index.html
+                mode: "0644"
+
+            - name: Config tasks
+              ansible.builtin.import_tasks: config.yaml
+
+            - name: Nginx is running
+              ansible.builtin.service:
+                name: nginx
+                state: started
+                enabled: true
+
+            - name: Apply config now
+              ansible.builtin.meta: flush_handlers
+
+            - name: Site answers
+              ansible.builtin.uri:
+                url: http://localhost/
+                return_content: true
+              register: page
+              until: page.status == 200
+              retries: 5
+              delay: 1
+              failed_when: site_title not in page.content
+
+          handlers:
+            - name: Reload nginx
+              ansible.builtin.service:
+                name: nginx
+                state: reloaded
+        EOF
+        cat > config.yaml <<'EOF'
+        - name: Site config
+          ansible.builtin.template:
+            src: site.conf.j2
+            dest: /etc/nginx/conf.d/site.conf
+            mode: "0644"
+          notify: Reload nginx
+        EOF
+        printf '<h1>{{ site_title }}</h1>\n<p>{{ inventory_hostname }} on {{ ansible_facts["distribution"] }} {{ ansible_facts["distribution_version"] }}</p>\n' > templates/index.html.j2
+        printf '# managed by Ansible, do not edit\nserver {\n    listen 80 default_server;\n    root /var/www/html;\n    keepalive_timeout {{ keepalive }}s;\n}\n' > templates/site.conf.j2
+        ansible-playbook site.yaml --syntax-check 2>/dev/null; ansible-lint -q 2>/dev/null && echo "lint ok"
+      explain: "كل مهمة اسمها **حالة**: ‏Nginx is installed. ولما تشغله هتقرا تقرير مش أوامر."
+      expect: "`servers ready` و `lint ok`."
+    - do: شغله مرتين.
+      cmd: |
+        ansible-playbook site.yaml 2>/dev/null | tail -4; ansible-playbook site.yaml 2>/dev/null | tail -4
+        for p in 8081 8082; do curl -s localhost:$p; done
+      explain: "التانية `changed=0`. لو شفت changed في المرة التانية يبقى فيه مهمة بتكذب."
+      expect: "changed أول مرة، وبعدها `changed=0`، وصفحة باسم كل سيرفر."
+    - do: غير وجرب من غير تنفيذ.
+      cmd: |
+        ansible-playbook site.yaml -e keepalive=10 --check --diff --limit web1 2>/dev/null | grep -E "^[-+] |changed="
+        docker exec an-web1 grep keepalive /etc/nginx/conf.d/site.conf
+        ansible-playbook site.yaml -e keepalive=10 2>/dev/null | grep -E "RUNNING HANDLER|changed="
+      explain: "الـ diff لازم يتقرا قبل أي تنفيذ على الإنتاج. والـ Handler اشتغل عشان الملف اتغير فعلًا."
+      expect: "سطر ناقص وسطر زايد، والملف لسه 30، وبعدها Handler مرة لكل سيرفر."
+    - do: إعداد غلط، ومعاه رجوع.
+      cmd: |
+        cat > config.yaml <<'EOF'
+        - name: Config, or back to the old one
+          block:
+            - name: Site config
+              ansible.builtin.template:
+                src: site.conf.j2
+                dest: /etc/nginx/conf.d/site.conf
+                mode: "0644"
+                backup: true
+              register: conf
+              notify: Reload nginx
+
+            - name: Config is valid
+              ansible.builtin.command: nginx -t
+              changed_when: false
+
+          rescue:
+            - name: Restore the last good config
+              ansible.builtin.copy:
+                src: "{{ conf.backup_file }}"
+                dest: /etc/nginx/conf.d/site.conf
+                mode: "0644"
+                remote_src: true
+
+            - name: Stop here
+              ansible.builtin.fail:
+                msg: New config is broken. The old one is back.
+        EOF
+        ansible-playbook site.yaml -e keepalive=10 2>/dev/null | grep changed=; ansible-playbook site.yaml -e keepalive=abc 2>/dev/null | grep -E "^PLAY \[|unknown|invalid|msg|changed="
+        docker exec an-web1 nginx -t 2>&1 | tail -1; for p in 8081 8082; do curl -s -o /dev/null -w "$p %{http_code}\n" localhost:$p; done
+      explain: "وقف عند web1 ورجعه، و web2 متلمسش لأن `serial: 1`. الفرق بين عطل ومفيش حاجة حصلت."
+      expect: "`The old one is back`، و Play واحدة بس، و 200 مرتين."
+    - do: مهمة shell مؤدبة.
+      cmd: |
+        cat > dh.yaml <<'EOF'
+        - name: One time jobs
+          hosts: web
+          become: true
+          tasks:
+            - name: Secret exists
+              ansible.builtin.shell: umask 077; head -c 32 /dev/urandom | sha256sum | cut -c1-32 > /etc/app.secret
+              args:
+                creates: /etc/app.secret
+
+            - name: Read nginx version
+              ansible.builtin.command: nginx -v
+              register: v
+              changed_when: false
+
+            - name: Show it
+              ansible.builtin.debug:
+                msg: "{{ v.stderr }}"
+        EOF
+        for i in 1 2; do ansible-playbook dh.yaml 2>/dev/null | grep -E "msg|changed="; done
+      explain: "من غير `creates` كان السر هيتغير كل تشغيل ويوقع التطبيق."
+      expect: "changed=1 وبعدها changed=0."
+  verify: "ضيف مهمة تعمل مستخدم `deploy` بمفتاح SSH، وشغلها مرتين. التانية لازم `changed=0`."
+  troubleshooting:
+    - p: "`mapping values are not allowed here`"
+      s: "YAML: قيمة فيها `:` من غير علامات تنصيص، أو مسافات غلط."
+    - p: "الـ Handler ماشتغلش."
+      s: "المهمة رجعت ok، أو فشلت مهمة بعدها قبل آخر الـ Play. استخدم `meta: flush_handlers`."
+    - p: "`Could not get lock /var/lib/dpkg/lock`"
+      s: "تحديثات أوتوماتيك شغالة. ضيف `lock_timeout: 120`."
+  extra: "ضيف `tags: [config]` وشغل الإعدادات بس."
+  cleanup: |
+    ```Ubuntu
+    docker rm -f an-web1 an-web2 an-db1
+    ```
+mistakes:
+  - m: "restart في مهمة عادية."
+    fix: "Handler. وإلا هتقطع الخدمة كل تشغيل."
+  - m: "تشغيل على الكل مرة واحدة."
+    fix: "`--limit` سيرفر واحد، وبعدها `serial`."
+  - m: "`ignore_errors: true` عشان تعدي."
+    fix: "`failed_when` بشرط واضح."
+summary:
+  - "Play: سيرفرات ومهام."
+  - Handler لو حصل تغيير بس.
+  - check و diff قبل التنفيذ.
+  - التشغيل التاني changed=0.
+terms:
+  - { t: Playbook, ar: "ملف YAML فيه Plays ومهام." }
+  - { t: Handler, ar: "مهمة بتشتغل لما مهمة تانية تغير حاجة." }
+  - { t: Jinja2, ar: "لغة القوالب: `{{ var }}`." }
+  - { t: serial, ar: "كام سيرفر في الدفعة." }
+quiz:
+  - kind: scenario
+    level: 1
+    ref: 0
+    q: 3 مهام نادت نفس الـ Handler. هيشتغل كام مرة؟
+    options: [مرة واحدة في الآخر, 3 مرات, ولا مرة, حسب الترتيب]
+    explain: عشان كده reload مرة واحدة.
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: ملف إعدادات فيه متغيرات. أنهي Module؟
+    options: [template, copy, file, shell]
+    explain: Jinja2.
+  - kind: bug
+    level: 2
+    ref: 2
+    q: "إيه المشكلة لو شغلته كل يوم؟"
+    code: |
+      - name: Add alias
+        ansible.builtin.shell: echo "alias ll='ls -l'" >> /etc/bash.bashrc
+    options: ["سطر جديد كل يوم. lineinfile أحسن", "محتاج become بس", "الاسم غلط", "مفيش"]
+    explain: مش Idempotent.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: عاوز تشوف هيتغير إيه في ملف على سيرفر الإنتاج قبل ما تلمسه.
+    options: ["--check --diff", "--syntax-check", "-vvv", "--list-tasks"]
+    explain: syntax-check بيشوف شكل الملف بس.
+  - kind: mcq
+    level: 2
+    ref: 4
+    q: "`serial: 1` وأول سيرفر فشل. الباقي؟"
+    options: [مبيتلمسش, يكمل عادي, يتعاد, يتمسح]
+    explain: ده غرضها.
+  - kind: tf
+    level: 2
+    ref: 2
+    q: "أمر بيقرا إصدار بـ `command` محتاج `changed_when: false`."
+    answer: true
+    explain: وإلا هيظهر changed كل مرة ويخبي التغيير الحقيقي.
+  - kind: order
+    level: 2
+    ref: 0
+    q: رتب Playbook لـ Nginx.
+    items: [تثبيت, إعدادات, فحص الإعدادات, تشغيل أو reload, اختبار إن الموقع بيرد]
+    explain: الاختبار جزء من الـ Playbook.
+  - kind: command
+    level: 1
+    ref: 3
+    q: "شغل `site.yaml` على `web1` بس."
+    accept: ["ansible-playbook site.yaml --limit web1", "ansible-playbook -l web1 site.yaml", "ansible-playbook site.yaml -l web1", "ansible-playbook --limit web1 site.yaml"]
+    explain: أول خطوة في أي تغيير.
+exercise:
+  q: "اكتب مهام تضيف 3 مستخدمين من قايمة، وتشيل مستخدم قديم اسمه temp."
+  answer: |
+    ```yaml
+    - name: Team users exist
+      ansible.builtin.user:
+        name: "{{ item }}"
+        groups: sudo
+        append: true
+        shell: /bin/bash
+      loop: [mona, omar, sara]
+
+    - name: Old user is gone
+      ansible.builtin.user:
+        name: temp
+        state: absent
+        remove: true
+    ```
+
+    من غير `append: true` هيشيلهم من أي مجموعة تانية.
+sources:
+  - { t: "Playbooks", url: "https://docs.ansible.com/projects/ansible/latest/playbook_guide/index.html" }
+  - { t: "Builtin modules", url: "https://docs.ansible.com/projects/ansible/latest/collections/ansible/builtin/index.html" }

@@ -1,0 +1,234 @@
+id: net-13
+title: الـ SSH والـ VPN، طريق آمن في شارع مش آمن
+en: SSH and VPN
+level: intermediate
+minutes: 30
+topics: [SSH, VPN]
+prereqs: [net-07, net-12]
+objectives:
+  - تفرق بين SSH و VPN وتختار الأنسب
+  - توصل خدمة داخلية عن طريق SSH Tunnel
+  - تفهم الـ VPN بيلف الـ Packet إزاي
+  - تبني نفق WireGuard بين شبكتين
+simple: |
+  الإنترنت شارع زحمة وكل الناس شايفة بعض. عندك حلين توصل بيهم لمكتبك بأمان:
+
+  - **SSH:** تليفون سري بينك وبين شخص واحد في المكتب.
+  - **VPN:** نفق تحت الأرض من بيتك للمكتب. بتدخل منه وكأنك قاعد جوه، وتكلم أي حد هناك.
+why: |
+  قواعد البيانات ولوحات الإدارة مينفعش تتفتح على الإنترنت. فلازم طريق آمن للناس اللي مسموح لهم. واختيار الطريق الغلط يا إما بيعقد الشغل، يا إما بيفتح باب محدش واخد باله منه.
+where: |
+  - موظف شغال من البيت على أنظمة الشركة.
+  - توصيل مكتب بالـ Cloud (Site-to-Site VPN).
+  - مهندس محتاج يبص في قاعدة بيانات إنتاج دقيقتين.
+example: |
+  مطور فتح بورت 5432 لكل العالم "لحد ما أخلص" ونسيه. بعد 3 أيام القاعدة اتمسحت ومكانها رسالة فدية. كان ممكن يستخدم أمر واحد: `ssh -L 5432:db:5432 bastion` ويوصل من غير ما يفتح حاجة.
+sections:
+  - h: SSH في دقيقة
+    md: |
+      **SSH** اتصال مشفر على TCP 22. بيديك Terminal على جهاز بعيد، وبينقل ملفات، وبيعمل أنفاق.
+
+      الدخول الصح بمفتاحين مش بباسورد: الخاص عندك، والعام على السيرفر. هتعمل ده بإيدك بالتفصيل في مرحلة Linux، وهنا بنبص عليه من ناحية الشبكة.
+  - h: الأنفاق بـ SSH
+    md: |
+      - **Local (`-L`):** بورت عندك بيوصل لخدمة هناك. ده الأشهر.
+      - **Remote (`-R`):** بورت على السيرفر بيوصل لجهازك. مفيد تعرض حاجة من جهازك.
+      - **Dynamic (`-D`):** بيعمل Proxy كامل من النوع SOCKS.
+
+      `ssh -L 5433:10.0.2.20:5432 bastion`
+
+      معناها: أي حاجة تتصل ببورت 5433 على جهازي، ابعتها لـ bastion، وهو يوصلها لـ `10.0.2.20:5432`.
+
+      السيرفر الوسيط ده اسمه **Bastion** أو Jump Host، وهو الوحيد اللي ليه عنوان عام.
+  - h: الـ VPN بيعمل إيه للـ Packet؟
+    md: |
+      بيظهر عندك كارت شبكة وهمي. أي رسالة تدخل فيه بتتشفر كلها، وتتحط جوه رسالة تانية رايحة لسيرفر الـ VPN.
+    diagram:
+      type: layers
+      title: رسالة جوه رسالة
+      items:
+        - { t: "IP خارجي", s: "من بيتك لسيرفر الـ VPN، وده اللي الناس شايفاه" }
+        - { t: "UDP 51820", s: "بورت WireGuard المعتاد" }
+        - { t: مشفر, s: "محدش يقرا اللي جواه" }
+        - { t: "IP داخلي", s: "من 10.9.0.2 لـ 10.9.0.1" }
+        - { t: "TCP و HTTP", s: "طلبك العادي" }
+  - h: أنواع الـ VPN
+    md: |
+      - **Remote Access:** موظف واحد بيدخل شبكة الشركة.
+      - **Site-to-Site:** شبكتين كاملين متوصلين، والموظفين مش حاسين بحاجة.
+      - **Split Tunnel:** عناوين الشركة بس تعدي من النفق، وباقي النت عادي. عكسه Full Tunnel.
+
+      **WireGuard** أحدثهم وأبسطهم، و **IPsec** منتشر في أجهزة الشبكات والـ Cloud، و **OpenVPN** قديم ومنتشر وبيشتغل على TCP 443 كمان.
+  - h: تختار إيه؟
+    md: |
+      القاعدة: أصغر باب يكفي.
+    diagram:
+      type: table
+      title: SSH Tunnel ولا VPN؟
+      head: [الموقف, الأنسب]
+      rows:
+        - [مهندس محتاج خدمة واحدة شوية, SSH Tunnel]
+        - [20 موظف محتاجين أنظمة كتير, "Remote Access VPN"]
+        - [مكتب و VPC طول الوقت, "Site-to-Site VPN"]
+        - [تطبيق عام للناس, "HTTPS عادي، من غير الاتنين"]
+commands:
+  - c: ssh -L
+    ex: ssh -N -L 5433:10.0.2.20:5432 user@bastion
+    d: "نفق لبورت معين. `-N` من غير ما يفتح Terminal."
+  - c: ssh -J
+    ex: ssh -J user@bastion user@10.0.2.20
+    d: بيدخل على سيرفر داخلي مرورًا بالـ Bastion.
+  - c: wg genkey
+    ex: wg genkey | tee private.key | wg pubkey > public.key
+    d: بيعمل زوج مفاتيح WireGuard.
+  - c: wg show
+    ex: sudo wg show
+    d: "حالة الأنفاق: آخر Handshake وكمية البيانات."
+lab:
+  title: نفق مشفر بين البيت والمكتب
+  goal: "هتعمل شبكة إنترنت وهمية بين بيت ومكتب، وتثبت إن الكلام مقروء، وبعدها تبني نفق WireGuard وتثبت إنه بقى مشفر."
+  tools: [WSL Ubuntu]
+  minutes: 30
+  steps:
+    - do: ابني البيت والمكتب وبينهم إنترنت.
+      cmd: |
+        sudo apt install -y wireguard-tools wireguard-go tcpdump curl > /dev/null
+        sudo ip netns add home && sudo ip netns add office
+        sudo ip link add wan netns home type veth peer name wan netns office
+        sudo ip -n home addr add 203.0.113.10/24 dev wan
+        sudo ip -n office addr add 203.0.113.20/24 dev wan
+        for n in home office; do sudo ip -n $n link set wan up; sudo ip -n $n link set lo up; done
+        sudo ip netns exec home ping -c 1 203.0.113.20 | tail -n 2
+      explain: "`wireguard-go` نسخة بتشتغل على أي Linux حتى لو الـ Kernel مفيهوش WireGuard."
+      expect: "`1 received`"
+    - do: شغل نظام داخلي في المكتب، واتجسس على الكلام في الطريق.
+      cmd: |
+        mkdir -p ~/vpn-lab && cd ~/vpn-lab && echo "salary report: 9000" > index.html
+        sudo ip netns exec office python3 -m http.server 80 > /dev/null 2>&1 &
+        sleep 1.5
+        sudo timeout 5 ip netns exec office tcpdump -i wan -A -n port 80 2>/dev/null > plain.txt &
+        sleep 2; sudo ip netns exec home curl -s http://203.0.113.20/; sleep 4
+        grep -c "salary" plain.txt
+      explain: "الـ tcpdump هنا بيمثل أي حد في الطريق."
+      expect: "`salary report: 9000`، ورقم أكبر من صفر يعني المتجسس قراها."
+    - do: اعمل مفاتيح للطرفين.
+      cmd: |
+        umask 077
+        for s in home office; do wg genkey > $s.key; wg pubkey < $s.key > $s.pub; done
+        ls -l *.key; cat home.pub
+      explain: "كل طرف بيحتفظ بالخاص ويدي العام للتاني. `umask 077` بتخلي الملفات ليك أنت بس."
+      expect: "ملفين صلاحيتهم `-rw-------`، والمفتاح العام نص قصير آخره `=`."
+    - do: ابني النفق.
+      cmd: |
+        up() { # name, my tunnel ip, peer name, peer tunnel ip, peer public ip
+          sudo ip netns exec $1 sh -c "ip link add wg-$1 type wireguard 2>/dev/null || wireguard-go wg-$1" > /dev/null 2>&1
+          sudo ip netns exec $1 wg set wg-$1 listen-port 51820 private-key $1.key peer $(cat $3.pub) allowed-ips $4/32 endpoint $5:51820
+          sudo ip -n $1 addr add $2/24 dev wg-$1
+          sudo ip -n $1 link set wg-$1 up
+        }
+        up home 10.9.0.2 office 10.9.0.1 203.0.113.20
+        up office 10.9.0.1 home 10.9.0.2 203.0.113.10
+        sudo ip netns exec home ping -c 2 10.9.0.1
+      explain: "`allowed-ips` بتقول أنهي عناوين مسموح تيجي من الطرف ده. `10.9.0.x` هي العناوين جوه النفق."
+      expect: "`2 received`"
+    - do: كرر التجسس والكلام ماشي جوه النفق.
+      cmd: |
+        sudo timeout 5 ip netns exec office tcpdump -i wan -A -n 2>/dev/null > vpn.txt &
+        sleep 2; sudo ip netns exec home curl -s http://10.9.0.1/; sleep 4
+        echo "salary seen: $(grep -c salary vpn.txt)"
+        grep -o "UDP, length [0-9]*" vpn.txt | head -n 2
+      explain: "نفس الطلب ونفس المتجسس. كل اللي شايفه رسايل UDP مش مفهومة."
+      expect: "`salary report: 9000` عندك، و `salary seen: 0` عند المتجسس، وسطور `UDP, length`."
+    - do: شوف حالة النفق.
+      cmd: sudo ip netns exec home wg show wg-home
+      explain: لو آخر Handshake من أكتر من 3 دقايق ومفيش مرور ده عادي. لو مفيش Handshake خالص يبقى فيه مشكلة مفاتيح أو Firewall.
+      expect: "`latest handshake` و `transfer` فيه أرقام."
+  verify: "اشرح ليه النظام الداخلي لسه مفتوح على `203.0.113.20`، وإيه اللي لازم تعمله عشان يبقى متاح من النفق بس."
+  troubleshooting:
+    - p: "الـ ping جوه النفق مش بيرد ومفيش handshake."
+      s: "المفاتيح متبدلة غالبًا. كل طرف لازم معاه المفتاح **العام** بتاع التاني. ولو على سيرفرات حقيقية راجع UDP 51820 في الـ Firewall."
+    - p: "`RTNETLINK answers: File exists`"
+      s: "تجربة قديمة. شغل أوامر التنضيف وابدأ من الأول."
+  extra: "شغل النظام الداخلي على `--bind 10.9.0.1` بدل كل العناوين، وجرب توصله من بره النفق."
+  cleanup: |
+    ```Ubuntu
+    sudo pkill -f "http.server 80$"; sudo pkill wireguard-go
+    sudo ip netns del home; sudo ip netns del office
+    rm -rf ~/vpn-lab
+    ```
+mistakes:
+  - m: تفتح قاعدة البيانات لكل العالم "مؤقتًا".
+    fix: "`ssh -L` بياخد نفس الوقت ومبيفتحش حاجة."
+  - m: "تعمل VPN بين شبكتين بنفس المدى، زي `192.168.1.0/24` في الناحيتين."
+    fix: "لازم المديات تبقى مختلفة. راجع التداخل قبل ما تبدأ."
+summary:
+  - SSH لجهاز أو خدمة، و VPN لشبكة كاملة.
+  - "`ssh -L` بيوصل خدمة داخلية من غير ما يفتحها."
+  - الـ VPN بيحط رسالتك المشفرة جوه رسالة تانية.
+  - WireGuard بيشتغل على UDP وبمفاتيح عامة وخاصة.
+terms:
+  - { t: Bastion, ar: "سيرفر وسيط هو الوحيد المفتوح، وبتدخل منه للباقي." }
+  - { t: Tunnel, ar: "مسار مشفر بيعدي فيه اتصال تاني." }
+  - { t: Split Tunnel, ar: "عناوين الشركة بس تعدي من الـ VPN." }
+  - { t: WireGuard, ar: "VPN حديث وبسيط، جوه Linux نفسه." }
+quiz:
+  - kind: scenario
+    level: 1
+    ref: 4
+    q: محتاج تبص في قاعدة بيانات داخلية ربع ساعة، ومعاك دخول على الـ Bastion. الأنسب؟
+    options: [SSH Tunnel, تفتح بورت القاعدة لكل الناس, تنقل القاعدة لجهازك, VPN لكل الشركة]
+    explain: أصغر باب يكفي.
+  - kind: code
+    level: 2
+    ref: 1
+    q: "بعد الأمر ده، تتصل بالقاعدة على أنهي عنوان من جهازك؟"
+    code: "ssh -N -L 5433:10.0.2.20:5432 user@bastion"
+    options: ["localhost:5433", "10.0.2.20:5432", "bastion:5432", "localhost:5432"]
+    explain: أول رقم هو البورت اللي اتفتح عندك.
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: حد بيتجسس على الـ Wi-Fi وأنت على VPN. يقدر يشوف إيه؟
+    options: ["إنك بتكلم سيرفر الـ VPN، من غير المحتوى", كل المواقع والباسوردات, محتوى الطلبات, ولا أي حاجة حتى إنك متصل]
+    explain: العنوان الخارجي باين، واللي جواه مشفر.
+  - kind: fill
+    level: 1
+    ref: 0
+    q: البورت الافتراضي لـ SSH كام؟
+    accept: ["22"]
+    explain: TCP 22.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: "النفق شغال بين مكتبين والـ Handshake موجود، بس الأجهزة مش بتكلم بعض، والاتنين `192.168.1.0/24`. المشكلة؟"
+    options: [المديات متداخلة, المفتاح غلط, البورت مقفول, الـ DNS]
+    explain: كل جهاز فاكر إن العنوان عنده محليًا فمش بيبعت للنفق.
+  - kind: tf
+    level: 2
+    ref: 2
+    q: "WireGuard محتاج TCP 443 مفتوح."
+    answer: false
+    explain: بيشتغل على UDP، والمعتاد 51820.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: Split Tunnel معناه إيه؟
+    options: [عناوين الشركة بس تمر من الـ VPN, كل المرور يمر من الـ VPN, نفقين احتياطي, التشفير نص نص]
+    explain: بيقلل الحمل على سيرفر الـ VPN.
+  - kind: order
+    level: 2
+    ref: 2
+    q: رتب طبقات الـ Packet من بره لجوه.
+    items: ["IP خارجي", UDP, طبقة التشفير, "IP داخلي"]
+    explain: الطلب الأصلي كله بقى حمولة جوه UDP.
+exercise:
+  q: "شركة عندها مكتب `192.168.10.0/24` و VPC `10.0.0.0/16` و 5 موظفين بيشتغلوا من البيت. ارسم الحل: مين متوصل بمين، وبأي نوع، وعناوين النفق، والـ Routes المطلوبة."
+  answer: |
+    - **مكتب مع VPC:** Site-to-Site. في الـ VPC طريق `192.168.10.0/24` للـ VPN Gateway، وفي راوتر المكتب طريق `10.0.0.0/16` للنفق.
+    - **الموظفين:** Remote Access، كل واحد عنوان من `10.200.0.0/24`، بـ Split Tunnel لـ `10.0.0.0/16` بس.
+    - الـ VPC محتاجة طريق رجوع لـ `10.200.0.0/24`، أو سيرفر الـ VPN يعمل NAT.
+    - كل المديات مختلفة: 192.168.10 و 10.0 و 10.200.
+    - Firewall يحدد كل موظف يوصل لإيه. الـ VPN بيوصلك، ومش بيديك صلاحية على كل حاجة.
+sources:
+  - { t: "WireGuard Quick Start", url: "https://www.wireguard.com/quickstart/" }
+  - { t: "ssh(1) (Ubuntu Manpages)", url: "https://manpages.ubuntu.com/manpages/noble/en/man1/ssh.1.html" }

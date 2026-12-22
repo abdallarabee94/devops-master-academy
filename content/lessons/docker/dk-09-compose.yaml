@@ -1,0 +1,306 @@
+id: dk-09
+title: Docker Compose، كل الخدمات بأمر واحد
+en: Docker Compose
+level: intermediate
+minutes: 35
+topics: [Docker Compose]
+objectives:
+  - تكتب compose.yaml لتطبيق وقاعدة بيانات
+  - تستخدم healthcheck و depends_on صح
+  - تدير المشروع بأوامر Compose
+  - تفصل إعدادات التطوير عن الإنتاج
+simple: |
+  لحد دلوقتي كنت بتنادي كل لاعب بالاسم وتقوله يقف فين. الـ **Compose** ورقة التشكيل: مين بيلعب، وفين، ومين بيستنى مين. تصفر مرة واحدة والفريق كله ينزل.
+why: |
+  4 أوامر `docker run` طويلة محدش هيفتكرها، ولو اتكتبت غلط مرة هتضيع ساعة. ملف واحد في Git معناه إن أي حد في الفريق بيشغل نفس البيئة بـ `docker compose up`.
+where: |
+  - بيئة التطوير لكل مشروع تقريبًا.
+  - سيرفر واحد لتطبيق صغير.
+  - اختبارات Integration في CI.
+example: |
+  README قديم فيه 14 خطوة لتشغيل المشروع. اتحول لـ `compose.yaml` والـ README بقى سطر واحد. الموظف الجديد فتح أول Pull Request في نفس اليوم.
+sections:
+  - h: شكل الملف
+    md: |
+      ```yaml
+      services:
+        api:
+          build: .
+          ports: ["8000:8000"]
+          environment:
+            DB_HOST: db
+          depends_on:
+            db:
+              condition: service_healthy
+        db:
+          image: postgres:18-alpine
+          environment:
+            POSTGRES_PASSWORD: ${DB_PASSWORD}
+          volumes: [dbdata:/var/lib/postgresql]
+      volumes:
+        dbdata:
+      ```
+
+      الاسم المفضل `compose.yaml`، و `docker-compose.yml` لسه شغال. سطر `version:` القديم بقى من غير لازمة. والأمر `docker compose` بمسافة، القديم بشرطة وقف.
+
+      > الـ YAML حساس للمسافات. استخدم مسافتين، ومفيش Tab. و `docker compose config` بيفحص الملف ويوريك شكله النهائي.
+  - h: Compose بيعمل إيه لوحده؟
+    md: |
+      - شبكة للمشروع، وكل خدمة اسمها هو عنوانها.
+      - اسم المشروع من اسم المجلد، وبيتحط قدام كل حاجة: `shop-db-1`.
+      - لو شغلت `up` تاني، بيغير بس اللي اتعدل.
+      - ملف `.env` جنب `compose.yaml` بيتقري لوحده لتبديل `${...}` في الملف. ده غير `env_file:` اللي بيبعت متغيرات للـ Container.
+  - h: depends_on مش كفاية لوحدها
+    md: |
+      `depends_on: [db]` معناها ابدأ بعد ما القاعدة **تبدأ**، مش بعد ما تبقى **جاهزة**. PostgreSQL محتاجة كام ثانية، والـ API هيقع.
+
+      الحل healthcheck:
+
+      ```yaml
+      db:
+        healthcheck:
+          test: ["CMD-SHELL", "pg_isready -U postgres"]
+          interval: 3s
+          timeout: 3s
+          retries: 10
+      ```
+
+      ومع `condition: service_healthy` الـ API بيستنى فعلًا. وبرضه خلي تطبيقك يعيد المحاولة، لأن القاعدة ممكن تقع بعدين.
+  - h: الأوامر اليومية
+    md: |
+      كلها من مجلد المشروع.
+    diagram:
+      type: table
+      head: [الأمر, بيعمل إيه]
+      rows:
+        - [docker compose up -d, شغل كله في الخلفية]
+        - [docker compose ps, الحالة والصحة]
+        - [docker compose logs -f api, سجل خدمة]
+        - [docker compose exec api sh, ادخل خدمة]
+        - [docker compose up -d --build, ابني وشغل]
+        - [docker compose down, وقف وامسح والـ Volumes بتفضل]
+        - [docker compose down -v, وامسح البيانات كمان]
+  - h: تطوير وإنتاج
+    md: |
+      `compose.yaml` فيه الأساس. و `compose.override.yaml` بيتقري لوحده في التطوير، وفيه Bind Mounts وبورتات زيادة. وللإنتاج:
+
+      `docker compose -f compose.yaml -f compose.prod.yaml up -d`
+
+      و `profiles: [debug]` لخدمة مش بتشتغل غير لما تطلبها: `docker compose --profile debug up`.
+
+      وللتطوير: `develop.watch` مع `docker compose watch` بينقل تعديلاتك للـ Container أول ما تحفظ.
+commands:
+  - c: docker compose up -d
+    d: بيعمل أو يحدث كل الخدمات ويسيبها في الخلفية.
+  - c: docker compose config
+    d: "بيفحص الملف ويطبع النتيجة بعد المتغيرات. **ممكن يطبع أسرارك**، فمتنسخوش في مكان عام."
+  - c: docker compose logs
+    ex: docker compose logs -f --tail 50 api
+    d: سجل كل الخدمات أو واحدة.
+  - c: docker compose exec
+    ex: docker compose exec db psql -U postgres
+    d: أمر جوه خدمة شغالة.
+  - c: docker compose down
+    d: "بيمسح الـ Containers والشبكة. **مع `-v` بيمسح بيانات الـ Volumes نهائيًا.**"
+lab:
+  title: عداد زيارات بـ API و PostgreSQL
+  goal: هتشغل تطبيق حقيقي بخدمتين، وتشوف الـ healthcheck بيحمي البداية، والبيانات بتعيش بعد down.
+  tools: [Docker مع Compose]
+  minutes: 30
+  steps:
+    - do: التطبيق والـ Dockerfile.
+      cmd: |
+        mkdir -p ~/counter && cd ~/counter
+        cat > app.py <<'EOF'
+        import os, psycopg
+        from flask import Flask, jsonify
+
+        app = Flask(__name__)
+        DSN = f"host={os.environ['DB_HOST']} user=postgres password={os.environ['DB_PASSWORD']} dbname=postgres"
+
+        with psycopg.connect(DSN) as conn:
+            conn.execute("create table if not exists visits(id serial primary key, at timestamptz default now())")
+
+        @app.get("/")
+        def home():
+            with psycopg.connect(DSN) as conn:
+                conn.execute("insert into visits default values")
+                n = conn.execute("select count(*) from visits").fetchone()[0]
+            return jsonify(visits=n)
+
+        @app.get("/health")
+        def health():
+            return jsonify(status="ok")
+        EOF
+        printf 'flask==3.1.*\ngunicorn==23.*\npsycopg[binary]==3.*\n' > requirements.txt
+        cat > Dockerfile <<'EOF'
+        FROM python:3.14-slim
+        WORKDIR /app
+        COPY requirements.txt .
+        RUN pip install --no-cache-dir -r requirements.txt
+        COPY . .
+        RUN useradd --create-home app
+        USER app
+        CMD ["gunicorn", "--bind", "0.0.0.0:8000", "app:app"]
+        EOF
+        printf '.env\n.git\ncompose*.yaml\n' > .dockerignore
+      explain: "gunicorn سيرفر إنتاج بدل سيرفر Flask بتاع التطوير. لاحظ إن التطبيق بيقع لو القاعدة مش جاهزة، وده مقصود."
+    - do: ملف Compose.
+      cmd: |
+        echo "DB_PASSWORD=dev-only-pass" > .env
+        cat > compose.yaml <<'EOF'
+        services:
+          api:
+            build: .
+            ports: ["8000:8000"]
+            environment:
+              DB_HOST: db
+              DB_PASSWORD: ${DB_PASSWORD:?set it in .env}
+            depends_on:
+              db:
+                condition: service_healthy
+            restart: unless-stopped
+          db:
+            image: postgres:18-alpine
+            environment:
+              POSTGRES_PASSWORD: ${DB_PASSWORD:?set it in .env}
+            volumes: ["dbdata:/var/lib/postgresql"]
+            healthcheck:
+              test: ["CMD-SHELL", "pg_isready -U postgres -h 127.0.0.1"]
+              interval: 2s
+              timeout: 3s
+              retries: 15
+            restart: unless-stopped
+        volumes:
+          dbdata:
+        EOF
+        docker compose config --quiet && echo "valid"
+      explain: "`:?` بيوقف برسالة لو المتغير ناقص، نفس فكرة Bash."
+      expect: "`valid`"
+    - do: شغل كله واختبر.
+      cmd: |
+        docker compose up -d --build --quiet-pull 2>&1 | tail -n 4
+        docker compose ps --format 'table {{.Service}}\t{{.Status}}'
+        sleep 2
+        curl -s localhost:8000; curl -s localhost:8000
+      explain: شوف الترتيب في المخرج، db بقت Healthy قبل ما api يبدأ.
+      expect: "`visits` 1 وبعدها 2."
+    - do: امسح كل حاجة من غير البيانات، ورجعها.
+      cmd: |
+        docker compose down 2>&1 | tail -n 2
+        docker volume ls --format '{{.Name}}' | grep counter
+        docker compose up -d 2>&1 | tail -n 1
+        sleep 2
+        curl -s localhost:8000
+      explain: down من غير `-v` بيسيب الـ Volume.
+      expect: "`counter_dbdata`، وبعدها `visits` 3."
+    - do: ادخل القاعدة وشوف البيانات بنفسك.
+      cmd: docker compose exec -T db psql -U postgres -c "select id, at from visits"
+      explain: "`-T` من غير Terminal، مناسب للسكريبتات."
+      expect: 3 صفوف بتواريخهم.
+    - do: وقف القاعدة وشوف التطبيق بيتصرف إزاي.
+      cmd: |
+        docker compose stop db
+        curl -s -o /dev/null -w "%{http_code}\n" localhost:8000
+        curl -s localhost:8000/health
+        docker compose logs --tail 3 api
+        docker compose start db
+      explain: "الـ health بيقول ok والتطبيق بيفشل. فكر: health check المفروض يفحص إيه؟"
+      expect: "`500`، وبعدها `ok`، ورسالة اتصال في السجل."
+  verify: "3 زيارات عاشت بعد down. وتقدر تشرح الفرق بين `service_started` و `service_healthy`."
+  troubleshooting:
+    - p: "`password authentication failed` بعد ما غيرت الباسورد."
+      s: "`POSTGRES_PASSWORD` بيتطبق أول مرة بس لما الـ Volume فاضي. غيره جوه القاعدة بـ `ALTER USER`، أو في التجارب امسح الـ Volume."
+    - p: "`yaml: ... did not find expected key`"
+      s: "مسافة غلط أو Tab. رقم السطر مكتوب."
+  cleanup: "`cd ~/counter && docker compose down -v` هنا `-v` مقصودة لأنها تجربة."
+  extra: "ضيف خدمة `adminer` بصورة `adminer` وعليها `profiles: [debug]` وبورت `127.0.0.1:8081:8080`، وشغلها لما تحتاجها بس."
+mistakes:
+  - m: "`depends_on` من غير healthcheck وتفتكر القاعدة جاهزة."
+    fix: "`condition: service_healthy`، وإعادة محاولة في التطبيق."
+  - m: ترفع ملف `.env` على Git.
+    fix: "`.env.example` بالأسماء بس."
+summary:
+  - ملف واحد فيه الخدمات والشبكات والـ Volumes.
+  - اسم الخدمة هو عنوانها.
+  - healthcheck بيخلي الترتيب حقيقي.
+  - "`down` بتحافظ على البيانات، و `down -v` بتمسحها."
+terms:
+  - { t: Service, ar: "تعريف لـ Container واحد أو أكتر من نفس النوع." }
+  - { t: Healthcheck, ar: "أمر بيتكرر عشان Docker يعرف الخدمة سليمة." }
+  - { t: Override file, ar: "ملف زيادة بيعدل الأساس لبيئة معينة." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 3
+    q: أنهي أمر بيمسح بيانات القاعدة؟
+    options: ["`docker compose down -v`", "`docker compose down`", "`docker compose stop`", "`docker compose restart`"]
+    explain: "`-v` من volumes."
+  - kind: command
+    level: 1
+    ref: 3
+    q: اكتب أمر يشغل كل الخدمات في الخلفية ويعيد بناء الصور.
+    accept: ["docker compose up -d --build", "docker compose up --build -d"]
+    explain: من غير --build ممكن يشغل Image قديمة.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: "api بيقع بـ connection refused في أول ثانيتين وبعدها شغال لو أعدته. الحل؟"
+    options: [healthcheck للقاعدة مع service_healthy, sleep 60 في الـ Dockerfile, تفتح 5432, تزود الـ RAM]
+    explain: القاعدة بدأت بس لسه مش جاهزة.
+  - kind: tf
+    level: 1
+    ref: 1
+    q: لازم تعمل شبكة بإيدك عشان خدمات Compose تكلم بعض بالاسم.
+    answer: false
+    explain: بيعمل شبكة افتراضية للمشروع.
+  - kind: bug
+    level: 2
+    ref: 0
+    q: فين الغلط؟
+    code: |
+      services:
+        db:
+          image: postgres:18-alpine
+          volumes: ["dbdata:/var/lib/postgresql"]
+    options: [مفيش تعريف لـ dbdata تحت volumes في آخر الملف, الـ image غلط, لازم version, db اسم محجوز]
+    explain: أي Volume باسم لازم يتعرف في المستوى الأول.
+  - kind: scenario
+    level: 2
+    q: غيرت POSTGRES_PASSWORD في .env والدخول بيرفض. ليه؟
+    options: [القيمة بتتاخد مرة واحدة وقت إنشاء البيانات, .env مش بيتقري, لازم chmod, PostgreSQL محتاج نت]
+    explain: الباسورد القديم محفوظ جوه الـ Volume.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: "الفرق بين ملف `.env` جنب compose و `env_file:` جوه خدمة؟"
+    options:
+      - الأول لتبديل المتغيرات في ملف compose، والتاني بيبعتها للـ Container
+      - مفيش فرق
+      - الأول للإنتاج بس
+      - التاني بيتقري لوحده
+    explain: لو عاوزها توصل للتطبيق لازم environment أو env_file.
+  - kind: order
+    level: 2
+    q: رتب اللي بيحصل مع `docker compose up` لأول مرة.
+    items: [قراية الملف والمتغيرات, عمل الشبكة والـ Volumes, بناء أو تنزيل الصور, تشغيل db وانتظار صحتها, تشغيل api]
+    explain: بفضل depends_on مع الشرط.
+exercise:
+  q: "زود Redis كـ Cache لعداد الزيارات. اكتب خدمة redis بـ healthcheck و Volume، والتعديل في api."
+  hint: "`redis-cli ping` بيرد PONG."
+  answer: |
+    ```yaml
+      cache:
+        image: redis:8-alpine
+        command: ["redis-server", "--appendonly", "yes"]
+        volumes: ["cachedata:/data"]
+        healthcheck:
+          test: ["CMD", "redis-cli", "ping"]
+          interval: 3s
+          retries: 10
+    ```
+
+    وفي api: `REDIS_HOST: cache` في environment، و `cache: {condition: service_healthy}` في depends_on، و `cachedata:` تحت volumes.
+sources:
+  - { t: "Compose file reference", url: "https://docs.docker.com/reference/compose-file/" }
+  - { t: "Control startup order in Compose", url: "https://docs.docker.com/compose/how-tos/startup-order/" }

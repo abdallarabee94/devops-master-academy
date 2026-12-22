@@ -1,0 +1,215 @@
+id: lx-03
+title: الـ Terminal والـ Shell بثقة
+en: The Linux terminal and shell
+level: beginner
+minutes: 25
+topics: [Linux Terminal]
+objectives:
+  - تفهم الـ Shell بيعمل إيه بين ما تكتب وما الأمر يتنفذ
+  - تستخدم التاريخ والاختصارات والـ Aliases
+  - تفرق بين علامات التنصيص المفردة والمزدوجة
+  - تستخدم Wildcards من غير ما تمسح حاجة غلط
+simple: |
+  الـ **Shell** مترجم. قبل ما ينفذ جملتك بيعدل فيها: `*` بتتحول لأسماء ملفات، و `$HOME` بتتحول لمسار، و `~` لمجلدك. وبعدين يسلم الناتج للبرنامج.
+
+  يعني `rm *.txt` البرنامج `rm` عمره ما شاف النجمة. شاف قايمة أسماء.
+why: |
+  أغلب كوارث الـ Terminal سببها إن حد مكانش متوقع الـ Shell هيترجم كلامه لإيه. مسافة زيادة في `rm -rf / tmp` بتحول "امسح مجلد" لـ "امسح النظام".
+where: |
+  - كل يوم، في كل سيرفر.
+  - فهم السكريبتات وليه بتقع مع اسم ملف فيه مسافة.
+example: |
+  سكريبت بينقل ملفات العملاء اشتغل سنة، ووقع يوم ما عميل رفع ملف اسمه `my file.pdf`. السكريبت كان كاتب `cp $f /backup` من غير تنصيص، فالـ Shell شافهم ملفين: `my` و `file.pdf`. الحل كان علامتين تنصيص: `cp "$f" /backup`.
+sections:
+  - h: من الكتابة للتنفيذ
+    md: |
+      1. الـ Shell بيقرا السطر.
+      2. **Expansion:** يستبدل المتغيرات والـ `*` والـ `~`.
+      3. يقسم السطر لكلمات بالمسافات.
+      4. يدور على أول كلمة: مدمجة فيه؟ Alias؟ ولا برنامج في المجلدات المكتوبة في `$PATH`؟
+      5. يشغلها ويستنى، وياخد منها **Exit Code**: صفر نجاح.
+
+      > عاوز تشوف الـ Shell هينفذ إيه بالظبط؟ حط `echo` في الأول: `echo rm *.txt` هتطبع السطر بعد الترجمة من غير ما تمسح حاجة.
+    diagram:
+      type: flow
+      items:
+        - { t: "ls *.log", s: اللي كتبته }
+        - { t: Expansion, s: "ls app.log db.log" }
+        - { t: "بحث في PATH", s: "/usr/bin/ls" }
+        - { t: تنفيذ ثم Exit Code }
+  - h: التنصيص
+    md: |
+      - **من غير تنصيص:** المتغيرات بتتترجم والمسافات بتقسم.
+      - **"مزدوج":** المتغيرات بتتترجم والمسافات محفوظة. ده الاختيار الآمن في أغلب الأوقات.
+      - **'مفرد':** كل حاجة زي ما هي حرفيًا.
+
+      ```bash
+      name="Sami"
+      echo "Hi $name"     # Hi Sami
+      echo 'Hi $name'     # Hi $name
+      ```
+  - h: Wildcards
+    md: |
+      - `*` أي عدد حروف. `*.log`
+      - `?` حرف واحد. `file?.txt`
+      - `[0-9]` رقم واحد. `app[0-9].log`
+      - `{a,b}` كذا اختيار. `cp app.conf{,.bak}` معناها `cp app.conf app.conf.bak`.
+
+      الـ `*` مش بتشمل الملفات المخفية اللي بتبدأ بنقطة. ولو مفيش ملف مطابق، الـ Shell بيسيبها زي ما هي وتشوف رسالة زي `cannot access '*.log'`.
+  - h: سرعة في الشغل
+    md: |
+      - `history` كل أوامرك، و `!!` آخر أمر. مشهورة في `sudo !!`.
+      - `Ctrl + R` واكتب جزء من أمر قديم.
+      - `Ctrl + A` لأول السطر، و `Ctrl + E` لآخره.
+      - `Ctrl + U` يمسح السطر لحد مكانك، و `Ctrl + W` يمسح كلمة.
+      - **alias:** اسم مختصر. `alias ll='ls -lah'`. عشان يفضل موجود ضيفه في `~/.bashrc`.
+
+      > متكتبش باسوردات في الأوامر. بتتحفظ في `~/.bash_history` وبتظهر لأي حد على الجهاز في `ps`.
+commands:
+  - c: type
+    ex: type -a ls
+    d: "بيقولك الاسم ده alias ولا مدمج ولا برنامج، وفين مكانه. `-a` بيعرض كل الاحتمالات."
+  - c: history
+    ex: history | grep apt
+    d: بيعرض أوامرك السابقة بأرقام. هنا بنفلتر اللي فيها apt.
+  - c: alias
+    ex: alias ll='ls -lah'
+    d: "بيعمل اختصار للجلسة الحالية. `unalias ll` بيلغيه."
+  - c: which
+    ex: which python3
+    d: بيعرض مكان البرنامج اللي هيشتغل من الـ PATH.
+lab:
+  title: خليك أسرع من الـ Shell
+  goal: هتشوف الترجمة قبل التنفيذ، وتجرب التنصيص، وتعمل Aliases دايمة.
+  tools: [WSL Ubuntu]
+  minutes: 20
+  steps:
+    - do: اعمل ملفات للتجربة.
+      cmd: |
+        mkdir -p ~/shell-lab && cd ~/shell-lab
+        touch app1.log app2.log db.log notes.txt "my file.txt" .hidden
+        ls
+      explain: "`touch` بتعمل ملفات فاضية. الاسم اللي فيه مسافة لازم يبقى بين علامتين."
+      expect: كل الملفات ما عدا `.hidden`.
+    - do: اتفرج على الـ Shell وهو بيترجم.
+      cmd: |
+        echo *.log
+        echo app?.log
+        echo rm *.txt
+      explain: "`echo` بتطبع اللي وصلها بعد الترجمة. آخر سطر مش هيمسح حاجة، بيوريك بس."
+      expect: "`app1.log app2.log db.log`، وبعدها اللي بيبدأ بـ app بس، وبعدها `rm my file.txt notes.txt`."
+    - do: شوف مشكلة المسافات.
+      cmd: |
+        f="my file.txt"
+        ls -l $f
+        ls -l "$f"
+      explain: من غير تنصيص الـ Shell قسم الاسم لكلمتين.
+      expect: "الأولى رسالتين `cannot access`، والتانية الملف ظاهر."
+    - do: جرب نسخة سريعة بالأقواس.
+      cmd: |
+        cp notes.txt{,.bak}
+        ls notes*
+      explain: "الأقواس اتفكت لـ `notes.txt notes.txt.bak`."
+      expect: "`notes.txt  notes.txt.bak`"
+    - do: ضيف Aliases دايمة.
+      cmd: |
+        cp ~/.bashrc ~/.bashrc.bak
+        echo "alias ll='ls -lah'" >> ~/.bashrc
+        echo "alias ports='ss -tlnp'" >> ~/.bashrc
+        tail -n 2 ~/.bashrc
+      explain: "خدنا نسخة الأول. `>>` بتضيف في الآخر. و `.bashrc` بيتقري مع كل Terminal جديد."
+      expect: السطرين الجداد.
+    - do: طبقهم على الجلسة الحالية وجرب.
+      cmd: |
+        source ~/.bashrc
+        type ll
+      explain: "`source` بتعيد قراية الملف من غير ما تقفل الـ Terminal."
+      expect: "`ll is aliased to 'ls -lah'`"
+  verify: "افتح Terminal جديد واكتب `ports`. لو اشتغل يبقى الـ Alias دايم. وتقدر تتوقع ناتج `echo '$HOME'` و `echo \"$HOME\"` قبل ما تجربهم."
+  troubleshooting:
+    - p: "بعد تعديل `.bashrc` الـ Terminal بيطلع أخطاء."
+      s: "رجع النسخة: `cp ~/.bashrc.bak ~/.bashrc` وافتح Terminal جديد."
+    - p: "`ll` لسه مش شغال."
+      s: "نسيت `source ~/.bashrc`، أو أنت على zsh. شوف بـ `echo $SHELL`."
+  cleanup: "`rm -r ~/shell-lab`"
+  extra: "اعمل alias اسمه `myip` يطبع عنوان جهازك من أمر `hostname -I`."
+mistakes:
+  - m: "تستخدم متغير من غير تنصيص: `rm $file`."
+    fix: "عود نفسك على `\"$file\"` دايمًا."
+  - m: "تكتب `rm` مع `*` من غير ما تتأكد."
+    fix: "جرب `echo` أو `ls` بنفس النمط الأول، وبعدها بدلها بـ `rm`."
+summary:
+  - الـ Shell بيترجم السطر قبل ما البرنامج يشوفه.
+  - المزدوج بيسمح بالمتغيرات، والمفرد بيطبع حرفيًا.
+  - "`echo` قبل الأمر الخطر بيوريك هيحصل إيه."
+  - "الـ Aliases الدايمة مكانها `~/.bashrc`."
+terms:
+  - { t: Expansion, ar: "استبدال الرموز والمتغيرات بقيمها قبل التنفيذ." }
+  - { t: Wildcard, ar: "رمز بيمثل حروف، زي `*` و `?`." }
+  - { t: Alias, ar: "اسم مختصر لأمر." }
+  - { t: Exit Code, ar: "رقم بيرجعه الأمر، صفر معناه نجاح." }
+quiz:
+  - kind: code
+    level: 1
+    ref: 1
+    q: السطر التاني هيطبع إيه؟
+    code: |
+      city=Cairo
+      echo 'I live in $city'
+    options: ["`I live in $city`", "`I live in Cairo`", سطر فاضي, رسالة خطأ]
+    explain: التنصيص المفرد بيمنع الترجمة.
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: "أنهي ملفات هتطابق `log?.txt`؟"
+    options: ["`log1.txt`", "`log12.txt`", "`log.txt`", "`mylog1.txt`"]
+    explain: علامة الاستفهام حرف واحد بالظبط.
+  - kind: tf
+    level: 1
+    ref: 2
+    q: "`ls *` بيعرض الملفات المخفية."
+    answer: false
+    explain: "`*` مش بتشمل اللي بيبدأ بنقطة. استخدم `ls -a`."
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: "عاوز تمسح كل ملفات `.tmp` في مجلد مهم. إيه أأمن خطوة أولى؟"
+    options: ["`ls *.tmp`", "`rm -f *.tmp`", "`sudo rm -rf *`", "`rm * .tmp`"]
+    explain: بتشوف القايمة الأول. الاختيار الأخير فيه مسافة، يعني يمسح كل حاجة.
+  - kind: bug
+    level: 2
+    ref: 1
+    q: السكريبت بيقع مع ملفات فيها مسافات. فين الغلط؟
+    code: |
+      for f in *.pdf; do
+        cp $f /backup/
+      done
+    options: ["`$f` محتاجة تنصيص مزدوج", "`*.pdf` محتاجة تنصيص", "`cp` محتاجة `-r`", "`done` زيادة"]
+    explain: "لو حطيت `*.pdf` بين تنصيص مش هتتفك أصلًا."
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: "كتبت أمر طويل ونسيت `sudo`. أسرع طريقة؟"
+    options: ["`sudo !!`", "`sudo again`", "`history sudo`", تقفل الـ Terminal]
+    explain: "`!!` بتتبدل بآخر أمر كامل."
+  - kind: command
+    level: 2
+    q: "اكتب أمر واحد يعمل نسخة من `app.conf` اسمها `app.conf.bak`."
+    accept: ["cp app.conf app.conf.bak", "cp app.conf{,.bak}"]
+    explain: الاتنين صح، والتانية أقصر.
+  - kind: mcq
+    level: 3
+    ref: 0
+    q: "نفذت `rm -rf \"$DIR/\"*` والمتغير `DIR` كان فاضي. إيه اللي هيحصل؟"
+    options: ["هيحاول يمسح كل حاجة تحت `/`", مش هيحصل حاجة, هيمسح المجلد الحالي بس, هيطلب تأكيد]
+    explain: "السطر بقى `rm -rf /*`. عشان كده بنكتب في السكريبتات `${DIR:?}` اللي بتوقف لو المتغير فاضي."
+exercise:
+  q: "توقع ناتج كل سطر وبعدها جربه: `echo {1..5}`، و `echo file{A,B}.txt`، و `echo \"{1..3}\"`، و `echo ~`، و `echo '~'`."
+  answer: |
+    - `1 2 3 4 5`
+    - `fileA.txt fileB.txt`
+    - `{1..3}` زي ما هي، لأن التنصيص بيمنع فك الأقواس.
+    - مسار مجلدك، زي `/home/sami`.
+    - `~` حرفيًا.
+sources:
+  - { t: "Bash Reference Manual", url: "https://www.gnu.org/software/bash/manual/bash.html" }

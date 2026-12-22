@@ -1,0 +1,279 @@
+id: prog-12
+course: bash
+title: "أداة إدارة سيرفر كاملة بـ Bash"
+en: System administration automation with Bash
+level: intermediate
+minutes: 35
+topics: [System Administration Automation]
+prereqs: [prog-11]
+objectives:
+  - تبني أداة واحدة بأوامر فرعية زي git و docker
+  - تضيف dry-run و help وسجل
+  - تأتمت فحص الصحة والتنضيف والمستخدمين
+  - تختبر السكريبت أوتوماتيك
+simple: |
+  بدل درج فيه 15 مفك مرمي، بتعمل شنطة عدة: كل حاجة ليها مكان، ومكتوب عليها، وأي حد في الفريق يعرف يستخدمها.
+why: |
+  كل فريق عنده فولدر `scripts/` فيه `fix2.sh` و `new_final.sh`. الأداة الواحدة بـ help بتخلي المعرفة ملك الفريق، مش ملك اللي كتبها.
+where: |
+  - صيانة السيرفرات اليومية.
+  - Runbooks قابلة للتنفيذ.
+  - تجهيز أجهزة المطورين.
+example: |
+  الشيفت الليلي كان بيصحى المهندس عشان "الـ Disk اتملى". كتبوا `ops clean` بوضع معاينة بيوري هيتمسح إيه بالظبط، وبعدها نفس الأمر بينفذ. المكالمات الليلية قلت للربع.
+sections:
+  - h: أوامر فرعية
+    md: |
+      `ops health` و `ops clean` و `ops users`، زي `docker ps`. كل واحد Function، والتوزيع في الآخر:
+
+      ```bash
+      cmd="${1:-help}"; shift || true
+      case "$cmd" in
+        health|clean|users) "cmd_$cmd" "$@" ;;
+        *) usage; exit 2 ;;
+      esac
+      ```
+
+      `shift` بتشيل أول كلمة، فالباقي يبقى مدخلات للأمر الفرعي. والقايمة مكتوبة صراحة عشان محدش ينادي أي Function بالاسم.
+  - h: dry-run في مكان واحد
+    md: |
+      ```bash
+      run() {
+        if [[ -n "${DRY:-}" ]]; then echo "would run: $*"; else "$@"; fi
+      }
+      run gzip "$file"
+      ```
+
+      أي أمر بيغير حاجة يعدي من `run`. والقراية بس تتنفذ عادي.
+  - h: امنع المسار الفاضي
+    md: |
+      أشهر كارثة في سكريبتات التنضيف متغير فاضي في أول المسار، فالمسح يبدأ من جذر النظام. فيه 3 طبقات حماية:
+
+      1. `${DIR:?}` بتوقف السكريبت بخطأ لو المتغير مش موجود **أو فاضي**.
+      2. راجع إن الفولدر موجود، وارفض المسارات الحساسة بالاسم.
+      3. امسح الملفات اللي `find` لقاها بشرط، مش كل اللي في الفولدر.
+  - h: صلاحيات وسجل
+    md: |
+      - اتأكد من الصلاحية في الأمر اللي محتاجها بس: `(( EUID == 0 )) || die "needs sudo"`.
+      - سجل مين عمل إيه: `logger -t ops "$USER ran $cmd"` بتكتب في الـ journal.
+  - h: اختبر سكريبتك
+    md: |
+      فيه إطار اسمه **bats**، بس تقدر تبدأ بـ Function `check` زي اللي هنا. وحطها في الـ CI مع shellcheck.
+    diagram:
+      type: tree
+      title: شكل المشروع
+      text: |
+        ops/
+        ├── ops              <- the tool
+        ├── test.sh          <- the checks
+        ├── README.md
+        └── .github/workflows/ci.yml   (shellcheck + test.sh)
+commands:
+  - c: shift
+    ex: shift
+    d: "بيشيل `$1` ويخلي `$2` مكانه."
+  - c: "${VAR:?}"
+    ex: "echo \"${DIR:?DIR is not set}\""
+    d: بيوقف السكريبت برسالة لو المتغير مش موجود أو فاضي.
+  - c: logger
+    ex: logger -t ops "cleanup finished"
+    d: "بيكتب سطر في سجل النظام. تشوفه بـ `journalctl -t ops`."
+  - c: find -mtime
+    ex: "find /tmp -type f -mtime +7 -print"
+    d: ملفات عدى عليها أكتر من 7 أيام. اطبعها الأول دايمًا.
+  - c: getent
+    ex: getent group docker
+    d: بيجيب بيانات مستخدم أو جروب من النظام.
+lab:
+  title: ابني أداة ops
+  goal: "أداة بـ 3 أوامر فرعية و dry-run و help واختبارات، ونظيفة في shellcheck."
+  tools: [WSL Ubuntu, shellcheck]
+  minutes: 35
+  steps:
+    - do: اكتب الأداة.
+      cmd: |
+        mkdir -p ~/ops && cd ~/ops
+        cat > ops <<'EOF'
+        #!/usr/bin/env bash
+        # Usage: ops COMMAND [options]
+        #   health [WARN]        disk and memory; exit 1 when WARN% is passed
+        #   clean DIR [DAYS]     move files older than DAYS (default 7) to DIR/.trash; DRY=1 only looks
+        #   users                people who can log in, and who has sudo
+
+        set -euo pipefail
+        usage() { sed -n '2,/^$/s/^# \{0,1\}//p' "$0"; }
+        die()   { echo "ops: $*" >&2; exit 2; }
+        run()   { if [[ -n "${DRY:-}" ]]; then echo "would run: $*"; else "$@"; fi; }
+
+        cmd_health() {
+          local warn="${1:-85}" bad=0 disk mem pair
+          [[ "$warn" =~ ^[0-9]+$ ]] || die "WARN must be a number, got '$warn'"
+          disk=$(df --output=pcent / | tail -1 | tr -dc 0-9)
+          mem=$(awk '/MemTotal/ {t=$2} /MemAvailable/ {a=$2} END {printf "%d", (t - a) * 100 / t}' /proc/meminfo)
+          for pair in "disk:$disk" "memory:$mem"; do
+            if (( ${pair#*:} >= warn )); then echo "WARN ${pair%:*} ${pair#*:}%"; bad=1; else echo "ok   ${pair%:*} ${pair#*:}%"; fi
+          done
+          return "$bad"
+        }
+
+        cmd_clean() {
+          local dir="${1:-}" days="${2:-7}" n=0 f
+          [[ -n "$dir" && -d "$dir" ]] || die "clean needs an existing folder"
+          dir=$(realpath "$dir")
+          case "$dir" in /|/etc*|/usr*|/bin|/home|/var|/boot*) die "refusing to clean $dir" ;; esac
+          while IFS= read -r -d '' f; do
+            run mkdir -p "$dir/.trash"
+            run mv -- "$f" "$dir/.trash/"
+            n=$((n + 1))
+          done < <(find "$dir" -maxdepth 1 -type f -mtime "+$days" -print0)
+          echo "$n file(s) older than $days days"
+        }
+
+        cmd_users() {
+          echo "login:"; awk -F: '$7 !~ /(nologin|false|sync|shutdown|halt)$/ {print "  " $1}' /etc/passwd
+          echo "sudo:";  getent group sudo | cut -d: -f4 | tr ',' '\n' | sed 's/^/  /'
+        }
+
+        cmd="${1:-help}"; shift || true
+        case "$cmd" in
+          health|clean|users) "cmd_$cmd" "$@" ;;
+          help|-h|--help)     usage ;;
+          *)                  usage >&2; exit 2 ;;
+        esac
+        EOF
+        chmod +x ops && shellcheck ops && ./ops help
+      explain: "التنضيف بينقل لفولدر `.trash` بدل المسح النهائي، فالغلطة بتترجع. و `-print0` مع `read -d ''` بيتعاملوا مع أي اسم ملف."
+      expect: "shellcheck ساكت، والـ help من التعليقات."
+    - do: جرب health و users.
+      cmd: |
+        ./ops health; echo "exit $?"
+        ./ops health 1; echo "exit $?"
+        ./ops users
+      explain: "بحد 1% لازم يحذر. جرب المسار الفاشل دايمًا."
+      expect: "`exit 0` وبعدها `WARN` و `exit 1`، وقايمة المستخدمين."
+    - do: جرب clean على ملفات تجربة.
+      cmd: |
+        mkdir -p /tmp/old && touch -d '10 days ago' "/tmp/old/a b.log" /tmp/old/c.log && touch /tmp/old/new.log
+        DRY=1 ./ops clean /tmp/old
+        ls /tmp/old | wc -l
+        ./ops clean /tmp/old
+        ls /tmp/old; ls /tmp/old/.trash
+        ./ops clean /etc; echo "exit $?"
+      explain: "dry-run ورى ومغيرش. والملفات القديمة اتنقلت مش اتمسحت. والمسارات الحساسة مرفوضة."
+      expect: "`would run` 4 مرات و `3`، وبعدها `new.log` بس والاتنين في `.trash`، و `refusing to clean /etc`."
+    - do: اكتب اختبارات.
+      cmd: |
+        cat > test.sh <<'EOF'
+        #!/usr/bin/env bash
+        # runs ops in a throwaway folder and checks results
+        fail=0; t=$(mktemp -d)
+        check() { local want="$1" name="$2"; shift 2; "$@" >"$t/out" 2>&1; local got=$?; if (( got == want )); then echo "ok   $name"; else echo "FAIL $name: exit $got"; fail=1; fi; }
+        have()  { if [[ -e "$2" ]]; then echo "ok   $1"; else echo "FAIL $1"; fail=1; fi; }
+        mkdir "$t/d"; touch -d '9 days ago' "$t/d/old one"; touch "$t/d/new"
+        check 0 "help works" ./ops help
+        check 2 "unknown command" ./ops nope
+        check 2 "clean without a folder" ./ops clean
+        check 2 "clean refuses /" ./ops clean /
+        check 2 "bad number" ./ops health abc
+        check 1 "health warns" ./ops health 0
+        check 0 "dry run" env DRY=1 ./ops clean "$t/d"
+        have "dry run left the file alone" "$t/d/old one"
+        check 0 "real run" ./ops clean "$t/d"
+        have "old file is in the trash" "$t/d/.trash/old one"
+        have "new file stayed" "$t/d/new"
+        exit "$fail"
+        EOF
+        bash test.sh; echo "exit $?"
+      explain: كل اختبار بيراجع الـ Exit Code أو الملفات اللي فضلت.
+      expect: "11 سطر ok و `exit 0`."
+    - do: اكسر حاجة وشوف الاختبار بيمسكها.
+      cmd: |
+        sed -i.bak 's/if \[\[ -n "${DRY:-}" \]\]/if false/' ops
+        bash test.sh | grep FAIL
+        mv ops.bak ops; bash test.sh | grep -c "^ok"
+      explain: عطلنا الـ dry-run. ده أخطر عطل ممكن، والاختبار مسكه.
+      expect: "`FAIL dry run left the file alone`، وبعد الرجوع `11`."
+  verify: "ضيف أمر `ops ports` بيعرض الـ Ports المفتوحة، ومعاه سطر help واختبار. لو احتجت تعدل أكتر من 3 أماكن، فكر ليه."
+  troubleshooting:
+    - p: "`clean` بيعد 0 مع إن فيه ملفات قديمة."
+      s: "`-mtime +7` يعني أكتر من 7 أيام كاملة. جرب `stat FILE`."
+    - p: "الـ help فاضي."
+      s: "لازم سطر فاضي بعد التعليقات، والشرح يبدأ من السطر التاني."
+  extra: "حط المشروع على GitHub بـ Workflow بيشغل shellcheck و test.sh."
+mistakes:
+  - m: "أمر مسح على مسار جاي من متغير من غير أي مراجعة."
+    fix: "`${DIR:?}`، ورفض المسارات الحساسة، و dry-run. والأحسن: انقل لفولدر مهملات بدل المسح."
+  - m: سكريبت لكل حاجة من غير أي شرح.
+    fix: أداة واحدة، و help، و README.
+summary:
+  - "أوامر فرعية بـ case و Functions."
+  - "كل تغيير يعدي من `run` عشان الـ dry-run."
+  - ارفض المسارات الخطيرة صراحة.
+  - اختبارات و shellcheck في الـ CI.
+terms:
+  - { t: Subcommand, ar: "أمر فرعي زي ps في docker ps." }
+  - { t: Dry run, ar: "تشغيل بيوري هيحصل إيه من غير ما يعمله." }
+  - { t: Runbook, ar: "خطوات مكتوبة للتعامل مع موقف معين." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: فايدة إن كل الأوامر المغيرة تعدي من Function واحدة؟
+    options: [الـ dry-run يبقى مضمون في كل مكان, أسرع, بتلغي الحاجة لـ sudo, بتخفي الأخطاء]
+    explain: مكان واحد بدل شرط قدام كل سطر.
+  - kind: code
+    level: 2
+    ref: 0
+    q: "`./ops clean /tmp 3` وبعد `shift`، `$1` فيها إيه؟"
+    options: ["/tmp", "clean", "3", "ops"]
+    explain: shift شالت clean.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: "الأداة محتاجة root في أمر واحد من 6. تعمل إيه؟"
+    options: [تتأكد من الصلاحية جوه الأمر ده بس, تشغلها كلها بـ root, "`chmod 777`", تشيل الأمر]
+    explain: أقل صلاحية ممكنة.
+  - kind: mcq
+    level: 3
+    ref: 2
+    q: "`${DIR:?}` بتعمل إيه لو `DIR` فاضي؟"
+    options: [بتوقف السكريبت بخطأ, بتستخدم الفولدر الحالي, بتستخدم الجذر, بتسأل المستخدم]
+    explain: "و `set -u` لوحدها مش بتمسك المتغير الموجود وفاضي."
+  - kind: tf
+    level: 1
+    ref: 4
+    q: المفروض تختبر الحالات اللي السكريبت لازم يرفضها كمان.
+    answer: true
+    explain: الرفض وظيفة زي أي وظيفة.
+  - kind: order
+    level: 2
+    ref: 4
+    q: رتب إضافة أمر جديد للأداة.
+    items: [اكتب Function, ضيفه في case, اكتب سطر help, اكتب اختبار, شغل shellcheck]
+    explain: الاختبار جزء من الشغل مش زيادة.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: "`logger -t ops \"done\"` بتكتب فين؟"
+    options: [سجل النظام, الشاشة بس, ملف في /tmp, GitHub]
+    explain: "وبتتقرا بـ `journalctl -t ops`."
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: زميل جديد خايف يشغل أمر التنضيف. تقوله إيه؟
+    options: ["شغله بـ `DRY=1` الأول", متقلقش, استنى المدير, امسح بإيدك]
+    explain: هيشوف كل ملف هيتنقل قبل ما يحصل.
+exercise:
+  q: "ضيف أمر `ops ports` بيطبع: الـ Port والبرنامج، مرتبين بالرقم، من غير تكرار."
+  hint: "`ss -Htlnp`"
+  answer: |
+    ```bash
+    cmd_ports() {
+      ss -Htlnp | awk '{n = split($4, a, ":"); p = $6; sub(/.*\(\("/, "", p); sub(/".*/, "", p); print a[n], (p == "" ? "?" : p)}' | sort -nu
+    }
+    ```
+
+    من غير sudo هتشوف اسم برامجك أنت بس، والباقي `?`. وبعدها ضيف `ports` في سطر الـ case وفي الـ help.
+sources:
+  - { t: "Google Shell Style Guide", url: "https://google.github.io/styleguide/shellguide.html" }
+  - { t: "bats-core", url: "https://bats-core.readthedocs.io/" }

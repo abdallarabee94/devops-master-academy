@@ -1,0 +1,190 @@
+id: it-11
+title: الـ Virtualization، أجهزة كتير جوه جهاز واحد
+en: Virtualization, VMs and hypervisors
+level: beginner
+minutes: 25
+topics: [Virtualization, Virtual Machines, Hypervisors]
+objectives:
+  - تشرح ليه الـ Virtualization غيرت شكل مراكز البيانات
+  - تفرق بين Type 1 و Type 2 Hypervisor
+  - تفهم Snapshot و Image و Overcommit
+  - تعرف مكان WSL 2 في الصورة
+simple: |
+  عمارة بدل فيلا. زمان كل تطبيق كان بياخد سيرفر لوحده، حتى لو بيستخدم 10% منه. الـ **Virtualization** بتقسم السيرفر لشقق، كل شقة **Virtual Machine** ليها نظام تشغيل خاص، ومتعرفش حاجة عن جيرانها.
+
+  صاحب العمارة اللي بيوزع الميه والكهربا اسمه **Hypervisor**.
+why: |
+  أي سيرفر هتأجره من AWS أو Azure غالبًا هو Virtual Machine على جهاز ضخم. من غير الـ Virtualization مكانش هيبقى فيه Cloud: محدش هيعرف يديك سيرفر في دقيقة ويرجعه بعد ساعة.
+where: |
+  - AWS EC2 و Azure VMs.
+  - VMware و Hyper-V و Proxmox جوه الشركات.
+  - VirtualBox على لابتوبك لتجربة أنظمة.
+  - WSL 2 اللي شغال عندك دلوقتي.
+example: |
+  شركة عندها 20 سيرفر متوسط استخدامهم 8%. جمعوهم كـ VMs على 3 أجهزة قوية. وفروا كهربا وتبريد ومكان، وبقى السيرفر الجديد بيتعمل في دقايق بدل ما يستنوا شحنة أجهزة أسابيع.
+sections:
+  - h: إيه جوه الـ VM؟
+    md: |
+      الـ VM جهاز كامل بس وهمي: vCPU و RAM و Disk وكارت شبكة، وفوقهم نظام تشغيل كامل بـ **Kernel** خاص. الجهاز الحقيقي اسمه **Host**، والنظام اللي جوه الـ VM اسمه **Guest**.
+
+      الـ Disk بتاع الـ VM غالبًا مجرد ملف كبير عند الـ Host. عشان كده تقدر تنسخ سيرفر كامل زي ما بتنسخ فيلم.
+  - h: نوعين من الـ Hypervisor
+    md: |
+      - **Type 1 (Bare Metal):** بيشتغل على القطع مباشرة. أداء أعلى، وهو المستخدم في مراكز البيانات: VMware ESXi، و Hyper-V، و Xen، و KVM.
+      - **Type 2 (Hosted):** برنامج فوق نظام التشغيل العادي، زي VirtualBox. سهل للتجربة.
+
+      > الـ KVM حالة خاصة: جزء من الـ Linux Kernel نفسه، فبيحول Linux لـ Hypervisor. وأغلب الناس بتصنفه Type 1.
+    diagram:
+      type: table
+      head: [الطبقة, Type 1, Type 2]
+      rows:
+        - [فوق, VMs, VMs]
+        - [النص, Hypervisor, Hypervisor كبرنامج]
+        - [تحته, القطع مباشرة, نظام تشغيل ثم القطع]
+        - [استخدامه, سيرفرات و Cloud, تجارب ولابتوب]
+  - h: قوى خارقة، وتمنها
+    md: |
+      - **Snapshot:** صورة لحالة الـ VM في لحظة. خدها قبل التحديث، ولو حاجة باظت ترجع للحظة دي.
+      - **Template أو Image:** VM جاهزة تعمل منها نسخ. في AWS اسمها AMI.
+      - **Live Migration:** نقل VM شغالة لجهاز تاني من غير ما تقف تقريبًا.
+      - **Overcommit:** تديهم أكتر من الموجود على أساس إن مش كلهم هيشتغلوا مرة واحدة. لو حصل، كله بيبطأ.
+
+      التمن: كل VM شايلة نظام تشغيل كامل، يعني مئات الميجابايت وثواني أو دقايق عشان تقوم. لو محتاج تشغل تطبيق صغير 50 مرة، ده كتير. وهنا ظهرت الـ **Containers**: بتشارك Kernel الـ Host وبتقوم في أقل من ثانية. تفاصيلها في مرحلة Docker.
+
+      > الـ Snapshot مش Backup. هي مخزنة غالبًا على نفس الـ Disk، فلو مات ماتت معاه.
+  - h: فين WSL 2؟
+    md: |
+      WSL 2 بيشغل VM خفيفة بـ Linux Kernel حقيقي، وMicrosoft بتديرها ليك: بتقوم في ثانية أو اتنين وبتاخد ذاكرة حسب الحاجة. ده بيفسر حاجتين شفتهم:
+
+      - الـ RAM اللي ظاهرة في `free -h` أقل من جهازك، لأن الـ VM ليها حد.
+      - برنامج `vmmemWSL` في Task Manager هو ذاكرة الـ VM دي.
+commands:
+  - c: systemd-detect-virt
+    d: "بيقولك أنت جوه VM أو Container ولا على جهاز حقيقي. في WSL بيطبع `wsl`، وعلى جهاز حقيقي `none`."
+  - c: hostnamectl
+    d: "بيعرض اسم الجهاز والنظام، ومعاهم سطر Virtualization لو أنت جوه VM."
+  - c: wsl --shutdown
+    d: "أمر **PowerShell**. بيقفل الـ VM بتاعة WSL وكل اللي شغال فيها. احفظ شغلك الأول."
+lab:
+  title: امسك الـ VM اللي أنت شغال جواها
+  goal: هتثبت إن Ubuntu بتاعتك جوه VM، وتتحكم في الـ RAM اللي بتاخدها.
+  tools: [Windows 11, PowerShell, WSL Ubuntu]
+  minutes: 20
+  steps:
+    - do: اسأل Ubuntu هي فين.
+      cmd: |
+        systemd-detect-virt
+        lscpu | grep "Hypervisor vendor"
+      explain: "`grep` بتعرض السطر اللي فيه الجملة دي بس. لو السطر ظهر يبقى المعالج اللي شايفه جاي من Hypervisor، يعني أنت جوه VM."
+      expect: "`wsl`، وبعدها سطر `Hypervisor vendor: Microsoft`."
+    - do: سجل الـ RAM الحالية.
+      cmd: free -h | grep Mem
+      explain: هنقارن الرقم ده بعد ما نغير الحد.
+      expect: سطر فيه إجمالي الذاكرة.
+    - do: "من PowerShell افتح ملف إعدادات WSL. لو قالك الملف مش موجود اختار Yes يعمله."
+      where: PowerShell
+      cmd: notepad "$env:USERPROFILE\.wslconfig"
+      explain: "`$env:USERPROFILE` هو مجلدك في Windows. الملف ده فيه إعدادات الـ VM بتاعة WSL."
+    - do: "لو الملف فيه كلام قبل كده انسخه في مكان تاني الأول. ضيف السطور دي واحفظ."
+      where: .wslconfig
+      cmd: |
+        [wsl2]
+        memory=4GB
+        processors=2
+      explain: "`memory` أقصى RAM للـ VM، و `processors` عدد الأنوية. اختار أرقام أقل من جهازك."
+    - do: اقفل الـ VM عشان الإعداد يتطبق. احفظ أي شغل مفتوح في Ubuntu أو Docker الأول.
+      where: PowerShell
+      cmd: wsl --shutdown
+      explain: بيقفل كل التوزيعات. المرة الجاية اللي تفتح فيها Ubuntu هتقوم بالإعداد الجديد.
+    - do: افتح Ubuntu تاني وقارن.
+      cmd: |
+        free -h | grep Mem
+        nproc
+      explain: نفس أوامر القياس الأولى.
+      expect: ذاكرة قريبة من 3.8Gi و 2 أنوية.
+  verify: "الأرقام اتغيرت من غير ما تلمس القطع. ده بالظبط اللي بيحصل لما تكبر سيرفر في الـ Cloud."
+  troubleshooting:
+    - p: الأرقام متغيرتش.
+      s: "اتأكد إن الملف اسمه `.wslconfig` مش `.wslconfig.txt`، وإنه في مجلدك الشخصي، وإنك عملت `wsl --shutdown`."
+    - p: Docker Desktop بقى بطيء بعد كده.
+      s: "هو بيستخدم نفس الـ VM. كبر `memory` أو امسح السطرين."
+  cleanup: لو مش عاوز الحدود دي، امسح السطور من `.wslconfig` واعمل `wsl --shutdown` تاني.
+  extra: "احسب: Host فيه 64 جيجا RAM. كام VM تقدر تشغل لو كل واحدة 8 جيجا وسايب 8 للـ Host؟ ولو شغلت 10 منهم، اسم اللي عملته إيه وخطره إيه؟"
+mistakes:
+  - m: تاخد Snapshot وتعتبره Backup.
+    fix: الـ Backup لازم يبقى في مكان منفصل ومجرب إنه بيرجع.
+  - m: تدي الـ VM كل أنوية وذاكرة جهازك.
+    fix: سيب للـ Host نصيب كفاية، وإلا الاتنين هيبطأوا.
+summary:
+  - الـ Hypervisor بيقسم جهاز حقيقي على أكتر من VM معزولة.
+  - "Type 1 على القطع مباشرة للسيرفرات، و Type 2 برنامج للتجربة."
+  - كل VM ليها Kernel خاص، والـ Container بيشارك Kernel الـ Host.
+  - WSL 2 نفسه VM خفيفة، وتقدر تتحكم في مواردها.
+terms:
+  - { t: Virtual Machine, ar: "جهاز وهمي كامل بنظام تشغيل خاص." }
+  - { t: Hypervisor, ar: "البرنامج اللي بيشغل الـ VMs ويوزع عليها الموارد." }
+  - { t: Host / Guest, ar: "الـ Host الجهاز الحقيقي، والـ Guest النظام اللي جوه الـ VM." }
+  - { t: Snapshot, ar: "صورة لحالة الـ VM ترجعلها بعدين." }
+  - { t: Overcommit, ar: "توزيع موارد أكتر من الموجود فعلًا." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: "VirtualBox على Windows 11 يبقى نوع إيه؟"
+    options: [Type 2, Type 1, Bare Metal, Container]
+    explain: لأنه برنامج فوق نظام تشغيل موجود.
+  - kind: tf
+    level: 1
+    ref: 0
+    q: كل VM ليها Kernel خاص بيها.
+    answer: true
+    explain: وده سبب إنها أتقل من الـ Container، وأقوى في العزل.
+  - kind: fill
+    level: 1
+    ref: 0
+    q: "الجهاز الحقيقي اللي عليه الـ VMs اسمه إيه بالإنجليزي؟"
+    accept: [Host, "host machine", "هوست"]
+    explain: والنظام اللي جوه الـ VM اسمه Guest.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: هتحدث نظام سيرفر VM وخايف التحديث يبوظه. إيه أسرع حماية؟
+    options: [Snapshot قبل التحديث, زيادة الـ RAM, تغيير الـ IP, فتح بورت جديد]
+    explain: لو باظ ترجع للحظة دي. وده مع وجود Backup حقيقي، مش بداله.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: "الجهاز 16 جيجا و `free -h` في WSL بيقول حوالي 7.7. ليه؟"
+    options: [الـ VM بتاعة WSL ليها حد افتراضي من الـ RAM, الـ RAM فيها عطل, Ubuntu مش بتدعم 16 جيجا, Windows مسح الباقي]
+    explain: "الافتراضي حوالي نص ذاكرة الجهاز، وبيتغير من `.wslconfig`."
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: Host فيه 32 جيجا وعليه 6 VMs كل واحدة 8 جيجا، وفجأة كلهم بطأوا الساعة 9 الصبح. ليه؟
+    options:
+      - Overcommit، وكلهم احتاجوا ذاكرتهم في نفس الوقت
+      - الـ Hypervisor محتاج ترخيص
+      - الـ Snapshots اتمسحت
+      - الـ Guest بيشارك Kernel الـ Host
+    explain: 48 مطلوبة و 32 موجودة. طول ما هما هاديين محدش بيحس.
+  - kind: mcq
+    level: 3
+    ref: 2
+    q: عاوز تشغل 40 نسخة صغيرة من نفس التطبيق على جهاز واحد وتقوم في ثانية. الأنسب؟
+    options: [Containers, 40 VM, 40 سيرفر حقيقي, Snapshot واحد]
+    explain: كل VM هتشيل نظام تشغيل كامل من غير داعي.
+  - kind: tf
+    level: 3
+    ref: 2
+    q: لو الـ Disk بتاع الـ Host مات، الـ Snapshot اللي عليه هينقذك.
+    answer: false
+    explain: هو على نفس الـ Disk. اللي ينقذك نسخة في مكان تاني.
+exercise:
+  q: "مديرك بيسأل: نشغل تطبيقين لعميلين متنافسين على VM واحدة ولا اتنين؟ جاوب مع سببين، سبب أمان وسبب تشغيل."
+  answer: |
+    اتنين منفصلين.
+
+    - **أمان:** لو تطبيق اتخترق، المهاجم محبوس جوه الـ VM بتاعته وميوصلش لبيانات العميل التاني بسهولة.
+    - **تشغيل:** تقدر تعمل Restart أو تحديث أو تكبير لواحد من غير ما توقف التاني، ولو واحد أكل الـ RAM التاني ميتأثرش طول ما مفيش Overcommit.
+sources:
+  - { t: "إعدادات wslconfig (Microsoft Learn)", url: "https://learn.microsoft.com/en-us/windows/wsl/wsl-config" }

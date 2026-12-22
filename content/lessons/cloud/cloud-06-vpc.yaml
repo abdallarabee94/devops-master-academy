@@ -1,0 +1,264 @@
+id: cloud-06
+course: aws
+title: "VPC: شبكتك الخاصة على AWS"
+en: AWS VPC
+level: intermediate
+minutes: 35
+topics: [AWS VPC]
+prereqs: [cloud-05, net-06]
+objectives:
+  - تقسم VPC لـ Subnets عامة وخاصة على 2 AZ
+  - تفهم إيه اللي بيخلي الـ Subnet عامة
+  - تستخدم Security Groups صح
+  - تشخص "مش عارف أوصل"
+simple: |
+  VPC أرض مسورة ليك جوه AWS. الـ **Subnet** حتة فيها. الـ **Internet Gateway** البوابة على الشارع. الـ **Route table** اليافطات: "عاوز الشارع؟ من هنا". والـ **Security group** حارس على باب كل أوضة.
+why: |
+  لو عملت الشبكة غلط، يا القاعدة تبقى مفتوحة للعالم، يا السيرفر مش عارف ينزل تحديثاته. وتغييرها بعد ما كل حاجة اتبنت عليها صعب جدًا.
+where: |
+  - أساس أي مشروع على AWS، ومنه EKS و RDS.
+  - ربط الشركة بالـ Cloud بـ VPN.
+  - أكتر سبب لـ Timeout.
+example: |
+  فريق اختار `10.0.0.0/16` لكل VPC عمله، 6 مرات. بعد سنة عاوزين يربطوهم ببعض وبالمكتب. مستحيل، لأن العناوين متكررة. إعادة بناء كاملة كان ممكن تتمنع بجدول من 6 سطور.
+sections:
+  - h: الشكل المعتاد
+    md: |
+      2 AZ، وفي كل واحدة عام وخاص:
+    diagram:
+      type: tree
+      title: VPC 10.20.0.0/16
+      text: |
+        VPC 10.20.0.0/16
+        ├── eu-central-1a
+        │   ├── public  10.20.0.0/24    <- load balancer, NAT
+        │   └── private 10.20.10.0/24   <- app, database
+        ├── eu-central-1b
+        │   ├── public  10.20.1.0/24
+        │   └── private 10.20.11.0/24
+        ├── internet gateway            <- attached to the VPC
+        ├── public route table          0.0.0.0/0 -> internet gateway
+        └── private route table         0.0.0.0/0 -> NAT gateway (or nothing)
+  - h: عامة ولا خاصة؟
+    md: |
+      مفيش زرار اسمه Public. الـ Subnet تبقى عامة لو **الـ Route table بتاعتها فيها طريق لـ Internet Gateway**. وبس.
+
+      وعشان سيرفر يوصله حد من الإنترنت لازم 4 حاجات مع بعض:
+
+      1. Route لـ Internet Gateway.
+      2. Public IP.
+      3. Security group سامح.
+      4. البرنامج بيسمع على `0.0.0.0`.
+  - h: الخاص بيخرج إزاي؟
+    md: |
+      السيرفر الخاص محتاج ينزل تحديثات. الاختيارات:
+
+      - **NAT Gateway:** بيخرج ومحدش يدخله. بالساعة وبالجيجا، ومش رخيص.
+      - **VPC Endpoint:** طريق داخلي لـ S3 و DynamoDB من غير إنترنت، والنوع ده (Gateway) مجاني.
+      - ولا حاجة، لو القاعدة مش محتاجة.
+  - h: Security Group و NACL
+    md: |
+      **Security group** (على المورد) هو اللي هتستخدمه 99% من الوقت:
+
+      - سماح بس، مفيش منع.
+      - **Stateful:** لو سمحت بالدخول، الرد خارج لوحده.
+      - المصدر ممكن يبقى **Security group تاني** بدل IP. ودي أحسن ميزة: "القاعدة بتقبل من مجموعة التطبيق بس"، مهما اتغيرت العناوين.
+
+      **NACL** على الـ Subnet كلها، فيها منع، و Stateless. سيبها على الافتراضي إلا لو محتاج تمنع عنوان معين.
+  - h: التخطيط
+    md: |
+      - اكتب جدول للعناوين قبل أول VPC، وخلي كل واحدة مختلفة.
+      - AWS بتاخد 5 عناوين من كل Subnet. ‏`/28` بيديك 11 بس.
+      - متصغرش: Kubernetes بياكل عنوان لكل Pod.
+commands:
+  - c: aws ec2 create-vpc
+    ex: aws ec2 create-vpc --cidr-block 10.20.0.0/16
+    d: شبكة جديدة.
+  - c: aws ec2 describe-route-tables
+    ex: "aws ec2 describe-route-tables --filters Name=vpc-id,Values=vpc-1 --query 'RouteTables[].Routes'"
+    d: الطرق. أول مكان تبص فيه.
+  - c: aws ec2 authorize-security-group-ingress
+    ex: "aws ec2 authorize-security-group-ingress --group-id sg-db --protocol tcp --port 5432 --source-group sg-app"
+    d: يسمح لمجموعة تانية.
+  - c: aws ec2 describe-security-groups
+    ex: "aws ec2 describe-security-groups --query 'SecurityGroups[].IpPermissions[?contains(IpRanges[].CidrIp, `0.0.0.0/0`)]'"
+    d: اللي مفتوح للعالم.
+lab:
+  title: ابني شبكة بـ 4 Subnets
+  goal: "هتبني VPC كاملة بالـ CLI على 2 AZ، بـ 3 مجموعات حماية بتشاور على بعض، وتكتب فاحص بيقولك كل Subnet عامة ولا خاصة."
+  tools: [WSL Ubuntu, moto, AWS CLI]
+  needs: ["المعمل من درس cloud-01"]
+  minutes: 35
+  steps:
+    - do: VPC و Subnets.
+      cmd: |
+        source ~/aws-lab/on.sh; mkdir -p ~/cloud/vpc && cd ~/cloud/vpc
+        tag() { echo "ResourceType=$1,Tags=[{Key=Name,Value=$2},{Key=project,Value=shop}]"; }
+        vpc=$(aws ec2 create-vpc --cidr-block 10.20.0.0/16 --tag-specifications "$(tag vpc shop)" --query Vpc.VpcId --output text)
+        subnet() { aws ec2 create-subnet --vpc-id "$vpc" --cidr-block "$2" --availability-zone "eu-central-1$3" --tag-specifications "$(tag subnet "$1")" --query Subnet.SubnetId --output text; }
+        pub_a=$(subnet public-a 10.20.0.0/24 a);   pub_b=$(subnet public-b 10.20.1.0/24 b)
+        prv_a=$(subnet private-a 10.20.10.0/24 a); prv_b=$(subnet private-b 10.20.11.0/24 b)
+        aws ec2 describe-subnets --filters "Name=vpc-id,Values=$vpc" --query 'Subnets[].[Tags[?Key==`Name`]|[0].Value,CidrBlock,AvailabilityZone,AvailableIpAddressCount]' --output text | sort
+        subnet overlap 10.20.0.128/25 a
+      explain: "254 عنوان مش متاحين كلهم: AWS بتحجز 5. والتداخل بيترفض."
+      expect: "4 سطور بـ `251`، وبعدها `InvalidSubnet.Conflict`."
+    - do: "البوابة والطرق. هنا بس بتبقى public-a عامة فعلًا."
+      cmd: |
+        igw=$(aws ec2 create-internet-gateway --query InternetGateway.InternetGatewayId --output text)
+        aws ec2 attach-internet-gateway --internet-gateway-id "$igw" --vpc-id "$vpc" >/dev/null
+        rt=$(aws ec2 create-route-table --vpc-id "$vpc" --tag-specifications "$(tag route-table public)" --query RouteTable.RouteTableId --output text)
+        aws ec2 create-route --route-table-id "$rt" --destination-cidr-block 0.0.0.0/0 --gateway-id "$igw" --query Return
+        for s in "$pub_a" "$pub_b"; do aws ec2 associate-route-table --route-table-id "$rt" --subnet-id "$s" --query AssociationId >/dev/null; aws ec2 modify-subnet-attribute --subnet-id "$s" --map-public-ip-on-launch; done
+        aws ec2 describe-route-tables --route-table-ids "$rt" --query 'RouteTables[0].Routes[].[DestinationCidrBlock,GatewayId]' --output text
+      explain: "سطر `local` بيوصل كل الـ Subnets ببعض ومش بيتمسح."
+      expect: "`10.20.0.0/16 local` و `0.0.0.0/0 igw-...`"
+    - do: 3 مجموعات حماية بتشاور على بعض.
+      cmd: |
+        sg() { aws ec2 create-security-group --group-name "$1" --description "$1" --vpc-id "$vpc" --query GroupId --output text; }
+        lb=$(sg shop-lb); app=$(sg shop-app); db=$(sg shop-db)
+        allow() { aws ec2 authorize-security-group-ingress --group-id "$1" --protocol tcp --port "$2" "$3" "$4" --query Return --output text; }
+        allow "$lb"  443  --cidr 0.0.0.0/0
+        allow "$app" 8080 --source-group "$lb"
+        allow "$db"  5432 --source-group "$app"
+        for g in $lb $app $db; do aws ec2 describe-security-groups --group-ids $g --query 'SecurityGroups[0].[GroupName,IpPermissions[0].FromPort,IpPermissions[0].IpRanges[0].CidrIp,IpPermissions[0].UserIdGroupPairs[0].GroupId]' --output text; done
+      explain: "مفيش ولا عنوان IP غير الباب الأول. حتى لو حد دخل على سيرفر الـ LB مش هيوصل للقاعدة."
+      expect: "lb من `0.0.0.0/0`، و app من مجموعة lb، و db من مجموعة app."
+    - do: اكتب الفاحص.
+      cmd: |
+        cat > subnets.py <<'EOF'
+        import sys
+
+        import boto3
+
+        ec2 = boto3.client("ec2")
+        only = [{"Name": "vpc-id", "Values": [sys.argv[1]]}]
+        tables = ec2.describe_route_tables(Filters=only)["RouteTables"]
+        main = next(t for t in tables if any(a.get("Main") for a in t["Associations"]))
+
+
+        def table_for(subnet_id):
+            for t in tables:
+                if any(a.get("SubnetId") == subnet_id for a in t["Associations"]):
+                    return t
+            return main
+
+
+        for s in sorted(ec2.describe_subnets(Filters=only)["Subnets"], key=lambda s: s["CidrBlock"]):
+            exits = [r for r in table_for(s["SubnetId"])["Routes"] if r.get("DestinationCidrBlock") == "0.0.0.0/0"]
+            way = "none" if not exits else "internet" if exits[0].get("GatewayId", "").startswith("igw-") else "nat"
+            name = next((t["Value"] for t in s.get("Tags", []) if t["Key"] == "Name"), "?")
+            print(f"{name:<12}{s['CidrBlock']:<16}{s['AvailabilityZone']:<15}{'PUBLIC' if way == 'internet' else 'private':<9}exit: {way}")
+
+        for g in ec2.describe_security_groups(Filters=only)["SecurityGroups"]:
+            for p in g["IpPermissions"]:
+                if any(r["CidrIp"] == "0.0.0.0/0" for r in p["IpRanges"]) and p.get("FromPort") not in (80, 443):
+                    print(f"WARNING {g['GroupName']} opens port {p.get('FromPort', 'ALL')} to the world")
+        EOF
+        python3 subnets.py "$vpc"
+      explain: "الفاحص بيعتمد على الـ Route table مش الاسم. لو حد سمى Subnet \"private\" وهي عامة هيكشفها."
+      expect: "2 PUBLIC و 2 private."
+    - do: اغلط زي ما الناس بتغلط، واكتشفها.
+      cmd: |
+        aws ec2 authorize-security-group-ingress --group-id "$db" --protocol tcp --port 5432 --cidr 0.0.0.0/0 --query Return --output text
+        aws ec2 associate-route-table --route-table-id "$rt" --subnet-id "$prv_a" --query AssociationId >/dev/null
+        python3 subnets.py "$vpc" | grep -E "private-a|WARNING"
+        aws ec2 delete-vpc --vpc-id "$vpc"
+      explain: "private-a بقت عامة من غير ما اسمها يتغير، والقاعدة اتفتحت للعالم. وآخر أمر اترفض: VPC فيها حاجات مش بتتمسح."
+      expect: "`private-a ... PUBLIC` و `WARNING shop-db opens port 5432` و `DependencyViolation`."
+  verify: "اكتب على ورقة رحلة طلب من متصفح لحد القاعدة: كل Route وكل Security group هيعدي عليه."
+  troubleshooting:
+    - p: "Timeout من الإنترنت لسيرفر."
+      s: "بالترتيب: Public IP؟ ‏Route لـ igw؟ ‏Security group؟ ‏البرنامج بيسمع على 0.0.0.0؟ **Timeout** غالبًا شبكة، و **Connection refused** غالبًا البرنامج."
+    - p: "السيرفر الخاص مش عارف يعمل `apt update`."
+      s: "طبيعي من غير NAT. ضيف NAT، أو جهز Image فيها كل حاجة."
+  extra: "ضيف Gateway Endpoint لـ S3 على الـ Private route table: `aws ec2 create-vpc-endpoint --service-name com.amazonaws.eu-central-1.s3`."
+  cleanup: |
+    ```Ubuntu
+    pkill -f moto_server; rm -r ~/cloud/vpc
+    ```
+  cost: |
+    VPC و Subnets و Route tables و Security groups و Internet Gateway كلهم من غير تكلفة على الحساب الحقيقي، فتقدر تعمل الـ Lab ده هناك.
+
+    اللي بفلوس: **NAT Gateway** (بالساعة وبالجيجا)، وكل **Public IPv4** بالساعة. الترتيب للمسح: السيرفرات، NAT، الـ IPs، Security groups، Subnets، فك الـ igw ومسحه، Route tables، وبعدها VPC. أو كله بضغطة من الـ Console.
+mistakes:
+  - m: "القاعدة في Subnet عامة بـ Public IP."
+    fix: "خاصة دايمًا، والوصول من Security group التطبيق."
+  - m: "SSH مفتوح لـ `0.0.0.0/0`."
+    fix: "استخدم SSM Session Manager من غير أي Port، أو عنوانك أنت بس."
+  - m: نفس الـ CIDR لكل VPC.
+    fix: جدول عناوين واحد للشركة.
+summary:
+  - العام هو اللي طريقه لـ igw.
+  - Security group بتشاور على مجموعة مش IP.
+  - 2 AZ، عام وخاص في كل واحدة.
+  - NAT بفلوس، و S3 Endpoint مجاني.
+terms:
+  - { t: VPC, ar: "شبكة خاصة معزولة على AWS." }
+  - { t: Internet Gateway, ar: "بوابة الـ VPC على الإنترنت." }
+  - { t: NAT Gateway, ar: "خروج للإنترنت من غير دخول." }
+  - { t: Security Group, ar: "Firewall على المورد نفسه، Stateful." }
+  - { t: VPC Endpoint, ar: "طريق داخلي لخدمة AWS من غير إنترنت." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: إيه اللي بيخلي Subnet عامة؟
+    options: [Route لـ Internet Gateway, اسمها public, حجمها كبير, Security group مفتوح]
+    explain: والباقي تفاصيل.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: القاعدة تقبل من سيرفرات التطبيق بس، وهما بيتغيروا مع الـ Auto Scaling. إزاي؟
+    options: [المصدر Security group التطبيق, قايمة IPs وتتحدث, "0.0.0.0/0", NACL]
+    explain: أي سيرفر في المجموعة مسموح لوحده.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: سيرفرات خاصة بتقرا تيرات من S3 عن طريق NAT والفاتورة عالية. الحل؟
+    options: [Gateway VPC Endpoint, NAT أكبر, Public IP لكل سيرفر, تنقل Region]
+    explain: طريق داخلي ومجاني.
+  - kind: tf
+    level: 2
+    ref: 3
+    q: لو سمحت بدخول 443 في Security group لازم تسمح بخروج الرد كمان.
+    answer: false
+    explain: Stateful. الـ NACL هي اللي محتاجة.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: السيرفر عنده Public IP و Security group سامح، ولسه Timeout. تبص على إيه؟
+    options: [الـ Route table, لون الـ Console, الـ AMI, الـ Tags]
+    explain: من غير طريق لـ igw الـ IP ملوش فايدة.
+  - kind: code
+    level: 3
+    ref: 4
+    q: "Subnet ‏`/28`. كام عنوان تقدر تستخدم؟"
+    code: |
+      16 addresses in a /28
+    options: ["11", "16", "14", "13"]
+    explain: AWS بتحجز 5.
+  - kind: order
+    level: 2
+    ref: 0
+    q: رتب بناء الشبكة.
+    items: [VPC, Subnets, Internet Gateway, Route table وربطها, Security groups, السيرفرات]
+    explain: والمسح بالعكس.
+  - kind: fill
+    level: 1
+    ref: 1
+    q: "العنوان اللي معناه \"أي مكان\" في الـ Route table؟"
+    accept: ["0.0.0.0/0"]
+    explain: و ::/0 لـ IPv6.
+exercise:
+  q: "خطط عناوين شركة: 3 بيئات (dev, staging, prod) في Region واحدة، وكل بيئة 2 AZ عام وخاص، ومكتب على `10.0.0.0/16`. اكتب الجدول."
+  answer: |
+    - المكتب: ‏`10.0.0.0/16` (موجود، فابعد عنه).
+    - dev: ‏`10.10.0.0/16`
+    - staging: ‏`10.20.0.0/16`
+    - prod: ‏`10.30.0.0/16`
+    - وسيب `10.40` وطالع للتوسع أو Region تانية.
+
+    وجوه كل واحدة (مثال prod): عام `10.30.0.0/24` و `10.30.1.0/24`، وخاص `10.30.16.0/20` و `10.30.32.0/20`. الخاص أكبر عشان هو اللي فيه التطبيقات و Pods.
+sources:
+  - { t: "Amazon VPC User Guide", url: "https://docs.aws.amazon.com/vpc/latest/userguide/" }
+  - { t: "Security groups", url: "https://docs.aws.amazon.com/vpc/latest/userguide/vpc-security-groups.html" }

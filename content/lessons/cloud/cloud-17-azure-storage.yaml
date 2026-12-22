@@ -1,0 +1,300 @@
+id: cloud-17
+course: azure
+title: "Azure Storage: ملفات وطوابير"
+en: Azure Storage
+level: intermediate
+minutes: 25
+topics: [Azure Storage]
+prereqs: [cloud-15, cloud-08]
+objectives:
+  - تفرق بين Blob و Files و Queue و Table
+  - تختار التكرار (LRS, ZRS, GRS) والـ Tier
+  - تطلع SAS محدود
+  - تشغل المحاكي الرسمي على جهازك
+simple: |
+  مخزن كبير فيه أدوار: دور للصناديق (Blob)، ودور لدواليب بتفتحها زي فولدر الشبكة (Files)، ودور لطلبات مستنية دورها (Queue). والـ SAS كارت زيارة مكتوب عليه: باب واحد، ساعة واحدة، تتفرج بس.
+why: |
+  التخزين تحت كل خدمة في Azure تقريبًا. وغلطة واحدة في التكرار أو المفاتيح يا فلوس كتير يا بيانات مكشوفة.
+where: |
+  - ملفات المستخدمين والنسخ الاحتياطية.
+  - Terraform state على Azure.
+  - فولدر مشترك بين VMs.
+example: |
+  مطور حط **Account key** في تطبيق الموبايل. المفتاح ده بيفتح كل حاجة في الحساب للأبد. اللي كان محتاجه SAS بصلاحية رفع لملف واحد لمدة 10 دقايق، بيطلع من السيرفر.
+sections:
+  - h: الخدمات الأربعة
+    md: |
+      كلها جوه **Storage account** واحد، اسمه فريد في العالم وحروف صغيرة وأرقام بس:
+    diagram:
+      type: table
+      title: مين لإيه؟
+      head: [الخدمة, الاستخدام, زي في AWS]
+      rows:
+        - ["Blob", "ملفات من أي حجم", "S3"]
+        - ["Files", "فولدر SMB أو NFS مشترك", "EFS و FSx"]
+        - ["Queue", "رسايل بسيطة", "SQS"]
+        - ["Table", "بيانات key-value بسيطة", "DynamoDB مبسط"]
+  - h: كام نسخة؟
+    md: |
+      - **LRS:** ‏3 نسخ في مبنى واحد. الأرخص.
+      - **ZRS:** ‏3 Zones. اختيار الإنتاج.
+      - **GRS و GZRS:** نسخة في Region تانية كمان. للكوارث.
+
+      افتكر: التكرار بيحمي من عطل الأجهزة، **مش من مسحك أنت**. ده شغل Soft delete و Versioning.
+  - h: Access tiers
+    md: |
+      Hot ثم Cool ثم Cold ثم Archive. كل ما تنزل: التخزين أرخص، والقراية أغلى، وفيه حد أدنى للمدة. و Archive محتاج ساعات عشان يرجع. و **Lifecycle policy** بتنقل لوحدها.
+  - h: مين يدخل؟
+    md: |
+      من الأحسن للأسوأ:
+
+      1. **Entra ID و RBAC** (زي `Storage Blob Data Reader`) مع Managed identity.
+      2. **User delegation SAS:** موقعة بهوية Entra، ولمدة قصيرة.
+      3. SAS موقعة بمفتاح الحساب.
+      4. **Account key:** صلاحية كاملة. اقفله لو تقدر.
+
+      > ‏Owner على الحساب **مش** معناه إنك تقرا الملفات. محتاج Data role منفصلة. دي أشهر `403` على Azure.
+  - h: Terraform state
+    md: |
+      الـ Blob فيه **Lease**: قفل لواحد في المرة. عشان كده Terraform بيستخدمه للـ State والقفل مع بعض. هترجعله في المرحلة الجاية.
+commands:
+  - c: az storage blob upload
+    ex: az storage blob upload --account-name shopfiles -c docs -f a.pdf -n a.pdf --auth-mode login
+    d: "`--auth-mode login` يعني بهويتك مش بالمفتاح."
+  - c: azcopy sync
+    ex: "azcopy sync ./site 'https://shopfiles.blob.core.windows.net/web' --delete-destination=true"
+    d: الأسرع للكميات. خد بالك من المسح.
+  - c: az storage account keys renew
+    ex: az storage account keys renew -g rg -n shopfiles --key primary
+    d: لو المفتاح اتسرب. فيه مفتاحين عشان تبدل من غير توقف.
+lab:
+  title: Azurite، المحاكي الرسمي
+  goal: "هتشغل محاكي Microsoft، وترفع وتقرا، وتطلع SAS بصلاحية محدودة وتجرب تتخطاه، وتستخدم Lease و Queue."
+  tools: [Docker, WSL Ubuntu, Python 3]
+  minutes: 30
+  steps:
+    - do: شغل Azurite.
+      cmd: |
+        mkdir -p ~/cloud/az-store && cd ~/cloud/az-store
+        docker run -d --name azurite -p 127.0.0.1:10000:10000 -p 127.0.0.1:10001:10001 mcr.microsoft.com/azure-storage/azurite \
+          azurite --blobHost 0.0.0.0 --queueHost 0.0.0.0 --skipApiVersionCheck >/dev/null
+        python3 -m venv .venv && . .venv/bin/activate && pip install -q azure-storage-blob azure-storage-queue
+        sleep 2; docker logs azurite 2>&1 | tail -2
+      explain: "نفس الـ API بتاع الحقيقي. والحساب التجريبي اسمه `devstoreaccount1` ومفتاحه معروف ومنشور، فمتستخدمهوش لأي حاجة حقيقية."
+      expect: "Blob على 10000 و Queue على 10001."
+    - do: ارفع، وغير، ومنع الكتابة فوق.
+      cmd: |
+        cat > blobs.py <<'EOF'
+        from azure.core import MatchConditions
+        from azure.core.exceptions import ResourceExistsError, ResourceModifiedError
+        from azure.storage.blob import BlobServiceClient, ContentSettings, StandardBlobTier
+
+        svc = BlobServiceClient.from_connection_string("UseDevelopmentStorage=true")
+        docs = svc.get_container_client("docs")
+        if not docs.exists():
+            docs.create_container()
+
+        b = docs.get_blob_client("2026/plan.txt")
+        b.upload_blob("v1", overwrite=True, content_settings=ContentSettings(content_type="text/plain"), metadata={"owner": "sara"})
+        try:
+            b.upload_blob("v2")
+        except ResourceExistsError:
+            print("no overwrite by default")
+
+        etag = b.get_blob_properties().etag
+        b.upload_blob("someone else was faster", overwrite=True)
+        try:
+            b.upload_blob("my old edit", overwrite=True, etag=etag, match_condition=MatchConditions.IfNotModified)
+        except ResourceModifiedError:
+            print("etag changed, refusing to lose their edit")
+
+        b.set_standard_blob_tier(StandardBlobTier.COOL)
+        for x in docs.list_blobs(include=["metadata"]):
+            print(x.name, x.size, x.blob_tier, x.metadata)
+        EOF
+        python3 blobs.py
+      explain: "الـ ETag بيمنع إن اتنين يعدلوا وواحد يمسح شغل التاني. نفس فكرة الشرط في UPDATE. ولاحظ إن الـ metadata فضيت: الرفع الجديد بيبدل كله."
+      expect: "السطرين، وبعدهم الملف بـ Cool."
+    - do: SAS محدود.
+      cmd: |
+        cat > sas.py <<'EOF'
+        import urllib.error
+        import urllib.request
+        from datetime import datetime, timedelta, timezone
+
+        from azure.storage.blob import BlobSasPermissions, BlobServiceClient, generate_blob_sas
+
+        svc = BlobServiceClient.from_connection_string("UseDevelopmentStorage=true")
+        b = svc.get_blob_client("docs", "2026/plan.txt")
+
+
+        def link(minutes):
+            now = datetime.now(timezone.utc)
+            sas = generate_blob_sas(svc.account_name, "docs", b.blob_name, account_key=svc.credential.account_key,
+                                    permission=BlobSasPermissions(read=True), start=now - timedelta(hours=2), expiry=now + timedelta(minutes=minutes))
+            return f"{b.url}?{sas}"
+
+
+        def call(name, url, **kw):
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url, **kw)) as r:
+                    print(f"{name:<14}{r.status}")
+            except urllib.error.HTTPError as e:
+                print(f"{name:<14}{e.code} {e.headers.get('x-ms-error-code', '')}")
+
+
+        good = link(10)
+        call("read", good)
+        call("write", good, data=b"hacked", method="PUT", headers={"x-ms-blob-type": "BlockBlob"})
+        call("expired", link(-1))
+        call("no sas", b.url)
+        call("other file", good.replace("plan.txt", "salaries.txt"))
+        EOF
+        python3 sas.py
+      explain: "اللينك ده يتبعت لأي حد: ملف واحد، قراية بس، 10 دقايق. وأي تعديل فيه بيكسر التوقيع."
+      expect: "`200` للقراية بس، والباقي 403 أو 404."
+    - do: Lease و Queue.
+      cmd: |
+        cat > lock.py <<'EOF'
+        from azure.core.exceptions import HttpResponseError
+        from azure.storage.blob import BlobServiceClient
+        from azure.storage.queue import QueueClient
+
+        state = BlobServiceClient.from_connection_string("UseDevelopmentStorage=true").get_blob_client("docs", "terraform.tfstate")
+        state.upload_blob("{}", overwrite=True)
+        mine = state.acquire_lease(15)
+        try:
+            state.upload_blob('{"by": "other"}', overwrite=True)
+        except HttpResponseError as e:
+            print("locked:", e.error_code)
+        state.upload_blob('{"by": "me"}', overwrite=True, lease=mine)
+        mine.release()
+        print("saved:", state.download_blob().readall().decode())
+
+        q = QueueClient.from_connection_string("UseDevelopmentStorage=true", "jobs")
+        try:
+            q.create_queue()
+        except HttpResponseError:
+            q.clear_messages()
+        q.send_message("resize:1.png")
+        m = q.receive_message(visibility_timeout=30)
+        print("got", m.content, "| visible to others now:", len(q.peek_messages(5)))
+        q.delete_message(m)
+        EOF
+        python3 lock.py
+      explain: "ده بالظبط اللي Terraform بيعمله عشان اتنين مايعملوش apply مع بعض. والـ Queue بتخبي الرسالة لحد ما تمسحها، زي SQS."
+      expect: "`locked`، و saved by me، و `visible to others now: 0`."
+  verify: "اكتب Bicep لـ Lifecycle policy: ‏Cool بعد 30 يوم، و Archive بعد 180، ومسح بعد 7 سنين. ابنيه بـ `bicep build`."
+  troubleshooting:
+    - p: "على الحقيقي 403 وأنت Owner."
+      s: "ادي نفسك `Storage Blob Data Contributor` واستنى دقايق، واستخدم `--auth-mode login`."
+    - p: "`AuthenticationFailed` والـ SAS جديد."
+      s: "ساعة الجهاز مش مظبوطة. خلي البداية قبل دلوقتي بشوية."
+  extra: "اعمل Container SAS بصلاحية create من غير read، وارفع بيه ملفات من سكريبت من غير أي مفتاح."
+  cleanup: |
+    ```Ubuntu
+    docker rm -f azurite; deactivate; rm -r ~/cloud/az-store
+    ```
+  cost: |
+    Azurite مجاني. وعلى الحقيقي الحساب الفاضي ببلاش، والـ Lab ده قروش. خد بالك من GRS (الضعف تقريبًا)، ومن مسح Archive قبل 180 يوم، ومن Defender for Storage لو اتفعل لوحده.
+mistakes:
+  - m: Account key في الكود أو الموبايل.
+    fix: "Managed identity جوه Azure، و SAS قصير بره."
+  - m: "تعتمد على GRS كنسخة احتياطية."
+    fix: "المسح بيتنسخ كمان. فعل Soft delete و Versioning."
+  - m: SAS لمدة سنة.
+    fix: "دقايق أو ساعات، و Stored access policy لو محتاج تلغيه."
+summary:
+  - Blob و Files و Queue و Table في حساب واحد.
+  - LRS و ZRS و GRS للأجهزة، و Soft delete للبشر.
+  - Data role منفصلة عن Owner.
+  - Lease يعني قفل.
+terms:
+  - { t: Storage Account, ar: "الحساب اللي جواه كل خدمات التخزين." }
+  - { t: SAS, ar: "توقيع في اللينك بصلاحية ومدة محددين." }
+  - { t: ZRS, ar: "3 نسخ في 3 مناطق توفر." }
+  - { t: Lease, ar: "قفل مؤقت على ملف." }
+  - { t: Azurite, ar: "محاكي التخزين الرسمي." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: إنتاج لازم يستحمل وقوع Zone كاملة. الأقل تكلفة؟
+    options: [ZRS, LRS, Archive, Premium LRS]
+    explain: LRS في مبنى واحد.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: أنت Owner على الحساب وبتاخد 403 لما تفتح ملف. الناقص؟
+    options: [Storage Blob Data role, Subscription جديدة, GRS, Public access]
+    explain: الإدارة غير البيانات.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: عميل بره الشركة محتاج ينزل ملف واحد النهاردة. تبعتله؟
+    options: [SAS قراية لمدة ساعة, Account key, حساب Owner, تفتح الـ Container للعامة]
+    explain: أقل صلاحية وأقصر مدة.
+  - kind: tf
+    level: 2
+    ref: 1
+    q: GRS بيحميك لو مسحت الملف بالغلط.
+    answer: false
+    explain: المسح بيتنسخ للـ Region التانية.
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: ‏10 VMs محتاجة نفس الفولدر. تستخدم؟
+    options: [Azure Files, Blob, Queue, Table]
+    explain: SMB أو NFS.
+  - kind: mcq
+    level: 2
+    ref: 4
+    q: Terraform بيمنع اتنين يكتبوا State مع بعض على Azure بإيه؟
+    options: [Blob lease, NSG, Soft delete, Queue]
+    explain: قفل على الملف.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: ملفات قانونية بتتقري مرة كل سنتين وممكن تستنى ساعات. الـ Tier؟
+    options: [Archive, Hot, Cool, Premium]
+    explain: الأرخص تخزينًا.
+  - kind: bug
+    level: 3
+    ref: 3
+    q: "إيه الخطر في اللينك ده لو اتسرب؟ (sp = الصلاحيات، sr = النطاق، se = النهاية)"
+    code: |
+      https://shop.blob.core.windows.net/docs?sr=c&sp=racwdl&se=2036-01-01&sig=...
+    options: [كل الصلاحيات على الـ Container كله لـ 10 سنين, مفيش خطر, قراية ملف واحد, منتهي]
+    explain: "`r` لملف واحد لدقايق كفاية."
+exercise:
+  q: "اكتب Bicep لـ Storage account إنتاج: ‏ZRS، من غير مفاتيح، ومن غير وصول عام، و Soft delete ‏14 يوم، و Versioning."
+  answer: |
+    ```bicep
+    resource sa 'Microsoft.Storage/storageAccounts@2024-01-01' = {
+      name: 'shop${uniqueString(resourceGroup().id)}'
+      location: resourceGroup().location
+      sku: { name: 'Standard_ZRS' }
+      kind: 'StorageV2'
+      properties: {
+        allowSharedKeyAccess: false
+        allowBlobPublicAccess: false
+        minimumTlsVersion: 'TLS1_2'
+        networkAcls: { defaultAction: 'Deny', bypass: 'AzureServices' }
+      }
+
+      resource blob 'blobServices' = {
+        name: 'default'
+        properties: {
+          isVersioningEnabled: true
+          deleteRetentionPolicy: { enabled: true, days: 14 }
+          containerDeleteRetentionPolicy: { enabled: true, days: 14 }
+        }
+      }
+    }
+    ```
+
+    مع `defaultAction: 'Deny'` محتاج Private endpoint أو قاعدة شبكة عشان تطبيقك يوصل.
+sources:
+  - { t: "Azure Blob Storage docs", url: "https://learn.microsoft.com/azure/storage/blobs/" }
+  - { t: "Azurite emulator", url: "https://learn.microsoft.com/azure/storage/common/storage-use-azurite" }
+  - { t: "Storage redundancy", url: "https://learn.microsoft.com/azure/storage/common/storage-redundancy" }

@@ -1,0 +1,228 @@
+id: web-11
+course: main
+title: النسخ الاحتياطي لقواعد البيانات، والرجوع منه
+en: Database backup and restore
+level: intermediate
+minutes: 25
+topics: [Database Backup]
+prereqs: [web-10]
+objectives:
+  - تفرق بين Logical و Physical و PITR
+  - تعمل نسخة بـ pg_dump و mysqldump وترجعها
+  - تختبر الرجوع أوتوماتيك
+  - تحدد RPO و RTO وقاعدة 3-2-1
+simple: |
+  نسخة احتياطية من غير تجربة رجوع زي طفاية حريق محدش كشف عليها. شكلها مطمن، ويوم الحريق هتعرف إنها فاضية.
+why: |
+  الكود بيتكتب تاني. البيانات لأ. وده الشغل الوحيد في DevOps اللي لو غلطت فيه مفيش بعده محاولة.
+where: |
+  - كل قاعدة إنتاج.
+  - قبل كل Migration كبير.
+  - نقل بيانات بين سيرفرات أو إصدارات.
+example: |
+  في 2017 مهندس في GitLab مسح فولدر قاعدة الإنتاج بالغلط. كان عندهم 5 طرق نسخ احتياطي، وولا واحدة كانت شغالة صح. رجعوا من نسخة عملها حد بإيده قبلها بـ 6 ساعات، وكتبوا القصة كلها للناس عشان تتعلم.
+sections:
+  - h: 3 أنواع
+    md: |
+      كل واحد بيحل حاجة:
+    diagram:
+      type: table
+      title: تختار إيه؟
+      head: [النوع, إزاي, مميزاته, عيوبه]
+      rows:
+        - ["Logical", "pg_dump, mysqldump", "بيرجع على إصدار تاني، وجدول لوحده", "بطيء مع الأحجام الكبيرة"]
+        - ["Physical", "pg_basebackup, snapshot", "سريع للكبير", "نفس الإصدار، وكله أو لا شيء"]
+        - ["PITR", "Physical ومعاه سجل التغييرات", "ترجع لأي دقيقة", "محتاج إعداد وتخزين"]
+  - h: RPO و RTO
+    md: |
+      سؤالين تسألهم لصاحب الشغل:
+
+      - **RPO:** نستحمل نخسر بيانات قد إيه؟ لو ساعة، يبقى نسخة كل ساعة على الأقل.
+      - **RTO:** نستحمل نقف قد إيه؟ لو نص ساعة، والرجوع بياخد 3 ساعات، محتاج Replica أو Physical.
+
+      رقم الـ RTO بيتقاس بتجربة، مش بتخمين.
+  - h: قاعدة 3-2-1
+    md: |
+      3 نسخ، على نوعين تخزين، وواحدة بره المكان. وزودوا عليها: نسخة محدش يقدر يمسحها (Immutable)، عشان الـ Ransomware أول حاجة بيمسحها النسخ.
+  - h: pg_dump
+    md: |
+      ```bash
+      pg_dump -Fc -d shop -f shop.dump            # compressed, flexible
+      pg_restore -d shop_new --no-owner -j 4 shop.dump
+      pg_restore -d shop --data-only -t orders shop.dump
+      ```
+
+      النسخة متسقة من لحظة البداية حتى لو الناس بتكتب. وهي قاعدة واحدة بس، فالمستخدمين لوحدهم: `pg_dumpall --roles-only`.
+
+      وفي MySQL: ‏`mysqldump --single-transaction --routines shop | gzip > shop.sql.gz`. من غير `--single-transaction` ممكن يقفل الجداول.
+  - h: اختبار الرجوع
+    md: |
+      سكريبت كل أسبوع: خد آخر نسخة، رجعها في قاعدة مؤقتة، عد الصفوف، اتأكد إن أحدث صف حديث، سجل الوقت، امسح. لو أي خطوة فشلت، تنبيه.
+commands:
+  - c: pg_dump -Fc
+    ex: "pg_dump -Fc -d shop -f shop-$(date +%F).dump"
+    d: نسخة مضغوطة لقاعدة واحدة.
+  - c: pg_restore
+    ex: "pg_restore -l shop.dump | head"
+    d: "رجوع. و `-l` بتعرض محتواها من غير ما ترجع حاجة."
+  - c: mysqldump
+    ex: "mysqldump --single-transaction shop | gzip > shop.sql.gz"
+    d: نسخة MySQL من غير ما تقفل InnoDB.
+  - c: sha256sum -c
+    ex: "sha256sum shop.dump > shop.dump.sha256; sha256sum -c shop.dump.sha256"
+    d: تتأكد إن الملف متغيرش في النقل.
+lab:
+  title: امسح جدول، ورجعه
+  goal: "هتعمل نسخ دورية لقاعدة فيها 100 ألف صف، وتوقع كارثة، وترجع الجدول بس، وتكتب اختبار رجوع بيمسك النسخة الفاسدة."
+  tools: [WSL Ubuntu, PostgreSQL]
+  minutes: 30
+  steps:
+    - do: جهز القاعدة وخد نسخة.
+      cmd: |
+        sudo apt install -y postgresql >/dev/null 2>&1
+        sudo -u postgres createuser -s "$USER" 2>/dev/null; mkdir -p ~/web/bk && cd ~/web/bk
+        createdb shop; psql -q shop <<'EOF'
+        CREATE TABLE customers AS SELECT i AS id, 'user' || i AS name FROM generate_series(1, 1000) i;
+        CREATE TABLE orders AS SELECT i AS id, i % 1000 + 1 AS customer_id, i % 700 AS total, now() - (100000 - i) * interval '1 minute' AS created_at FROM generate_series(1, 100000) i;
+        ALTER TABLE orders ADD PRIMARY KEY (id);
+        EOF
+        time pg_dump -Fc -d shop -f shop.dump
+        ls -lh shop.dump | awk '{print $5}'; pg_restore -l shop.dump | grep -E "TABLE DATA|CONSTRAINT"
+      explain: "عملنا لنفسك مستخدم إدارة على قاعدة التجربة عشان نسهل. و `-l` بتوريك جواها إيه."
+      expect: الوقت والحجم، وجدولين و constraint.
+    - do: كارثة، ورجوع الجدول بس.
+      cmd: |
+        psql -q shop -c "INSERT INTO customers VALUES (1001, 'after backup')"
+        psql shop -c "DROP TABLE orders"
+        pg_restore -d shop -t orders shop.dump
+        psql -At shop -c "SELECT count(*) FROM orders" -c "SELECT count(*) FROM customers" -c "SELECT count(*) FROM pg_indexes WHERE tablename = 'orders'"
+      explain: "الطلبات رجعت، والعميل الجديد مضاعش لأننا مرجعناش القاعدة كلها. بس لاحظ: `-t` رجع الجدول من غير الـ Primary key!"
+      expect: "`100000` و `1001` و `0`."
+    - do: رجع الـ Constraint كمان.
+      cmd: |
+        pg_restore -l shop.dump | grep "orders" | grep -v "TABLE" > list.txt; cat list.txt
+        pg_restore -d shop -L list.txt shop.dump
+        psql -At shop -c "SELECT indexname FROM pg_indexes WHERE tablename = 'orders'"
+      explain: "`-L` بيرجع اللي في القايمة بس. من غير المراجعة دي كنت هتكتشف بعد أسبوع إن الموقع بطيء."
+      expect: "`orders_pkey`"
+    - do: اكتب اختبار رجوع.
+      cmd: |
+        cat > verify.sh <<'EOF'
+        #!/usr/bin/env bash
+        # verify.sh FILE: restores a backup into a scratch database and checks it
+        set -euo pipefail
+        db="restore_check_$$"; start=$SECONDS
+        trap 'dropdb --if-exists "$db"' EXIT
+        createdb "$db"
+        pg_restore -d "$db" --no-owner --exit-on-error "$1"
+        rows=$(psql -At "$db" -c "SELECT count(*) FROM orders")
+        age=$(psql -At "$db" -c "SELECT floor(extract(epoch FROM now() - max(created_at)) / 3600) FROM orders")
+        (( rows >= 50000 )) || { echo "BAD: only $rows orders"; exit 1; }
+        (( age <= 24 )) || { echo "BAD: newest order is ${age}h old"; exit 1; }
+        echo "GOOD: $rows orders, newest ${age}h old, restored in $((SECONDS - start))s"
+        EOF
+        chmod +x verify.sh && ./verify.sh shop.dump
+      explain: "بيقيس الـ RTO الحقيقي كمان. و trap بيمسح القاعدة المؤقتة في كل الأحوال."
+      expect: "`GOOD: 100000 orders`"
+    - do: جرب نسخ وحشة.
+      cmd: |
+        head -c 200000 shop.dump > cut.dump; ./verify.sh cut.dump 2>&1 | tail -1; echo "exit ${PIPESTATUS[0]}"
+        psql -q shop -c "DELETE FROM orders WHERE id > 100"; pg_dump -Fc shop -f empty.dump
+        ./verify.sh empty.dump; echo "exit $?"
+        psql -Atl | grep -c restore_check
+      explain: "الأول ملف مقطوع، والتاني نسخة سليمة تقنيًا بس البيانات نفسها ناقصة. الاتنين اتمسكوا، ومفيش قواعد مؤقتة فاضلة."
+      expect: "خطأ و exit غير صفر، وبعدها `BAD: only 100 orders` و `exit 1`، وبعدها `0`."
+  verify: "اكتب RPO و RTO لمشروع عندك، وقدامهم: كل قد إيه النسخة، وبتتخزن فين، وآخر مرة جربت الرجوع."
+  troubleshooting:
+    - p: "`pg_dump: error: server version mismatch`"
+      s: "pg_dump لازم يبقى بنفس إصدار السيرفر أو أحدث."
+    - p: "`pg_restore: error: input file appears to be a text format dump`"
+      s: "النسخة معمولة من غير `-Fc`. رجعها بـ `psql -d db -f file.sql`."
+  extra: "اعمل Timer يومي بيعمل نسخة، وواحد أسبوعي بيشغل verify.sh، بنفس شكل درس أتمتة Bash."
+  cleanup: |
+    ```Ubuntu
+    dropdb shop; rm -r ~/web/bk
+    sudo -u postgres dropuser "$USER"
+    ```
+mistakes:
+  - m: "النسخة على نفس سيرفر القاعدة."
+    fix: "نفس الـ Disk ونفس الحريق. ابعتها بره وبمستخدم يكتب وميمسحش."
+  - m: "`pg_dump | gzip > file` من غير `pipefail`."
+    fix: "لو pg_dump فشل هيطلع ملف فاضي والسكريبت يقول نجحت."
+  - m: مراجعة إن الملف موجود بس.
+    fix: رجعه وعد الصفوف.
+summary:
+  - Logical للمرونة، و Physical و PITR للكبير.
+  - "RPO بيحدد كل قد إيه، و RTO بيحدد الطريقة."
+  - "3-2-1، ونسخة محدش يمسحها."
+  - نسخة متجربتش مش نسخة.
+terms:
+  - { t: Logical Backup, ar: "نسخة من البيانات كأوامر أو صفوف." }
+  - { t: Physical Backup, ar: "نسخة من ملفات القاعدة نفسها." }
+  - { t: PITR, ar: "الرجوع لأي لحظة باستخدام سجل التغييرات." }
+  - { t: WAL, ar: "سجل PostgreSQL لكل تغيير قبل ما يتكتب." }
+  - { t: RPO / RTO, ar: "أقصى بيانات تخسرها، وأقصى وقت توقف." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: الشركة تستحمل تخسر 15 دقيقة بيانات بالكتير. ده اسمه؟
+    options: [RPO, RTO, WAL, SLA]
+    explain: يبقى نسخة يومية مش كفاية، محتاج PITR.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: قاعدة 2 تيرا، والرجوع لازم في أقل من ساعة. الأنسب؟
+    options: [Physical أو Replica, pg_dump يومي, تصدير CSV, مفيش حل]
+    explain: pg_restore على 2 تيرا هياخد ساعات طويلة.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: حد مسح جدول واحد من ساعة، والباقي اتغير من ساعتها. ترجع إزاي؟
+    options: ["`pg_restore -t` للجدول، وبعدها الـ Indexes", القاعدة كلها, من الـ Replica, مينفعش]
+    explain: رجوع القاعدة كلها هيضيع شغل ساعة في باقي الجداول.
+  - kind: tf
+    level: 1
+    ref: 4
+    q: لو سكريبت النسخ بيخلص بـ exit 0 كل يوم، يبقى النسخ سليمة.
+    answer: false
+    explain: الدليل الوحيد رجوع ناجح.
+  - kind: bug
+    level: 3
+    ref: 3
+    q: الخطر في السكريبت ده؟
+    code: |
+      #!/bin/bash
+      pg_dump shop | gzip > /backup/shop.sql.gz
+      echo "backup ok"
+    options: [لو pg_dump فشل محدش هيعرف, gzip بيضيع بيانات, الاسم طويل, ناقص sudo]
+    explain: "`set -euo pipefail`، وراجع الحجم، واسم فيه تاريخ."
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: ليه نسخة Immutable؟
+    options: [محدش يقدر يمسحها حتى لو اخترق السيرفر, أسرع, أصغر, أرخص]
+    explain: زي S3 Object Lock.
+  - kind: command
+    level: 2
+    ref: 3
+    q: "اعمل نسخة مضغوطة بصيغة custom من قاعدة `shop` في ملف `shop.dump`."
+    accept: ["pg_dump -Fc -d shop -f shop.dump", "pg_dump -Fc shop -f shop.dump", "pg_dump -Fc shop > shop.dump", "pg_dump -Fc -d shop > shop.dump"]
+    explain: وترجع بـ pg_restore.
+  - kind: order
+    level: 1
+    ref: 4
+    q: رتب اختبار الرجوع.
+    items: [خد آخر نسخة, اعمل قاعدة مؤقتة, رجع فيها, عد وراجع التاريخ, امسح المؤقتة]
+    explain: وسجل الوقت، ده الـ RTO.
+exercise:
+  q: "اكتب سياسة نسخ لقاعدة متجر 50 جيجا: ‏RPO ‏15 دقيقة، و RTO ساعة، والميزانية محدودة."
+  answer: |
+    - Physical backup كل يوم الساعة 3، ومعاه أرشفة WAL كل دقايق (PITR). أدوات زي pgBackRest أو WAL-G بتعملها، أو القاعدة المُدارة على الـ Cloud بتعملها لوحدها.
+    - التخزين: Object storage في منطقة تانية، مشفر، بـ Object lock لـ 14 يوم.
+    - الاحتفاظ: 14 يوم، ونسخة شهرية لسنة.
+    - اختبار رجوع أوتوماتيك كل أسبوع بيقيس الوقت، وتنبيه لو عدى 45 دقيقة.
+    - `pg_dump` أسبوعي زيادة، عشان الرجوع لجدول واحد أو إصدار تاني.
+sources:
+  - { t: "PostgreSQL: Backup and Restore", url: "https://www.postgresql.org/docs/current/backup.html" }
+  - { t: "GitLab: Postmortem of database outage of January 31", url: "https://about.gitlab.com/blog/postmortem-of-database-outage-of-january-31/" }

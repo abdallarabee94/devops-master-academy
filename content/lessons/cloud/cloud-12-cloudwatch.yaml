@@ -1,0 +1,257 @@
+id: cloud-12
+course: aws
+title: "CloudWatch: عينك على AWS"
+en: AWS CloudWatch
+level: intermediate
+minutes: 25
+topics: [AWS CloudWatch]
+prereqs: [cloud-11]
+objectives:
+  - تفرق بين Metrics و Logs و Alarms
+  - تبعت Metric من تطبيقك
+  - تعمل Alarm مش بيزعج
+  - تدور في الـ Logs بسرعة
+simple: |
+  لوحة عدادات العربية (Metrics)، والصندوق الأسود (Logs)، ولمبة الزيت (Alarm). العداد بيقولك فيه حاجة، والصندوق بيقولك ليه.
+why: |
+  كل خدمة على AWS بتبعت أرقامها هنا لوحدها. ومن غير Alarm، أول حد هيعرف إن الموقع واقع هو العميل.
+where: |
+  - أي عطل على AWS.
+  - قرار تكبير أو تصغير.
+  - تشغيل Auto Scaling.
+example: |
+  الذاكرة على سيرفر اتملت والتطبيق وقع، ومفيش ولا Metric بينبه. السبب: EC2 مش بيبعت الذاكرة ولا مساحة الـ Disk افتراضيًا، لأن AWS مش شايفة جوه السيرفر. لازم **CloudWatch Agent**.
+sections:
+  - h: Metrics
+    md: |
+      رقم ليه: Namespace (زي `AWS/EC2`)، واسم، و **Dimensions** (أنهي سيرفر)، ووقت.
+
+      وبتختار:
+
+      - **Statistic:** متوسط، أقصى، مجموع، أو Percentile زي `p99`.
+      - **Period:** كل قد إيه.
+
+      > المتوسط بيكدب. 99 طلب سريع وواحد 10 ثواني، المتوسط شكله تمام. استخدم `p95` أو `p99` لأوقات الرد.
+  - h: إيه اللي بييجي لوحده؟
+    md: |
+      الناقص هو اللي بيوقعك:
+    diagram:
+      type: table
+      title: راقب دول
+      head: [الخدمة, أهم الأرقام, مش موجود لوحده]
+      rows:
+        - ["EC2", "CPUUtilization, StatusCheckFailed", "الذاكرة ومساحة الـ Disk"]
+        - ["ALB", "TargetResponseTime, HTTPCode_Target_5XX, HealthyHostCount", ""]
+        - ["RDS", "FreeStorageSpace, DatabaseConnections, CPUCreditBalance", ""]
+        - ["Lambda", "Errors, Duration, Throttles", ""]
+        - ["تطبيقك", "كل حاجة أنت بتبعتها", "كل حاجة"]
+  - h: Alarm مش بيزعج
+    md: |
+      - `3 من آخر 5 دقايق` بدل دقيقة واحدة.
+      - على حاجة **المستخدم حاسس بيها**: أخطاء ووقت رد. مش CPU لوحده.
+      - `treat-missing-data`: لو الأرقام وقفت خالص ده معناه إيه؟ للـ Heartbeat خليها `breaching`.
+      - كل Alarm ليه إجراء مكتوب. لو الرد "تجاهلها"، امسحها.
+  - h: Logs
+    md: |
+      **Log group** لكل تطبيق، وجواه Streams. و **Logs Insights** بيسأل بلغة قريبة من SQL:
+
+      ```text
+      fields @timestamp, @message
+      | filter level = "ERROR"
+      | stats count() as n by path
+      | sort n desc | limit 10
+      ```
+
+      اكتب Logs بـ JSON وهيفهم الحقول لوحده. وحدد **Retention** لكل group: الافتراضي للأبد، وبتدفع عليه.
+  - h: وغيره؟
+    md: |
+      **CloudTrail:** مين عمل إيه على الحساب. مش نفس الحاجة: CloudWatch بيراقب الأنظمة، و CloudTrail بيراقب الناس.
+
+      وفي مرحلة المراقبة هتاخد Prometheus و Grafana، والمبادئ هي هي.
+commands:
+  - c: aws cloudwatch put-metric-data
+    ex: "aws cloudwatch put-metric-data --namespace Shop --metric-name Orders --value 1 --unit Count"
+    d: رقم من عندك.
+  - c: aws cloudwatch put-metric-alarm
+    d: بيعمل أو يعدل Alarm.
+  - c: aws logs tail
+    ex: "aws logs tail /shop/api --since 30m --filter-pattern ERROR"
+    d: آخر السطور وفيها كلمة.
+  - c: aws logs put-retention-policy
+    ex: aws logs put-retention-policy --log-group-name /shop/api --retention-in-days 30
+    d: مدة الاحتفاظ. اعملها لكل group.
+lab:
+  title: من سطر Log لتنبيه
+  goal: "هتبعت Metrics من تطبيق، وتحس بفرق المتوسط والـ p99، وتبعت Logs بـ JSON، وتعمل Alarm وتشغله."
+  tools: [WSL Ubuntu, moto, AWS CLI, Python 3]
+  needs: ["المعمل من درس cloud-01"]
+  minutes: 30
+  steps:
+    - do: ابعت أوقات رد، وقارن الأرقام.
+      cmd: |
+        source ~/aws-lab/on.sh; mkdir -p ~/cloud/cw && cd ~/cloud/cw
+        cat > send.py <<'EOF'
+        import random
+
+        import boto3
+
+        random.seed(1)
+        times = [random.uniform(40, 120) for _ in range(970)] + [random.uniform(4000, 9000) for _ in range(30)]
+        cw = boto3.client("cloudwatch")
+        for i in range(0, len(times), 100):
+            cw.put_metric_data(Namespace="Shop", MetricData=[
+                {"MetricName": "ResponseTime", "Unit": "Milliseconds", "Value": t, "Dimensions": [{"Name": "Path", "Value": "/checkout"}]} for t in times[i:i + 100]])
+        times.sort()
+        print(f"average {sum(times) / len(times):6.0f} ms")
+        for p in (50, 95, 99):
+            print(f"p{p}     {times[int(len(times) * p / 100)]:6.0f} ms")
+        EOF
+        python3 send.py
+        aws cloudwatch get-metric-statistics --namespace Shop --metric-name ResponseTime --dimensions Name=Path,Value=/checkout \
+          --start-time "$(date -u -d '-1 hour' +%FT%TZ)" --end-time "$(date -u -d '+1 minute' +%FT%TZ)" --period 3600 --statistics Average Maximum SampleCount \
+          --query 'Datapoints[0].[SampleCount,Average,Maximum]' --output text
+      explain: "3% من الناس بيستنوا 4 لـ 9 ثواني في صفحة الدفع. المتوسط مش مبين، و p95 كمان مش مبين، و p99 صرخ."
+      expect: "متوسط حوالي 270، و p95 حوالي 118، و p99 بالآلاف."
+    - do: ابعت Logs بـ JSON.
+      cmd: |
+        aws logs create-log-group --log-group-name /shop/api; aws logs create-log-stream --log-group-name /shop/api --log-stream-name web01
+        aws logs put-retention-policy --log-group-name /shop/api --retention-in-days 30
+        cat > logs.py <<'EOF'
+        import json
+        import time
+
+        import boto3
+
+        now = int(time.time() * 1000)
+        rows = [("INFO", "/", 200), ("ERROR", "/checkout", 502), ("INFO", "/cart", 200), ("ERROR", "/checkout", 502), ("ERROR", "/login", 500)]
+        boto3.client("logs").put_log_events(logGroupName="/shop/api", logStreamName="web01", logEvents=[
+            {"timestamp": now + i, "message": json.dumps({"level": l, "path": p, "status": s, "rid": f"r{i}"})} for i, (l, p, s) in enumerate(rows)])
+        EOF
+        python3 logs.py
+        aws logs filter-log-events --log-group-name /shop/api --filter-pattern ERROR --query 'events[].message' --output text | tr '\t' '\n' | jq -r .path | sort | uniq -c
+        aws logs describe-log-groups --query 'logGroups[].[logGroupName,retentionInDays]' --output text
+      explain: "نفس تركيبة `sort | uniq -c` من درس معالجة الملفات. على الحقيقي Logs Insights بيعملها في الموقع."
+      expect: "`2 /checkout` و `1 /login`، و `/shop/api 30`."
+    - do: اعمل Alarm.
+      cmd: |
+        topic=$(aws sns create-topic --name oncall --query TopicArn --output text)
+        aws cloudwatch put-metric-alarm --alarm-name checkout-slow \
+          --alarm-description "checkout p99 is over 2s. Runbook: check db connections, then last deploy" \
+          --namespace Shop --metric-name ResponseTime --dimensions Name=Path,Value=/checkout --extended-statistic p99 \
+          --period 60 --evaluation-periods 5 --datapoints-to-alarm 3 --threshold 2000 --comparison-operator GreaterThanThreshold \
+          --treat-missing-data notBreaching --alarm-actions "$topic" --ok-actions "$topic"
+        aws cloudwatch describe-alarms --alarm-names checkout-slow --query 'MetricAlarms[0].[AlarmName,StateValue,DatapointsToAlarm,EvaluationPeriods,ExtendedStatistic]' --output text
+      explain: "3 من 5 دقايق على p99. والوصف فيه أول خطوتين، عشان اللي هيصحى 3 الفجر ميبدأش من الصفر."
+      expect: "`checkout-slow` و `3 5 p99`."
+    - do: جرب الـ Alarm من غير ما تستنى عطل.
+      cmd: |
+        aws cloudwatch set-alarm-state --alarm-name checkout-slow --state-value ALARM --state-reason "drill"
+        aws cloudwatch describe-alarms --state-value ALARM --query 'MetricAlarms[].[AlarmName,StateReason]' --output text
+        aws cloudwatch set-alarm-state --alarm-name checkout-slow --state-value OK --state-reason "drill over"
+      explain: "على الحقيقي ده بيبعت الإشعار فعلًا. تنبيه متجربش زي نسخة احتياطية متجربتش."
+      expect: "`checkout-slow drill`"
+    - do: لاقي Log groups من غير مدة احتفاظ.
+      cmd: |
+        aws logs create-log-group --log-group-name /aws/lambda/forgotten
+        aws logs describe-log-groups --query 'logGroups[?!retentionInDays].logGroupName' --output text | tr '\t' '\n' | while read -r g; do
+          echo "fixing $g"; aws logs put-retention-policy --log-group-name "$g" --retention-in-days 30
+        done
+        aws logs describe-log-groups --query 'length(logGroups[?!retentionInDays])'
+      explain: "كل Lambda بتعمل group للأبد. السكريبت ده بيوفر من غير أي مخاطرة تقريبًا."
+      expect: "`fixing /aws/lambda/forgotten` وبعدها `0`."
+  verify: "اختار 4 Alarms بس لمتجر على ALB و EC2 و RDS. لو مش هتقدر تختار غير واحد، يبقى إيه؟"
+  troubleshooting:
+    - p: "الـ Alarm حالته `INSUFFICIENT_DATA`."
+      s: "الـ Dimensions مش مطابقة بالحرف، أو لسه مفيش أرقام في الفترة."
+    - p: مفيش Metric للذاكرة على EC2.
+      s: "سطب CloudWatch Agent، والـ Role محتاجة `CloudWatchAgentServerPolicy`."
+  extra: "اعمل Metric filter بيحول كل سطر `ERROR` لرقم، وحط عليه Alarm: `aws logs put-metric-filter`."
+  cleanup: |
+    ```Ubuntu
+    pkill -f moto_server; rm -r ~/cloud/cw
+    ```
+  cost: |
+    على الحقيقي الأرقام الأساسية للخدمات مجانية. اللي بفلوس: كل Custom metric في الشهر (وكل تركيبة Dimensions بتتحسب واحدة)، وكل جيجا Logs داخلة، والتخزين، وكل Alarm فوق الحد المجاني.
+
+    الغلطة الغالية: Dimension فيها رقم المستخدم. 100 ألف مستخدم يبقوا 100 ألف Metric.
+mistakes:
+  - m: "Alarm على CPU ‏80% لكل سيرفر."
+    fix: "الـ CPU العالي مش مشكلة لو الناس مبسوطة. راقب الأخطاء والوقت."
+  - m: Logs للأبد.
+    fix: Retention من أول يوم.
+  - m: "`user_id` كـ Dimension."
+    fix: في الـ Log مش في الـ Metric.
+summary:
+  - Metric يقول فيه حاجة، و Log يقول ليه.
+  - "p99 مش المتوسط."
+  - "M من N، وإجراء مكتوب."
+  - الذاكرة والـ Disk محتاجين Agent.
+terms:
+  - { t: Metric, ar: "رقم بيتقاس مع الوقت." }
+  - { t: Dimension, ar: "صفة بتفرق رقم عن رقم، زي اسم السيرفر." }
+  - { t: Percentile, ar: "p99: ‏99% من الطلبات أسرع من الرقم ده." }
+  - { t: Retention, ar: "مدة الاحتفاظ بالبيانات." }
+  - { t: CloudTrail, ar: "سجل كل عملية على الحساب ومين عملها." }
+quiz:
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: عاوز تنبيه على ذاكرة EC2 ومش لاقي الـ Metric. ليه؟
+    options: [محتاج CloudWatch Agent, الـ Region غلط دايمًا, السيرفر صغير, لازم تدفع]
+    explain: AWS شايفة الجهاز من بره بس.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: أنهي رقم بيوضح تجربة أبطأ المستخدمين؟
+    options: [p99, المتوسط, الأقل, العدد]
+    explain: المتوسط بيخبيهم.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: Alarm بيشتغل ويطفي 20 مرة في اليوم. تعدل إيه؟
+    options: [datapoints-to-alarm زي 3 من 5, تمسح كل الـ Alarms, Period ثانية, تزود الإيميلات]
+    explain: بيتجاهل اللحظات.
+  - kind: mcq
+    level: 1
+    ref: 4
+    q: مين مسح الـ bucket؟ تبص فين؟
+    options: [CloudTrail, CloudWatch Metrics, Route 53, S3 نفسه]
+    explain: سجل العمليات والأشخاص.
+  - kind: tf
+    level: 1
+    ref: 3
+    q: الاحتفاظ الافتراضي للـ Log group ‏30 يوم.
+    answer: false
+    explain: للأبد، لحد ما تحدد.
+  - kind: mcq
+    level: 3
+    ref: 2
+    q: "Heartbeat بيبعت 1 كل دقيقة. لو السكريبت مات، treat-missing-data لازم تبقى؟"
+    options: [breaching, notBreaching, ignore, missing]
+    explain: غياب الرقم هو المشكلة نفسها.
+  - kind: command
+    level: 2
+    ref: 3
+    q: "تابع سطور `/shop/api` لحظة بلحظة."
+    accept: ["aws logs tail /shop/api --follow", "aws logs tail --follow /shop/api"]
+    explain: "زي `tail -f`."
+  - kind: scenario
+    level: 3
+    ref: 0
+    q: "فاتورة CloudWatch انفجرت بعد نسخة جديدة بتبعت Metric فيه `order_id`. ليه؟"
+    options: [كل قيمة Dimension بتبقى Metric جديدة, الـ Logs كبيرة, Alarm زيادة, الـ Region]
+    explain: اسمها High cardinality.
+exercise:
+  q: "اكتب استعلام Logs Insights: لكل path، عدد الأخطاء 5xx ومتوسط ووقت p95، من الأسوأ."
+  answer: |
+    ```text
+    filter status >= 500 or duration_ms >= 0
+    | stats sum(status >= 500) as errors, avg(duration_ms) as avg_ms, pct(duration_ms, 95) as p95 by path
+    | sort errors desc, p95 desc
+    | limit 20
+    ```
+
+    بيفترض إن كل سطر JSON فيه `status` و `duration_ms` و `path`. ده سبب كفاية تكتب Logs بـ JSON.
+sources:
+  - { t: "Amazon CloudWatch User Guide", url: "https://docs.aws.amazon.com/AmazonCloudWatch/latest/monitoring/" }
+  - { t: "CloudWatch Logs Insights syntax", url: "https://docs.aws.amazon.com/AmazonCloudWatch/latest/logs/CWL_QuerySyntax.html" }

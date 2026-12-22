@@ -1,0 +1,230 @@
+id: git-05
+title: الدمج والـ Conflicts من غير توتر
+en: Merging and conflicts
+level: intermediate
+minutes: 25
+topics: [Merge, Merge Conflicts]
+prereqs: [git-04]
+objectives:
+  - تفرق بين Fast-forward و Merge Commit
+  - تقرا علامات الـ Conflict وتحلها صح
+  - ترجع من دمج غلط
+  - تقلل الـ Conflicts من الأساس
+simple: |
+  أنت وصاحبك أخدتم نفس الجواب وكل واحد عدل نسخته. لو أنت عدلت أول سطر وهو عدل آخر سطر، سهل تتجمع. ولو الاتنين عدلتوا **نفس السطر** بكلام مختلف، لازم بني آدم يقرر.
+
+  الـ Conflict مش خطأ. هو Git بيقولك: "دي محتاجة قرارك".
+why: |
+  الـ Conflict هيحصلك في أول أسبوع شغل. اللي مش فاهمه بيختار نسخته وخلاص، وبيمسح شغل زميله من غير ما ياخد باله. واللي فاهمه بيخلصه في دقيقتين.
+where: |
+  - دخول أي ميزة لـ main.
+  - تحديث فرعك بآخر شغل الفريق.
+  - ملفات بيعدلها ناس كتير زي الإعدادات و package-lock.
+example: |
+  اتنين غيروا إصدار نفس الـ Image في ملف Kubernetes. واحد حل الـ Conflict باختيار نسخته من غير ما يبص، ورجع الإنتاج لإصدار قديم فيه ثغرة. لو كان سأل "الاتنين عاوزين إيه؟" كان خد الأحدث.
+sections:
+  - h: نوعين من الدمج
+    md: |
+      **Fast-forward:** لو main متحركش من ساعة ما اتفرعت، Git بيحرك الإشارة قدام وخلاص. مفيش Commit جديد.
+
+      **Merge Commit:** لو الاتنين اتحركوا، Git بيعمل Commit ليه أبين بيجمعهم.
+    diagram:
+      type: tree
+      title: بعد Merge Commit
+      text: |
+        A---B---C-------M   main
+             \         /
+              D-------E     feature
+  - h: امتى يحصل Conflict؟
+    md: |
+      Git بيقارن الفرعين بالأصل المشترك. لو سطر اتغير في ناحية واحدة بس، بياخد التغيير. لو اتغير في الناحيتين بشكل مختلف، بيقف ويسألك.
+
+      وكمان لو واحد مسح ملف والتاني عدله.
+
+      > Git بيفهم السطور مش المعنى. ممكن الدمج ينجح والكود يتكسر، لو واحد غير اسم Function والتاني استخدم الاسم القديم في ملف تاني. عشان كده الاختبارات بتشتغل بعد الدمج.
+  - h: اقرا العلامات
+    md: |
+      ```
+      <<<<<<< HEAD
+      replicas: 3
+      =======
+      replicas: 5
+      >>>>>>> feature/scale
+      ```
+
+      - من `<<<<<<<` لـ `=======` اللي عندك في الفرع الحالي.
+      - من `=======` لـ `>>>>>>>` اللي جاي من الفرع التاني.
+
+      الحل: اكتب الشكل النهائي الصح، ممكن الأول أو التاني أو خليط، وامسح السطور التلاتة.
+  - h: الخطوات
+    md: |
+      1. `git status` يقولك أنهي ملفات.
+      2. افتح كل ملف وحل كل مكان.
+      3. `git add` للملف.
+      4. `git commit` يكمل الدمج.
+
+      اتلخبطت؟ `git merge --abort` بيرجعك لقبل ما تبدأ بالظبط.
+
+      عاوز نسخة كاملة من ناحية: `git restore --ours FILE` أو `--theirs FILE`. مناسب لملفات زي الصور، ومع الكود لأ.
+  - h: إزاي تقللها
+    md: |
+      - فروع قصيرة، يوم أو اتنين.
+      - هات آخر main كل يوم في فرعك.
+      - متعملش تنسيق للملف كله في نفس Commit الميزة.
+      - اتفقوا مين شغال على إيه.
+commands:
+  - c: git merge
+    ex: git merge feature/login
+    d: بيدخل الفرع ده في الفرع اللي أنت واقف عليه.
+  - c: git merge --no-ff
+    ex: git merge --no-ff feature/login
+    d: بيعمل Merge Commit حتى لو ينفع Fast-forward، عشان التاريخ يبين إنها ميزة.
+  - c: git merge --abort
+    d: بيلغي دمج واقف في النص.
+  - c: git diff --name-only --diff-filter=U
+    d: الملفات اللي لسه فيها Conflict.
+lab:
+  title: اعمل Conflict بإيدك وحله
+  goal: هتدمج مرة بسهولة، ومرة بـ Conflict حقيقي في ملف Kubernetes، وتلغي وتعيد.
+  tools: [WSL Ubuntu]
+  minutes: 25
+  steps:
+    - do: جهز مشروع فيه ملف نشر.
+      cmd: |
+        mkdir -p ~/merge && cd ~/merge && git init -q
+        printf 'name: shop\nimage: shop:1.0\nreplicas: 2\nport: 80\n' > deploy.yaml
+        git add . && git commit -qm "First deploy file"
+      explain: 4 سطور كفاية عشان نشوف كل الحالات.
+    - do: دمج سهل، Fast-forward.
+      cmd: |
+        git switch -qc docs && echo "# Shop" > README.md && git add . && git commit -qm "Add README"
+        git switch -q main && git merge docs
+      explain: main متحركش، فالإشارة اتحركت بس.
+      expect: "`Fast-forward`"
+    - do: فرعين عدلوا سطور مختلفة.
+      cmd: |
+        git switch -qc port && sed -i 's/port: 80/port: 8080/' deploy.yaml && git commit -qam "Change the port"
+        git switch -q main && sed -i 's/name: shop/name: academy-shop/' deploy.yaml && git commit -qam "Rename the app"
+        git merge --no-edit port; cat deploy.yaml
+      explain: "الاتنين في نفس الملف بس في سطور بعيدة، فـ Git جمعهم لوحده."
+      expect: "`Merge made by the 'ort' strategy`، والملف فيه الاسم الجديد والبورت الجديد."
+    - do: دلوقتي نفس السطر من الناحيتين.
+      cmd: |
+        git switch -qc scale && sed -i 's/replicas: 2/replicas: 5/' deploy.yaml && git commit -qam "Scale to 5 for the sale"
+        git switch -q main && sed -i 's/replicas: 2/replicas: 3/' deploy.yaml && git commit -qam "Run 3 replicas"
+        git merge scale
+        cat deploy.yaml
+      explain: محدش غلط. الاتنين ليهم سبب، وأنت اللي هتقرر.
+      expect: "`CONFLICT (content): Merge conflict in deploy.yaml`، والعلامات جوه الملف."
+    - do: اسأل Git كل ناحية كانت عاوزة إيه، وبعدها الغي.
+      cmd: |
+        git status -s
+        git log --oneline --merge
+        git merge --abort && git status -s && grep replicas deploy.yaml
+      explain: "`--merge` بيعرض الـ Commits اللي عملت التعارض، ومن رسايلهم تفهم السبب. و `UU` معناها الناحيتين عدلوا."
+      expect: "`UU deploy.yaml`، ورسالتين، وبعد الإلغاء `replicas: 3`."
+    - do: ادمج تاني وحل صح.
+      cmd: |
+        git merge scale > /dev/null
+        sed -i '/^<<<<<<<\|^=======\|^>>>>>>>/d; /replicas: 3/d' deploy.yaml
+        cat deploy.yaml
+        git add deploy.yaml && git commit -qm "Merge scale: keep 5 replicas for the sale"
+        git log --oneline --graph | head -n 6
+      explain: "استخدمنا `sed` عشان الأمر يتنسخ. في الحقيقة هتفتح الملف في VS Code وتختار بعينك."
+      expect: "`replicas: 5` ومفيش أي علامات، والشكل فيه خطين اتجمعوا."
+  verify: "شغل `grep -rn '<<<<<<<' .` ومفيش نتيجة. وقول ليه اخترنا 5 مش 3."
+  troubleshooting:
+    - p: "عملت Commit والعلامات لسه في الملف."
+      s: "صلح الملف واعمل Commit جديد، ولو لسه مبعتوش `--amend`. وعود نفسك على grep قبل الحفظ."
+    - p: "`error: Merging is not possible because you have unmerged files`"
+      s: "فيه دمج قديم واقف. كمله أو `git merge --abort`."
+  extra: "افتح نفس الـ Conflict في VS Code وجرب أزرار Accept Current و Accept Incoming و Accept Both."
+  cleanup: |
+    ```Ubuntu
+    rm -rf ~/merge
+    ```
+mistakes:
+  - m: تختار نسختك دايمًا عشان تخلص.
+    fix: "اقرا رسالة الـ Commit التاني، ولو مش واضح اسأل صاحبه."
+  - m: تحل الـ Conflict ومتشغلش الاختبارات.
+    fix: "الدمج الناجح مش معناه كود شغال. جرب قبل الـ push."
+summary:
+  - Fast-forward بيحرك الإشارة، و Merge Commit بيجمع خطين.
+  - Conflict يعني نفس السطر اتغير من الناحيتين.
+  - اكتب الشكل النهائي، وامسح العلامات، و add، و commit.
+  - "`git merge --abort` مخرج آمن."
+terms:
+  - { t: Fast-forward, ar: "دمج بتحريك الإشارة بس." }
+  - { t: Conflict, ar: "تعارض محتاج قرار بني آدم." }
+  - { t: Ours / Theirs, ar: "نسختك الحالية / النسخة الجاية." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: امتى الدمج يبقى Fast-forward؟
+    options: [لما الفرع الأساسي متحركش من ساعة التفرع, لما الملفات صغيرة, لما فيه Conflict, دايمًا]
+    explain: مفيش حاجة تتجمع، فالإشارة بتتحرك.
+  - kind: code
+    level: 1
+    ref: 2
+    q: "أنت على main. السطر `timeout: 30` جاي منين؟"
+    code: |
+      <<<<<<< HEAD
+      timeout: 60
+      =======
+      timeout: 30
+      >>>>>>> fix/timeout
+    options: ["من الفرع `fix/timeout`", من main, من الأصل المشترك, من GitHub]
+    explain: اللي تحت علامة يساوي جاي من الفرع اللي بيدخل.
+  - kind: order
+    level: 1
+    ref: 3
+    q: رتب حل الـ Conflict.
+    items: [git status, عدل الملف وامسح العلامات, git add, git commit]
+    explain: الـ add بيقول لـ Git إنك خلصت الملف ده.
+  - kind: command
+    level: 1
+    ref: 3
+    q: اتلخبطت في نص الدمج وعاوز ترجع لقبله. اكتب الأمر.
+    accept: ["git merge --abort"]
+    explain: بيرجع كل حاجة زي ما كانت قبل merge.
+  - kind: tf
+    level: 2
+    ref: 1
+    q: لو الدمج عدى من غير Conflict يبقى الكود أكيد شغال.
+    answer: false
+    explain: Git بيقارن سطور مش معنى.
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: فريقك بيقعد نص يوم كل أسبوع في Conflicts. أكتر حاجة هتفرق؟
+    options: [فروع أقصر وتدخل أسرع, شاشات أكبر, تغيير Git لنظام تاني, كل واحد يشتغل على main]
+    explain: كل ما الفرع يطول، الاختلاف بيكبر.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: "Conflict في `package-lock.json` بآلاف السطور. الأنسب؟"
+    options: ["تحل `package.json` وتعيد توليد الـ lock بـ `npm install`", تحله سطر سطر, تمسح المشروع, تختار ours وخلاص]
+    explain: ملف متولد، فبنولده من مصدره.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: "ليه فرق بتستخدم `--no-ff`؟"
+    options: [عشان التاريخ يبين إن دي ميزة كاملة ويسهل رجوعها مرة واحدة, أسرع, بيمنع الـ Conflicts, بيمسح الفرع]
+    explain: "`git revert -m 1 ID` بيرجع الميزة كلها."
+exercise:
+  q: "سيناريو: اتنين عدلوا نفس ملف Nginx، واحد غير `worker_connections` لـ 2048 عشان الضغط، والتاني لـ 512 عشان السيرفر صغير. اكتب هتقرر إزاي، والملف النهائي، ورسالة الـ Commit."
+  hint: "مش سؤال Git، سؤال عن السبب."
+  answer: |
+    الأول أعرف السببين من `git log --merge`. الاتنين صح في مكان مختلف: 2048 للإنتاج، و 512 لسيرفر التجربة.
+
+    الحل الأحسن مش رقم في النص. خلي القيمة متغير لكل بيئة، أو ملفين إعداد. لو لازم قرار دلوقتي: 2048، لأن الملف ده بتاع الإنتاج.
+
+    ```
+    Merge tuning: keep 2048 connections for production
+
+    The 512 value was for the staging server. It moves to
+    staging.conf in the next commit.
+    ```
+sources:
+  - { t: "Pro Git: Basic Branching and Merging", url: "https://git-scm.com/book/en/v2/Git-Branching-Basic-Branching-and-Merging" }

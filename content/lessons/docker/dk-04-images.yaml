@@ -1,0 +1,211 @@
+id: dk-04
+title: الـ Images والـ Layers والـ Tags
+en: Docker images
+level: beginner
+minutes: 25
+topics: [Docker Images]
+objectives:
+  - تفهم الطبقات وليه التنزيل التاني أسرع
+  - تختار Tag مناسب وتعرف مشكلة latest
+  - تفرق بين Tag و Digest
+  - تنضف المساحة من غير ما تمسح حاجة مهمة
+simple: |
+  الـ Image زي **ساندوتش من طبقات**: عيش، وبعده جبنة، وبعده خيار. كل طبقة محفوظة لوحدها. لو 10 ساندوتشات على نفس العيش، بنخزن العيش مرة واحدة.
+why: |
+  أول ما تفهم الطبقات هتعرف ليه الـ Build بياخد دقيقة أو ثانية، وليه الهارد بيتملي، وليه Image واحدة 80 ميجا والتانية جيجا وهي نفس التطبيق.
+where: |
+  - اختيار الـ Base Image لأي Dockerfile.
+  - تثبيت الإصدارات في الإنتاج.
+  - سرعة CI/CD.
+example: |
+  فريق كان بينشر بـ `node:latest`. صباح يوم عادي النسخة الأساسية اتغيرت لإصدار كبير جديد والـ Build وقع من غير ما حد يلمس الكود. ثبتوا الإصدار وبقى التحديث قرار بياخدوه، مش مفاجأة.
+sections:
+  - h: الاسم الكامل
+    md: |
+      `docker.io/library/nginx:1.30-alpine`
+
+      - `docker.io` الـ Registry. لو مكتبتوش بيبقى Docker Hub.
+      - `library` صاحب الـ Image. و library معناها رسمية. صورتك أنت هتبقى `username/app`.
+      - `nginx` الاسم.
+      - `1.30-alpine` الـ **Tag**. لو سبته بيبقى `latest`.
+
+      > `latest` مجرد اسم، مش معناه الأحدث فعلًا ولا ثابت. اللي عندك من 6 شهور لسه اسمه latest.
+  - h: Layers
+    md: |
+      كل خطوة بتغير ملفات في الـ Dockerfile بتعمل طبقة للقراية بس. لما تشغل Container، بتتحط فوقهم طبقة كتابة رفيعة، وهي اللي بتضيع مع `docker rm`.
+
+      لو عدلت ملف من طبقة تحت، بيتنسخ لفوق الأول وبعدها يتعدل. اسمها **Copy-on-Write**.
+    diagram:
+      type: layers
+      items:
+        - { t: طبقة الكتابة, s: بتاعة الـ Container وبتضيع معاه }
+        - { t: كود التطبيق, s: بيتغير كتير }
+        - { t: المكتبات, s: بتتغير أحيانًا }
+        - { t: Python أو Node, s: نادر }
+        - { t: نظام أساسي صغير, s: Debian أو Alpine }
+  - h: تختار الأساس إزاي؟
+    md: |
+      نفس الإصدار بيبقى ليه أشكال:
+
+      - العادية (`python:3.14`): كل أدوات البناء، وحجم كبير.
+      - `-slim`: Debian مصغرة. اختيار افتراضي كويس.
+      - `-alpine`: أصغر، بس بتستخدم musl بدل glibc، وده ساعات بيعمل مشاكل مع مكتبات Python المترجمة.
+      - `distroless` أو `scratch`: من غير Shell. أأمن للإنتاج وأصعب في التشخيص.
+
+      استخدم الـ Official أو Verified Publisher، وبص على آخر تحديث.
+  - h: Tag ولا Digest؟
+    md: |
+      الـ **Tag** يافطة صاحبها ممكن ينقلها لنسخة تانية. الـ **Digest** بصمة `sha256:...` للمحتوى نفسه ومستحيل يتغير.
+
+      - تطوير: `python:3.14-slim` كفاية.
+      - إنتاج: Tag محدد زي `3.14.11-slim`، والأدق `python:3.14-slim@sha256:...`.
+      - صورك أنت: اعمل Tag برقم إصدار أو Git Commit، مش latest بس.
+  - h: المساحة
+    md: |
+      `docker system df` بيقولك مين واخد إيه.
+
+      - `docker image prune` بيمسح الصور اللي من غير اسم (dangling).
+      - `docker image prune -a` بيمسح **أي** صورة مفيش Container بيستخدمها.
+      - `docker builder prune` بيمسح الـ Build Cache.
+
+      > `docker system prune -a --volumes` بيمسح كمان Volumes غير مستخدمة، يعني ممكن بيانات. متكتبوش وأنت مستعجل.
+commands:
+  - c: docker pull
+    ex: docker pull python:3.14-slim
+    d: بينزل Image من غير ما يشغلها.
+  - c: docker image ls
+    d: "الصور المحلية وأحجامها. الاختصار `docker images`."
+  - c: docker image history
+    ex: docker image history nginx:1.30-alpine
+    d: بيعرض الطبقات والأمر اللي عمل كل واحدة وحجمها.
+  - c: docker tag
+    ex: docker tag myapp:dev myapp:1.0.0
+    d: بيضيف اسم تاني لنفس الـ Image. مش بينسخ ومش بياخد مساحة.
+  - c: docker image rm
+    ex: docker image rm nginx:1.29-alpine
+    d: "بيشيل الاسم، والطبقات بتتمسح لو محدش بيستخدمها."
+  - c: docker system df
+    d: المساحة اللي واخداها الصور والـ Containers والـ Volumes والـ Cache.
+lab:
+  title: افتح الـ Image وشوف جواها
+  goal: هتقارن أحجام، وتشوف الطبقات، وتثبت إن الـ Tag مجرد اسم، وتشغل Image ببصمتها.
+  tools: [Docker]
+  needs: [حوالي 200 ميجا تنزيل]
+  minutes: 20
+  steps:
+    - do: نزل صورتين وقارن الحجم.
+      cmd: |
+        docker pull -q nginx:1.30-alpine
+        docker pull -q python:3.14-slim
+        docker image ls --format 'table {{.Repository}}\t{{.Tag}}\t{{.Size}}'
+      explain: "`-q` من غير شريط تقدم."
+    - do: شوف طبقات Nginx.
+      cmd: docker image history nginx:1.30-alpine --format 'table {{.Size}}\t{{.CreatedBy}}' | cut -c1-100
+      explain: من تحت لفوق ترتيب البناء. اللي حجمه 0B زي CMD و ENV بيغير إعدادات بس.
+      expect: سطر حجمه عشرات الميجا وفيه تسطيب Nginx.
+    - do: هات البصمة وشغل بيها.
+      cmd: |
+        DIGEST=$(docker image inspect nginx:1.30-alpine --format '{{index .RepoDigests 0}}')
+        echo $DIGEST
+        docker run --rm $DIGEST nginx -v
+      explain: ده أدق شكل ممكن تكتبه في ملف نشر.
+      expect: "`nginx@sha256:...` وبعدها `nginx version: nginx/1.30...`."
+    - do: اعمل Tag جديد وقارن الـ ID.
+      cmd: |
+        docker tag nginx:1.30-alpine my-nginx:v1
+        docker image ls -q nginx:1.30-alpine
+        docker image ls -q my-nginx:v1
+      explain: "`-q` بتطبع الـ ID بس."
+      expect: نفس الـ ID. اسمين لحاجة واحدة.
+    - do: امسح الاسم التاني وشوف إن الأصل موجود.
+      cmd: |
+        docker image rm my-nginx:v1
+        docker image ls nginx
+      explain: مكتوب Untagged مش Deleted، لأن الاسم الأول لسه بيستخدمها.
+      expect: "`Untagged: my-nginx:v1`، والأصل موجود."
+    - do: اعرف المساحة رايحة فين.
+      cmd: docker system df
+      explain: عمود RECLAIMABLE اللي تقدر ترجعه.
+  verify: "تقدر تجاوب: ليه تنزيل صورة Python تانية هيبقى أسرع؟ وإيه الفرق بين Untagged و Deleted؟"
+  troubleshooting:
+    - p: "`manifest unknown` أو `not found`"
+      s: "الـ Tag مش موجود. شوف التبويب Tags في صفحة الـ Image على Docker Hub."
+    - p: "`conflict: unable to remove`"
+      s: "فيه Container بيستخدمها، حتى لو واقف. شوف `docker ps -a`."
+  extra: "نزل `python:3.14-alpine` وقارنها بـ slim. وبعدها شغل `docker run --rm python:3.14-alpine cat /etc/os-release`."
+mistakes:
+  - m: "تنشر بـ `latest`."
+    fix: إصدار محدد أو Digest، عشان تعرف شغال إيه وتقدر ترجع.
+  - m: تنزل أي Image باسم قريب من اللي عاوزه.
+    fix: اتأكد إنها رسمية أو من ناشر موثق. الصور المزيفة موجودة.
+summary:
+  - الـ Image طبقات للقراية، والـ Container طبقة كتابة فوقها.
+  - "`latest` اسم عادي مش وعد."
+  - الـ Digest هو الثابت الوحيد.
+  - "`docker system df` قبل أي prune."
+terms:
+  - { t: Layer, ar: "مجموعة تغييرات ملفات محفوظة لوحدها." }
+  - { t: Tag, ar: "اسم لإصدار من الـ Image، ممكن يتنقل." }
+  - { t: Digest, ar: "بصمة sha256 لمحتوى الـ Image." }
+  - { t: Base Image, ar: "الصورة اللي بتبني فوقها." }
+quiz:
+  - kind: tf
+    level: 1
+    ref: 0
+    q: "الـ Tag اللي اسمه `latest` بيضمن إنك شغال على أحدث إصدار."
+    answer: false
+    explain: مجرد اسم افتراضي، واللي عندك ممكن يكون قديم.
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: ليه تنزيل Image تانية مبنية على نفس الأساس أسرع؟
+    options: [الطبقات المشتركة موجودة عندك, Docker بيضغط أكتر, السيرفر بيفتكرك, الـ Image التانية وهمية]
+    explain: "هتشوف `Already exists` قدام الطبقات دي."
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: عاوز تضمن إن السيرفر بيشغل نفس المحتوى اللي اختبرته بالظبط.
+    options: ["`image@sha256:...`", "`image:latest`", "`image:stable`", "`image`"]
+    explain: الـ Digest محسوب من المحتوى.
+  - kind: command
+    level: 1
+    ref: 4
+    q: اكتب الأمر اللي يعرض مساحة Docker مقسمة صور و Containers و Volumes.
+    accept: ["docker system df"]
+    explain: "زود `-v` للتفاصيل."
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: السيرفر مساحته خلصت وعليه قاعدة بيانات في Volume و Container بتاعها واقف مؤقتًا. أنهي أمر خطر؟
+    options: ["`docker system prune -a --volumes`", "`docker system df`", "`docker builder prune`", "`docker image prune`"]
+    explain: الـ Container الواقف هيتمسح والـ Volume ممكن يبقى غير مستخدم ويتمسح معاه.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: مكتبة Python مترجمة شغالة على slim ومش راضية على alpine. غالبًا ليه؟
+    options: [Alpine بتستخدم musl مش glibc, Alpine مش Linux, slim أحدث, Alpine محتاجة ترخيص]
+    explain: ملفات البناء الجاهزة لـ glibc مش بتشتغل على musl.
+  - kind: tf
+    level: 2
+    ref: 1
+    q: "`docker tag` بينسخ الـ Image وبياخد مساحة زيادة."
+    answer: false
+    explain: بيضيف اسم لنفس الـ ID.
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: "`docker pull redis` من غير تفاصيل بيجيب إيه؟"
+    options: ["`docker.io/library/redis:latest`", كل إصدارات redis, "`redis:stable` من GitHub", أحدث إصدار مؤكد]
+    explain: كل جزء ناقص ليه قيمة افتراضية.
+exercise:
+  q: "عندك 3 اختيارات لتطبيق Python: `python:3.14` و `python:3.14-slim` و `python:3.14-alpine`. اختار واحد لـ API بيستخدم مكتبة PostgreSQL، وقول ليه."
+  answer: |
+    `python:3.14-slim`.
+
+    - أصغر بكتير من العادية، اللي فيها أدوات مش محتاجها وقت التشغيل.
+    - glibc، فالمكتبات الجاهزة (wheels) زي psycopg بتشتغل من غير ترجمة.
+    - فيها sh و apt لو احتجت تشخص.
+
+    ولو محتاج أدوات بناء، نستخدمها في مرحلة منفصلة. ده درس Multi-stage.
+sources:
+  - { t: "What is an image? (Docker Docs)", url: "https://docs.docker.com/get-started/docker-concepts/the-basics/what-is-an-image/" }

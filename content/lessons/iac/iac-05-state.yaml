@@ -1,0 +1,264 @@
+id: iac-05
+course: terraform
+title: "الـ State: ذاكرة Terraform"
+en: State files and remote state
+level: intermediate
+minutes: 35
+topics: [State Files, Remote State]
+prereqs: [iac-04, cloud-08]
+objectives:
+  - تعرف الـ State فيه إيه وليه خطير
+  - تنقله لمكان مشترك بقفل
+  - ترجعه من نسخة قديمة
+  - تشيل وتنقل موارد من غير ما تلمس الواقع
+simple: |
+  أمين مخزن معاه دفتر. الدفتر بيقول: "الرف 7 عليه الصندوق رقم 991". لو الدفتر ضاع، الصناديق لسه موجودة بس محدش عارف مين فين. ولو اتنين بيكتبوا في الدفتر مع بعض، الاتنين هيغلطوا.
+why: |
+  أغلب مصايب Terraform مش في الكود، في الـ State: ضاع، أو اتنين كتبوا فيه، أو اترفع على GitHub وفيه الأسرار.
+where: |
+  - أول حاجة تظبطها في أي مشروع حقيقي.
+  - أي فريق فيه أكتر من شخص أو CI.
+example: |
+  مهندس مسح فولدر المشروع من جهازه وفيه `terraform.tfstate` الوحيد. السيرفرات شغالة وبتتحاسب، و Terraform فاكر إن مفيش حاجة، و apply هيعمل كل حاجة تاني. قعدوا يومين import لـ 80 مورد.
+sections:
+  - h: فيه إيه جواه؟
+    md: |
+      JSON بيربط بين عنوان في الكود ومعرف في الواقع: `aws_instance.web` يساوي `i-0abc`. ومعاه **كل خصائصه**، والباسوردات كمان بنص واضح.
+
+      فقاعدتين: **عمره ما يروح Git**، و **عمرك ما تعدله بإيدك**.
+  - h: Local ولا Remote؟
+    md: |
+      الـ Local للتجارب. أي حاجة حقيقية Remote:
+    diagram:
+      type: table
+      title: Backends مشهورة
+      head: [Backend, القفل]
+      rows:
+        - ["S3", "`use_lockfile = true`. زمان كان بيحتاج جدول DynamoDB"]
+        - ["azurerm", "Blob lease لوحده"]
+        - ["gcs", "لوحده"]
+        - ["HCP Terraform", "لوحده، ومعاه تنفيذ وسجل"]
+        - ["http", "GitLab بيستخدمه لكل مشروع"]
+  - h: الـ S3 backend صح
+    md: |
+      ```hcl
+      terraform {
+        backend "s3" {
+          bucket       = "company-tfstate"
+          key          = "shop/prod/terraform.tfstate"
+          region       = "eu-central-1"
+          use_lockfile = true
+          encrypt      = true
+        }
+      }
+      ```
+
+      والـ bucket: ‏Versioning (رجوع)، ومقفول، والقراية لعدد قليل جدًا.
+
+      > البيضة والفرخة: الـ bucket ده يتعمل بمشروع صغير لوحده أو بأمر CLI.
+  - h: قسم الـ State
+    md: |
+      State واحد للشركة كلها يعني كل خطة بتاخد 10 دقايق، وغلطة واحدة تمسح كل حاجة. قسم: شبكة، وقاعدة، وتطبيق، لكل بيئة. وتقرا من غيرك بـ `terraform_remote_state` أو الأحسن بـ `data`.
+  - h: عمليات جراحية
+    md: |
+      - `state list` و `state show`: فرجة.
+      - `removed` block أو `state rm`: "انسى المورد ده ومتمسحوش".
+      - `state pull` و `state push`: نسخة وإرجاع. **خد نسخة الأول دايمًا**.
+      - `force-unlock ID`: لو حد وقع في النص. اتأكد إن محدش شغال فعلًا.
+commands:
+  - c: terraform init -migrate-state
+    d: ينقل الـ State لـ Backend جديد.
+  - c: terraform state pull
+    ex: "terraform state pull > backup-$(date +%F).tfstate"
+    d: نسخة على جهازك. امسحها بعد ما تخلص.
+  - c: terraform state rm
+    ex: terraform state rm aws_instance.old
+    d: ينساه من غير ما يمسحه.
+  - c: terraform apply -refresh-only
+    d: يحدث الـ State من الواقع من غير تغيير الواقع.
+  - c: terraform force-unlock
+    d: يشيل قفل متعلق.
+lab:
+  title: State مشترك بقفل ورجوع
+  goal: "هتبص جوه الـ State، وتنقله لـ S3 (محاكي)، وتشوف القفل بيمنع اتنين، وترجعه بعد ما يبوظ، وتخلي Terraform ينسى مورد."
+  tools: [WSL Ubuntu, Terraform, Docker, moto, jq]
+  needs: ["Terraform من iac-01", "محاكي AWS من cloud-01"]
+  minutes: 40
+  steps:
+    - do: اعمل موارد وبص جوه.
+      cmd: |
+        source ~/aws-lab/on.sh; export PATH="$HOME/.local/bin:$PATH"; mkdir -p ~/tf/state && cd ~/tf/state
+        cat > main.tf <<'EOF'
+        terraform {
+          required_providers {
+            docker = { source = "kreuzwerker/docker", version = "~> 4.0" }
+            random = { source = "hashicorp/random", version = "~> 3.6" }
+          }
+        }
+
+        resource "random_password" "db" { length = 16 }
+
+        resource "docker_container" "app" {
+          for_each = toset(["one", "two"])
+          name     = "tfs-${each.key}"
+          image    = "nginx:1.30-alpine"
+          env      = ["DB=${random_password.db.result}"]
+        }
+        EOF
+        terraform init >/dev/null; terraform apply -auto-approve | tail -1
+        jq '{version, serial, resources: [.resources[].type]}' -c terraform.tfstate; jq -r '.resources[] | select(.type=="random_password").instances[0].attributes.result' terraform.tfstate
+      explain: "`serial` بيزيد مع كل كتابة. والباسورد قدامك زي ما هو."
+      expect: "الأنواع، وباسورد من 16 حرف."
+    - do: انقله لـ S3.
+      cmd: |
+        aws s3api create-bucket --bucket company-tfstate --create-bucket-configuration LocationConstraint=eu-central-1 >/dev/null
+        aws s3api put-bucket-versioning --bucket company-tfstate --versioning-configuration Status=Enabled
+        cat > backend.tf <<'EOF'
+        terraform {
+          backend "s3" {
+            bucket       = "company-tfstate"
+            key          = "lab/terraform.tfstate"
+            region       = "eu-central-1"
+            use_lockfile = true
+
+            # only for the local emulator, delete these on real AWS
+            endpoints                   = { s3 = "http://127.0.0.1:5555" }
+            use_path_style              = true
+            skip_credentials_validation = true
+            skip_requesting_account_id  = true
+          }
+        }
+        EOF
+        terraform init -migrate-state -force-copy -no-color | grep -E "Successfully|backend"
+        rm -f terraform.tfstate terraform.tfstate.backup; terraform plan -no-color | grep -E "No changes"; aws s3 ls s3://company-tfstate --recursive
+      explain: "الملف المحلي اتمسح وكل حاجة شغالة. أي زميل عنده الكود والصلاحية بيشوف نفس الحقيقة."
+      expect: "`Successfully configured`، و `No changes`، وملف في الـ bucket."
+    - do: اتنين يكتبوا مع بعض.
+      cmd: |
+        sed 's/"one", "two"/"one", "two", "three"/' main.tf > m && mv m main.tf
+        (sleep 6; echo yes) | terraform apply -no-color > first.log & a=$!
+        sleep 3; terraform apply -no-color -auto-approve 2>&1 | grep -E "Error|Who|Operation" | sort -u
+        aws s3 ls s3://company-tfstate/lab/; wait $a; tail -1 first.log; aws s3 ls s3://company-tfstate/lab/
+      explain: "الأول مستني موافقتك وماسك القفل، فالتاني اترفض وعرف مين. والقفل ملف `.tflock` اختفى لما خلص."
+      expect: "`Error acquiring the state lock` واسم الماسك، وبعدها `1 added` والقفل اختفى."
+    - do: خربه ورجعه.
+      cmd: |
+        terraform state rm 'docker_container.app["one"]' 'docker_container.app["two"]' | tail -1
+        terraform plan -no-color | grep "Plan:"
+        key=lab/terraform.tfstate; good=$(aws s3api list-object-versions --bucket company-tfstate --prefix $key --query "Versions[?Key=='$key']|[1].VersionId" --output text)
+        aws s3api get-object --bucket company-tfstate --key $key --version-id "$good" good.tfstate --query ContentLength
+        serial=$(terraform state pull | jq .serial); jq ".serial = $((serial + 1))" good.tfstate > fixed.tfstate; terraform state push fixed.tfstate
+        terraform plan -no-color | grep -E "No changes|Plan:"; rm good.tfstate fixed.tfstate
+      explain: "من غير Versioning كنت هتعمل import لكل واحد بإيدك. والـ serial لازم يبقى أكبر، عشان Terraform يرفض أي نسخة قديمة بالغلط."
+      expect: "`2 to add` (كارثة)، وبعد الرجوع `No changes`."
+    - do: خليه ينسى واحد من غير ما يمسحه.
+      cmd: |
+        sed 's/, "three"//' main.tf > m && mv m main.tf
+        terraform state rm 'docker_container.app["three"]' | tail -1
+        terraform plan -no-color | grep -E "No changes|Plan:"; docker ps --filter name=tfs-three --format '{{.Names}} still running'
+        docker rm -f tfs-three >/dev/null; terraform destroy -auto-approve | tail -1
+      explain: "مناسب لما مورد ينتقل لفريق تاني. في الكود الحديث اكتبها كـ `removed` block عشان تتراجع في PR."
+      expect: "`No changes` و `tfs-three still running`، وفي الآخر destroyed."
+  verify: "اكتب 5 أسطر runbook: الـ State اتمسح بالكامل من الـ bucket. هتعمل إيه بالترتيب؟"
+  troubleshooting:
+    - p: "`Error acquiring the state lock` ومفيش حد شغال."
+      s: "عملية وقعت في النص. اتأكد، وبعدها `terraform force-unlock <ID>` من الرسالة."
+    - p: "`Backend configuration changed`"
+      s: "`init -migrate-state` لو عاوز تنقل، أو `-reconfigure` لو مش عاوز."
+  extra: "اعمل مشروع تاني بيقرا output من ده بـ `data \"terraform_remote_state\"`."
+  cleanup: |
+    ```Ubuntu
+    pkill -f moto_server; rm -rf ~/tf/state
+    ```
+  cost: |
+    bucket الـ State على الحقيقي قروش في الشهر. وخليه آخر حاجة تتمسح: من غيره مش هتعرف تمسح الباقي بأمر واحد.
+mistakes:
+  - m: "الـ State على GitHub."
+    fix: "أسرارك كلها اتنشرت. غيرها كلها، ونضف التاريخ، وانقله Remote."
+  - m: "bucket من غير Versioning."
+    fix: "فعله من أول يوم."
+  - m: "تعديل الملف بـ nano."
+    fix: "أوامر `state` أو blocks: ‏moved و removed و import."
+summary:
+  - State يربط الكود بالواقع.
+  - فيه أسرار، فاقفله.
+  - Remote وقفل و Versioning.
+  - قسمه لأجزاء صغيرة.
+terms:
+  - { t: State, ar: "ملف بيربط كل مورد في الكود بمعرفه الحقيقي." }
+  - { t: Backend, ar: "مكان حفظ الـ State." }
+  - { t: State Lock, ar: "قفل يمنع كتابتين في نفس الوقت." }
+  - { t: Serial, ar: "رقم بيزيد مع كل كتابة." }
+quiz:
+  - kind: scenario
+    level: 1
+    ref: 0
+    q: الـ State ضاع والسيرفرات شغالة. `terraform apply` هيعمل إيه؟
+    options: [يحاول يعمل كل حاجة من جديد, مفيش, يمسح القديم, يلاقيهم لوحده]
+    explain: مش عارف إنهم موجودين.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: قفل الـ State على S3 في الإصدارات الحديثة بـ؟
+    options: ["use_lockfile", "ملف محلي", "Git branch", "cron"]
+    explain: من غير DynamoDB.
+  - kind: tf
+    level: 1
+    ref: 0
+    q: عادي أحط الـ State في Git لو المستودع Private.
+    answer: false
+    explain: أسرار بنص واضح، ومفيش قفل، وتاريخ مبيتمسحش.
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: مورد هينتقل لفريق تاني. عاوز Terraform بتاعك يسيبه شغال ويبطل يديره.
+    options: [removed أو state rm, destroy, تمسح الكود بس, prevent_destroy]
+    explain: مسح الكود لوحده هيمسح المورد.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: كل خطة بتاخد 12 دقيقة لأن الـ State فيه 3000 مورد. الحل؟
+    options: [تقسمه حسب الطبقة والبيئة, جهاز أكبر, "-target كل مرة", "تلغي refresh للأبد"]
+    explain: وكمان بيقلل دايرة الضرر.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: أهم إعداد على bucket الـ State؟
+    options: [Versioning, Static website, Public read, Lifecycle يمسح بعد يوم]
+    explain: زرار الرجوع الوحيد.
+  - kind: command
+    level: 2
+    ref: 4
+    q: "خد نسخة من الـ State الحالي في ملف `b.json`."
+    accept: ["terraform state pull > b.json"]
+    explain: قبل أي عملية جراحية.
+  - kind: bug
+    level: 3
+    ref: 4
+    q: "اتنين شغالين، وواحد كتب ده لأن القفل ضايقه. الخطر؟"
+    code: |
+      terraform apply -lock=false
+    options: [كتابتين مع بعض يبوظوا الـ State, أبطأ, مفيش, بيمسح القفل بس]
+    explain: القفل موجود عشان ده بالظبط.
+exercise:
+  q: "اكتب `backend` لـ Azure Blob، وأمر init بيبدل الـ key حسب البيئة من غير تعديل الملف."
+  answer: |
+    ```hcl
+    terraform {
+      backend "azurerm" {
+        resource_group_name  = "rg-tfstate"
+        storage_account_name = "companytfstate"
+        container_name       = "state"
+        use_azuread_auth     = true
+      }
+    }
+    ```
+
+    ```bash
+    terraform init -reconfigure -backend-config="key=shop/$ENV.tfstate"
+    ```
+
+    الـ backend مبيقبلش متغيرات، فـ `-backend-config` هي الطريقة.
+sources:
+  - { t: "State", url: "https://developer.hashicorp.com/terraform/language/state" }
+  - { t: "S3 backend", url: "https://developer.hashicorp.com/terraform/language/backend/s3" }

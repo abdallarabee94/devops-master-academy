@@ -1,0 +1,281 @@
+id: prog-06
+course: fundamentals
+title: الأخطاء والـ Debugging من غير تخمين
+en: Error handling and debugging
+level: beginner
+minutes: 30
+topics: [Error Handling, Debugging]
+prereqs: [prog-05]
+objectives:
+  - تقرا Traceback من تحت لفوق
+  - تفرق بين 3 أنواع أخطاء
+  - تمسك الخطأ المتوقع بس
+  - تتبع المشكلة بـ print و pdb وطريقة منظمة
+simple: |
+  لمبة الزيت في العربية نورت. فيه اللي بيغطيها بلزقة وبيكمل، وفيه اللي بيقف ويشوف. كود بيبلع الأخطاء هو اللزقة.
+
+  والـ Debugging زي الميكانيكي: بيجرب حاجة واحدة كل مرة، مش بيغير 5 قطع ويشوف.
+why: |
+  أكتر من نص وقت البرمجة تصليح. والفرق بين اللي بيصلح في 10 دقايق واللي بيقعد يوم مش ذكاء، دي طريقة. وفي الـ DevOps بالذات، السكريبت اللي بيكمل بعد خطأ بيعمل مشاكل أكبر من اللي وقف.
+where: |
+  - أي سكريبت بيكلم شبكة أو ملفات.
+  - Logs تطبيقات الفريق.
+  - Pipelines واقعة.
+example: |
+  سكريبت نسخ احتياطي فيه `except: pass`. الـ Disk اتملى والنسخ وقف، والسكريبت بيقول "done" كل يوم لـ 3 شهور. اكتشفوا يوم ما احتاجوا نسخة.
+sections:
+  - h: اقرا الـ Traceback من تحت
+    md: |
+      ```text
+      Traceback (most recent call last):
+        File "app.py", line 12, in <module>
+          main()
+        File "app.py", line 8, in main
+          print(total / count)
+      ZeroDivisionError: division by zero
+      ```
+
+      1. **آخر سطر:** نوع الخطأ والرسالة.
+      2. **اللي فوقه:** المكان اللي وقع فيه.
+      3. اطلع لفوق تعرف مين نادى مين.
+
+      السبب ممكن يبقى أبعد: ليه `count` بصفر أصلًا؟
+  - h: 3 أنواع أخطاء
+    md: |
+      أصعبهم الأخير، لأن مفيش رسالة.
+    diagram:
+      type: table
+      title: النوع وإزاي تلاقيه
+      head: [النوع, مثال, بيظهر امتى]
+      rows:
+        - ["Syntax", "قوس ناقص", "قبل التشغيل"]
+        - ["Runtime", "ملف مش موجود", "وقت السطر ده"]
+        - ["Logic", "`>` بدل `>=`", "نتيجة غلط من غير أي خطأ"]
+  - h: try و except
+    md: |
+      ```python
+      try:
+          data = open(path).read()
+      except FileNotFoundError:
+          data = ""                    # a new server has no file yet
+      except PermissionError as e:
+          sys.exit(f"cannot read {path}: {e}")
+      else:
+          print("loaded")              # only when nothing failed
+      finally:
+          print("always runs")
+      ```
+
+      - امسك النوع اللي تعرف تتصرف فيه بس.
+      - `except:` لوحدها بتمسك حتى `Ctrl+C` وبتخبي الأخطاء.
+      - لو مش هتعرف تتصرف، سيبه يقع. الوقوع بوضوح أحسن من نتيجة غلط.
+  - h: ارفع أخطاء واضحة
+    md: |
+      ```python
+      if not 1 <= port <= 65535:
+          raise ValueError(f"port must be 1-65535, got {port}")
+      ```
+
+      الرسالة فيها: المتوقع، واللي وصل. اللي هيقراها الساعة 3 الفجر هيدعيلك.
+  - h: طريقة الـ Debugging
+    md: |
+      1. **كرر المشكلة** بأصغر مثال ممكن.
+      2. اقرا الرسالة كلها.
+      3. اكتب تخمين واحد، وحدد إيه اللي هيثبته أو ينفيه.
+      4. جربه بـ `print` أو Debugger.
+      5. غير حاجة **واحدة**، وارجع لـ 3.
+      6. لما تتصلح، اكتب اختبار يمنعها ترجع.
+
+      ولو واقف من نص ساعة، اشرحها بصوت عالي لأي حد، حتى لو لعبة. هتلاقيها وأنت بتشرح.
+commands:
+  - c: breakpoint()
+    ex: breakpoint()
+    d: "بيوقف البرنامج عند السطر ده ويفتح pdb. `n` السطر الجاي، `p x` اطبع، `c` كمل، `q` اخرج."
+  - c: python3 -m pdb
+    ex: python3 -m pdb -c continue app.py
+    d: بيشغل البرنامج، ولو وقع بيفتح لك مكان الوقوع.
+  - c: print(f"{x=}")
+    ex: "python3 -c \"x=5; print(f'{x=}')\""
+    d: "بيطبع الاسم والقيمة مع بعض: `x=5`."
+lab:
+  title: برنامج فيه 4 أخطاء
+  goal: هتصلح برنامج فيه Syntax و Runtime و Logic، وتستخدم Debugger، وتشوف خطر بلع الأخطاء.
+  tools: [WSL Ubuntu, Python 3]
+  minutes: 30
+  steps:
+    - do: اعمل البرنامج المكسور والبيانات.
+      cmd: |
+        mkdir -p ~/py && cd ~/py
+        printf 'web01 120\nweb02 80\ndb01 n/a\ncache01 200\n' > times.txt
+        cat > avg.py <<'EOF'
+        def load(path)
+            rows = {}
+            for line in open(path):
+                name, ms = line.split()
+                rows[name] = int(ms)
+            return rows
+
+        def average(rows):
+            total = 0
+            for ms in rows.values():
+                total = ms
+            return total / len(rows)
+
+        print(f"average {average(load('times.txt')):.0f} ms")
+        EOF
+        python3 avg.py
+      explain: "المفروض المتوسط 133 للـ 3 القيم الصحيحة: 120 و 80 و 200."
+      expect: "`SyntaxError: expected ':'` عند السطر 1."
+    - do: صلح الأولى، وشوف التانية.
+      cmd: |
+        sed -i 's/def load(path)$/def load(path):/' avg.py
+        python3 avg.py
+      explain: "اقرا من تحت: `n/a` مش رقم، في `load`. دي بيانات ناقصة متوقعة مش غلطة كود."
+      expect: "`ValueError: invalid literal for int() with base 10: 'n/a'`"
+    - do: امسك الخطأ ده بس، وقول إنه حصل.
+      cmd: |
+        python3 - <<'EOF'
+        s = open("avg.py").read()
+        s = s.replace("""        rows[name] = int(ms)
+        """, """        try:
+                    rows[name] = int(ms)
+                except ValueError:
+                    print(f"skipped {name}: {ms!r} is not a number", file=sys.stderr)
+        """)
+        open("avg.py", "w").write("import sys\n" + s)
+        EOF
+        python3 avg.py
+      explain: "`{ms!r}` بتوري القيمة بعلامات التنصيص، فتبان لو فاضية. والتحذير راح على stderr."
+      expect: "`skipped db01: 'n/a' is not a number` وبعدها `average 67 ms`. مفيش خطأ، بس الرقم غلط."
+    - do: دي Logic. حط breakpoint وشوف القيم وهي بتتغير.
+      cmd: |
+        sed 's/^        total = ms$/        total = ms; breakpoint()/' avg.py > dbg.py
+        printf 'p total\nc\np total\nc\np total\nc\n' | python3 dbg.py 2>/dev/null | grep -v "^>\|^->"
+      explain: "بعتنا الأوامر بالـ pipe عشان تشوفها مرة واحدة. جربها بإيدك كمان بـ `python3 dbg.py`. `total` بيتغير لآخر قيمة بدل ما يتجمع."
+      expect: "`120` وبعدها `80` وبعدها `200`، مش 120 و 200 و 400."
+    - do: صلح واكتب اختبار.
+      cmd: |
+        sed -i 's/^        total = ms$/        total += ms/' avg.py
+        python3 avg.py 2>/dev/null
+        python3 -c "
+        import contextlib, io
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            from avg import average
+        assert average({'a': 120, 'b': 80, 'c': 200}) == 400 / 3
+        print('test passed')"
+      explain: "الاختبار ده هيقع لو حد رجع الغلطة."
+      expect: "`average 133 ms` و `test passed`"
+    - do: شوف الخطأ الرابع، اللي بيستخبى.
+      cmd: |
+        python3 -c "
+        def backup():
+            try:
+                open('/no/such/dir/backup.tar', 'w')
+            except:
+                pass
+            print('backup done')
+        backup()"; echo "exit $?"
+      explain: مفيش أي نسخة اتعملت، والبرنامج مبسوط ورجع 0.
+      expect: "`backup done` و `exit 0`. ده أخطر واحد في الأربعة."
+  verify: "فضي `times.txt` وشغل. هيقع بـ ZeroDivisionError. قرر: ترجع 0 ولا ترفع خطأ برسالة؟ وليه؟"
+  troubleshooting:
+    - p: دخلت pdb ومش عارف تخرج.
+      s: "`q` وبعدها Enter."
+    - p: "`sed` مغيرتش حاجة."
+      s: "المسافات اللي في الأول لازم زي ما هي. افتح الملف بـ nano وعدل بإيدك."
+  extra: "استخدم `logging` بدل print: `logging.warning(...)`، وخلي المستوى يتغير من Environment Variable."
+mistakes:
+  - m: "`except Exception: pass`"
+    fix: "على الأقل سجل الخطأ. وامسك النوع اللي متوقعه بس."
+  - m: تغير 4 حاجات مرة واحدة ويشتغل.
+    fix: "مش هتعرف أنهي واحدة صلحته، وممكن تكون كسرت غيرها. واحدة واحدة."
+summary:
+  - اقرا آخر سطر الأول.
+  - أخطر خطأ هو اللي مبيظهرش.
+  - امسك المتوقع، وسيب الباقي يقع بصوت.
+  - تخمين واحد وتجربة واحدة كل مرة.
+terms:
+  - { t: Exception, ar: "خطأ حصل وقت التشغيل وتقدر تمسكه." }
+  - { t: Traceback, ar: "طريق النداءات لحد مكان الخطأ." }
+  - { t: Debugger, ar: "أداة بتوقف البرنامج وتوريك القيم." }
+  - { t: Breakpoint, ar: "نقطة بيقف عندها البرنامج." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: أول حاجة تقراها في الـ Traceback؟
+    options: [آخر سطر, أول سطر, نص الملف, رقم الإصدار]
+    explain: فيه النوع والسبب.
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: البرنامج خلص من غير أي خطأ بس الرقم غلط. ده نوع إيه؟
+    options: [Logic, Syntax, Runtime, Network]
+    explain: ومبيتمسكش غير بالاختبار.
+  - kind: bug
+    level: 2
+    ref: 2
+    q: إيه المشكلة هنا؟
+    code: |
+      try:
+          deploy()
+      except:
+          pass
+      print("deployed")
+    options: [بيقول deployed حتى لو فشل, "`try` من غير finally", ناقص import, print لازم جوه try]
+    explain: وبيمسك حتى Ctrl+C.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: ملف الإعدادات الاختياري مش موجود. أنهي تصرف صح؟
+    options: ["تمسك FileNotFoundError وتستخدم القيم الافتراضية", "`except: pass`", تسيب البرنامج يقع, تعمل Loop لحد ما يظهر]
+    explain: الغياب متوقع هنا وعارف تتصرف فيه.
+  - kind: order
+    level: 2
+    ref: 4
+    q: رتب طريقة الـ Debugging.
+    items: [كرر المشكلة, اقرا الرسالة, تخمين واحد, جرب, اكتب اختبار]
+    explain: التكرار الأول، وإلا مش هتعرف إنها اتحلت.
+  - kind: tf
+    level: 2
+    ref: 2
+    q: "`finally` بتشتغل سواء حصل خطأ أو لأ."
+    answer: true
+    explain: مناسبة لقفل ملف أو اتصال.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: أحسن رسالة خطأ؟
+    options: ["port must be 1-65535, got 99999", "Error!", "invalid input", "something went wrong"]
+    explain: المتوقع واللي وصل.
+  - kind: fill
+    level: 1
+    ref: 4
+    q: "الـ Function الجاهزة اللي بتوقف البرنامج وتفتح Debugger؟"
+    accept: ["breakpoint", "breakpoint()"]
+    explain: "وتلغيها كلها من بره بـ `PYTHONBREAKPOINT=0`."
+exercise:
+  q: "اكتب `read_port(text)`: بترجع رقم الـ Port، وترفع ValueError برسالة واضحة لو النص مش رقم أو بره 1-65535. اختبرها بـ 4 حالات."
+  answer: |
+    ```python
+    def read_port(text):
+        try:
+            port = int(text)
+        except ValueError:
+            raise ValueError(f"port must be a number, got {text!r}") from None
+        if not 1 <= port <= 65535:
+            raise ValueError(f"port must be 1-65535, got {port}")
+        return port
+
+    assert read_port("80") == 80
+    for bad in ("http", "0", "70000"):
+        try:
+            read_port(bad)
+        except ValueError as e:
+            print(e)
+        else:
+            raise AssertionError(bad)
+    ```
+sources:
+  - { t: "Python Tutorial: Errors and Exceptions", url: "https://docs.python.org/3/tutorial/errors.html" }
+  - { t: "pdb", url: "https://docs.python.org/3/library/pdb.html" }

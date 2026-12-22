@@ -1,0 +1,244 @@
+id: net-16
+title: "مشروع الشبكات: صلح العطل قبل ما الوقت يخلص"
+en: Network troubleshooting lab
+level: intermediate
+minutes: 45
+topics: [Networking Troubleshooting, Networking Labs]
+prereqs: [net-07, net-08, net-09, net-15]
+objectives:
+  - تمشي بمنهج ثابت في أي عطل شبكة
+  - تقسم المشكلة نصين بدل ما تجرب عشوائي
+  - تصلح 5 أعطال مختلفة من غير ما تعرف السبب مقدمًا
+  - تكتب ملخص للعطل يفيد اللي بعدك
+simple: |
+  الميكانيكي الشاطر مش بيغير قطع لحد ما العربية تشتغل. بيسأل: البطارية بتدي كهربا؟ البنزين بيوصل؟ وكل إجابة بتشيل نص الاحتمالات.
+
+  الدرس ده كله ورشة. فيه سكريبت بيخرب الشبكة، وأنت تلاقي السبب.
+why: |
+  في الـ Interview هيقولولك "الموقع مش بيفتح، هتعمل إيه؟". وفي الشغل هتبقى المكالمة الساعة 3 الفجر. في الحالتين اللي بيفرق هو الترتيب مش كمية المعلومات.
+where: |
+  - مناوبات الـ On-call.
+  - بعد أي تغيير في الشبكة أو الـ Firewall.
+  - مقابلات شغل DevOps و SRE.
+example: |
+  نشر جديد نزل، وبعدها خدمة الدفع وقفت. الكل قعد يراجع الكود. واحد سأل: الخدمة بتوصل للـ IP؟ أيوه. والبورت؟ timeout. طلع إن النشر عمل سيرفرات جديدة بعناوين مش موجودة في الـ Firewall عند شركة الدفع. من أول سؤال للحل 6 دقايق.
+sections:
+  - h: المنهج
+    md: |
+      1. **حدد المشكلة بدقة.** مين متأثر؟ من امتى؟ رسالة الخطأ بالنص؟
+      2. **إيه اللي اتغير؟** نشر أو إعداد أو شهادة. أغلب الأعطال بعد تغيير.
+      3. **اقسم الطريق نصين** وشوف المشكلة في أنهي نص.
+      4. **فرضية واحدة واختبار واحد.** متغيرش حاجتين مع بعض.
+      5. **صلح واتأكد** من عند المستخدم مش من السيرفر.
+      6. **اكتب** اللي حصل.
+  - h: 5 أسئلة بـ 5 أوامر
+    md: |
+      ابدأ من الأول، ووقف عند أول لأ.
+    diagram:
+      type: table
+      title: خريطة التشخيص
+      head: [السؤال, الأمر, لو لأ]
+      rows:
+        - [الاسم صح؟, "getent hosts NAME", "DNS أو ملف hosts"]
+        - [عندي طريق؟, "ip route get IP", "Route أو Gateway"]
+        - [الجهاز بيرد؟, "ping IP", "Router أو Firewall أو الجهاز واقع"]
+        - [البورت مفتوح؟, "nc -zv IP PORT", "refused خدمة، timeout جدار"]
+        - [التطبيق بيرد؟, "curl -v URL", "التطبيق أو الشهادة"]
+  - h: لما الأسئلة متكفيش
+    md: |
+      روح للطرف التاني واسأل نفس السؤال من هناك:
+
+      - `ss -tlnp` الخدمة سامعة على أنهي عنوان؟
+      - `tcpdump -ni any port 80` الطلب واصل أصلًا؟
+      - `iptables -L -n -v` أنهي قاعدة عدادها بيزيد؟
+
+      الـ tcpdump أقوى دليل. لو الطلب ظهر عند السيرفر يبقى الذهاب سليم، ودور على الرد.
+  - h: ملخص العطل
+    md: |
+      بعد كل عطل اكتب 5 سطور:
+
+      - **الأثر:** مين اتأثر وقد إيه.
+      - **العرض:** الرسالة اللي ظهرت.
+      - **السبب:** الحقيقي مش العرض.
+      - **الحل:** الأمر أو التغيير.
+      - **المنع:** إيه اللي هيخلينا نعرف أبدر أو ميحصلش تاني.
+
+      ومن غير لوم أشخاص. السؤال "إيه اللي سمح بالغلطة" مش "مين عملها".
+commands:
+  - c: ip route get
+    ex: ip route get 10.60.2.10
+    d: الرسالة هتخرج منين. لو قال unreachable وقفت لقيت المشكلة.
+  - c: tcpdump host
+    ex: sudo tcpdump -ni any host 10.60.1.10 and port 80
+    d: مرور جهاز معين على بورت معين.
+  - c: curl --resolve
+    ex: curl --resolve shop.test:80:10.60.2.10 http://shop.test/
+    d: بيتخطى الـ DNS، فبتعرف المشكلة في الاسم ولا بعده.
+lab:
+  title: 5 أعطال عشوائية
+  goal: "سكريبت بيبني شبكة فيها عميل و Router وسيرفر، وبيخرب حاجة عشوائية. أنت تشخص وتصلح، وهو يقولك نجحت ولا لأ."
+  tools: [WSL Ubuntu]
+  needs: [دروس الشبكات من 1 لـ 15]
+  minutes: 45
+  steps:
+    - do: نزل السكريبت على جهازك.
+      cmd: |
+        sudo apt install -y iptables tcpdump netcat-openbsd curl > /dev/null
+        mkdir -p ~/net-game && cd ~/net-game && echo "shop is open" > index.html
+        cat > game.sh <<'EOF'
+        #!/bin/bash
+        # usage: sudo ./game.sh up | break [1-5] | check | down
+        C="ip netns exec client" R="ip netns exec router" S="ip netns exec server"
+        serve() { $S pkill -f "http.server 80" 2>/dev/null; sleep 0.3; ( cd "$(dirname "$0")" && $S setsid python3 -m http.server 80 --bind "$1" >/dev/null 2>&1 & ); sleep 1; }
+        down() { $S pkill -f "http.server 80" 2>/dev/null; for n in client router server; do ip netns del $n 2>/dev/null; done; rm -rf /etc/netns/client; }
+        up() {
+          down
+          for n in client router server; do ip netns add $n; ip -n $n link set lo up; done
+          ip link add eth0 netns client type veth peer name left netns router
+          ip link add eth0 netns server type veth peer name right netns router
+          ip -n client addr add 10.60.1.10/24 dev eth0; ip -n router addr add 10.60.1.1/24 dev left
+          ip -n server addr add 10.60.2.10/24 dev eth0; ip -n router addr add 10.60.2.1/24 dev right
+          ip -n client link set eth0 up; ip -n server link set eth0 up; ip -n router link set left up; ip -n router link set right up
+          ip -n client route add default via 10.60.1.1; ip -n server route add default via 10.60.2.1
+          $R sysctl -qw net.ipv4.ip_forward=1
+          mkdir -p /etc/netns/client; echo "10.60.2.10 shop.test" > /etc/netns/client/hosts
+          serve 0.0.0.0
+        }
+        breakit() {
+          case ${1:-$((RANDOM % 5 + 1))} in
+            1) echo "10.60.2.99 shop.test" > /etc/netns/client/hosts ;;
+            2) ip -n client route del default ;;
+            3) $R sysctl -qw net.ipv4.ip_forward=0 ;;
+            4) $R iptables -I FORWARD -p tcp --dport 80 -j DROP ;;
+            5) serve 127.0.0.1 ;;
+          esac
+          echo "something is broken. good luck"
+        }
+        check() { $C curl -s -m 3 http://shop.test/ | grep -q open && echo "PASS: the shop works" || { echo "FAIL: still broken"; exit 1; }; }
+        case $1 in up) up; check ;; break) breakit $2 ;; check) check ;; down) down ;; *) head -n 2 "$0" ;; esac
+        EOF
+        chmod +x game.sh && sudo ./game.sh up
+      explain: "`/etc/netns/client/hosts` ملف hosts خاص بالعميل بس، فجهازك مش هيتأثر."
+      expect: "`PASS: the shop works`"
+    - do: "العطل 1. شغله، وشخص بالأوامر دي."
+      cmd: |
+        sudo ./game.sh break 1
+        sudo ip netns exec client curl -sS -m 3 http://shop.test/
+        sudo ip netns exec client getent hosts shop.test
+        sudo ip netns exec client ping -c 1 -W 1 10.60.2.10 | tail -n 2 | head -n 1
+      explain: "السيرفر الحقيقي `10.60.2.10` بيرد، والاسم بيشاور على رقم تاني."
+      expect: "`10.60.2.99 shop.test`، و `1 received` للعنوان الصح."
+    - do: صلحه واتأكد.
+      cmd: |
+        echo "10.60.2.10 shop.test" | sudo tee /etc/netns/client/hosts > /dev/null
+        sudo ./game.sh check
+      explain: "في الحقيقة هتصلح سجل الـ DNS."
+      expect: "`PASS`"
+    - do: "العطل 3 مثال أصعب: كل حاجة عند الطرفين سليمة."
+      cmd: |
+        sudo ./game.sh up > /dev/null; sudo ./game.sh break 3
+        sudo ip netns exec client ip route get 10.60.2.10 | head -n 1
+        sudo ip netns exec client ping -c 1 -W 1 10.60.1.1 | tail -n 2 | head -n 1
+        sudo ip netns exec client ping -c 1 -W 1 10.60.2.10 | tail -n 2 | head -n 1
+        sudo ip netns exec router sysctl net.ipv4.ip_forward
+      explain: "الطريق موجود والـ Router بيرد على نفسه، بس مش بيمرر للي بعده. كده حصرت المشكلة في جهاز واحد."
+      expect: "`1 received` للـ Router و `0 received` للسيرفر، و `ip_forward = 0`."
+    - do: صلحه.
+      cmd: |
+        sudo ip netns exec router sysctl -w net.ipv4.ip_forward=1
+        sudo ./game.sh check
+      explain: "وعلى سيرفر حقيقي تكتبها في ملف تحت `/etc/sysctl.d/` عشان تفضل بعد إعادة التشغيل."
+      expect: "`PASS`"
+    - do: "دلوقتي لوحدك. شغل `sudo ./game.sh up` وبعدها `sudo ./game.sh break` من غير رقم، وصلح، و `check`. كررها لحد ما تعدي الـ 5 أنواع."
+      explain: "حاول متفتحش السكريبت. لو اتزنقت أكتر من 10 دقايق في واحد، بص على الـ case بتاعه."
+  verify: "عديت 3 أعطال ورا بعض من غير ما تبص في السكريبت، وكتبت ملخص 5 سطور لواحد منهم."
+  troubleshooting:
+    - p: "`up` بيقول FAIL."
+      s: "استنى ثانيتين وشغل `sudo ./game.sh check`. ولو لسه، شغل `sudo ./game.sh down` وبعدها `up`."
+    - p: "عطل 4: كل ping شغال والموقع timeout."
+      s: "ده المقصود. فكر: مين بيفرق بين ping وبورت 80؟ وفين ممكن يكون واقف؟"
+  extra: "ضيف عطل سادس من عندك في السكريبت، وخلي حد تاني يحله. فكرة: امسح طريق الرجوع عند السيرفر."
+  cleanup: |
+    ```Ubuntu
+    cd ~/net-game && sudo ./game.sh down
+    rm -r ~/net-game
+    ```
+mistakes:
+  - m: تغير 3 حاجات مع بعض والموقع يشتغل ومتعرفش أنهي اللي حل.
+    fix: "تغيير واحد، واختبار، ولو مفرقش رجعه."
+  - m: تتأكد من الحل من على السيرفر نفسه.
+    fix: "جرب من نفس مكان المستخدم. من السيرفر مش بتعدي على نفس الطريق."
+summary:
+  - "الأسئلة الخمسة: اسم، وطريق، وجهاز، وبورت، وتطبيق."
+  - اسأل دايمًا إيه اللي اتغير.
+  - الـ tcpdump عند الطرفين بيحسم المشكلة فين.
+  - فرضية واحدة واختبار واحد في المرة.
+  - العطل اللي متكتبش هيتكرر.
+terms:
+  - { t: Root Cause, ar: "السبب الأصلي، مش العرض." }
+  - { t: On-call, ar: "مناوبة الرد على الأعطال." }
+  - { t: Postmortem, ar: "ملخص مكتوب بعد العطل من غير لوم." }
+quiz:
+  - kind: order
+    level: 1
+    ref: 1
+    q: رتب أسئلة التشخيص.
+    items: ["getent hosts", "ip route get", "ping", "nc -zv", "curl -v"]
+    explain: كل سؤال مبني على إن اللي قبله إجابته أيوه.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: "ping للسيرفر شغال، و `nc` على 80 بيقول timed out، و `ss` على السيرفر بيقول `0.0.0.0:80`. فين المشكلة؟"
+    options: ["Firewall بيرمي بورت 80", الخدمة واقفة, الـ DNS, مفيش طريق]
+    explain: الخدمة سامعة والطريق سليم، فالباقي حد بيمنع البورت.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: "ping شغال، و `nc` على 80 بيقول refused، و `ss` على السيرفر بيقول `127.0.0.1:80`. الحل؟"
+    options: ["تخلي الخدمة تسمع على `0.0.0.0` أو عنوان الشبكة", تفتح الـ Firewall, تصلح الـ DNS, تضيف Route]
+    explain: مفيش حد سامع على عنوان الشبكة.
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: أول سؤال بعد ما تحدد العرض؟
+    options: [إيه اللي اتغير قبل ما المشكلة تبدأ؟, مين السبب؟, نعمل Restart للكل؟, نغير الـ Load Balancer؟]
+    explain: أغلب الأعطال بعد تغيير.
+  - kind: scenario
+    level: 3
+    ref: 2
+    q: "الـ tcpdump على السيرفر عارض SYN داخل و SYN-ACK خارج، والعميل بيقول timeout. المشكلة؟"
+    options: [الرد بيضيع في الطريق, الخدمة واقفة, الطلب مش واصل, الـ DNS عند العميل]
+    explain: السيرفر رد فعلًا. راجع طريق الرجوع أو Firewall في الاتجاه ده.
+  - kind: tf
+    level: 1
+    ref: 3
+    q: الهدف من الـ Postmortem معرفة الموظف الغلطان.
+    answer: false
+    explain: الهدف نمنع التكرار. اللوم بيخلي الناس تخبي.
+  - kind: command
+    level: 2
+    ref: 1
+    q: "اكتب أمر يجرب بورت 443 على `shop.test` من غير ما يبعت بيانات."
+    accept: ["nc -zv shop.test 443", "nc -z shop.test 443", "nc -vz shop.test 443", "nc -zv -w 3 shop.test 443", "nc -z -v shop.test 443"]
+    explain: "refused و timed out كل واحد بيوديك لمكان."
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: "الموقع بيفتح بـ `curl --resolve shop.test:80:10.60.2.10 http://shop.test/` ومش بيفتح من غيرها. السبب؟"
+    options: [ترجمة الاسم, الـ Firewall, الخدمة واقفة, الشهادة]
+    explain: لما ادينا العنوان بإيدنا اشتغل.
+exercise:
+  q: "اكتب ملخص عطل كامل لواحد من الخمسة كأنه حصل في شركة، وفي آخره إجراءين للمنع."
+  hint: "العطل 4 مناسب: قاعدة Firewall اتضافت بالغلط."
+  answer: |
+    **الأثر:** المتجر واقف لكل العملاء 12 دقيقة، من 14:03 لـ 14:15.
+
+    **العرض:** timeout على بورت 80، والـ ping شغال.
+
+    **السبب:** قاعدة DROP على بورت 80 اتضافت في الـ Router وقت صيانة على جهاز تاني.
+
+    **الحل:** `iptables -D FORWARD -p tcp --dport 80 -j DROP`، واتأكدنا من جهاز بره الشبكة.
+
+    **المنع:** تعديل الـ Firewall يبقى من ملف في Git وبمراجعة شخص تاني، وفحص خارجي للموقع كل دقيقة عشان ننتبه في أول دقيقة مش بعد شكوى عميل.
+sources:
+  - { t: "Google SRE Book: Effective Troubleshooting", url: "https://sre.google/sre-book/effective-troubleshooting/" }

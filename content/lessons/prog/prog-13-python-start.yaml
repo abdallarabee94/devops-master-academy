@@ -1,0 +1,269 @@
+id: prog-13
+course: python
+title: بداية Python وتجهيز البيئة
+en: Python fundamentals and installation
+level: beginner
+minutes: 20
+topics: [Python Fundamentals, Python Installation]
+prereqs: [prog-06]
+objectives:
+  - تعرف امتى Python أحسن من Bash
+  - تجهز Python و venv لكل مشروع
+  - تكتب أول أداة وتشغلها بكذا طريقة
+  - تفهم قواعد اللغة الأساسية
+simple: |
+  Bash زي مفك في جيبك: سريع لمسمار واحد. Python ورشة كاملة: بتفتحها لما الشغل يكبر.
+
+  والـ venv درج عدة لكل مشروع، عشان عدة مشروع متلخبطش عدة التاني.
+why: |
+  Python أشهر لغة في DevOps. Ansible مكتوب بيها، وكل Cloud ليه مكتبة رسمية بيها، وهتلاقيها جاهزة على أغلب سيرفرات Linux.
+where: |
+  - أدوات داخلية للفريق.
+  - التعامل مع AWS و Kubernetes بالكود.
+  - تحليل Logs وعمل تقارير.
+example: |
+  زميل عمل `sudo pip install` لمكتبة على سيرفر Ubuntu، فغيرت نسخة بتستخدمها أدوات النظام نفسه و `apt` بطل يشتغل. عشان كده Ubuntu بقى يرفض ده من الأساس، وبيقولك استخدم venv.
+sections:
+  - h: Bash ولا Python؟
+    md: |
+      القاعدة العملية: أول ما تحتاج JSON أو dictionary أو اختبارات أو السكريبت يعدي 100 سطر، روح Python.
+    diagram:
+      type: table
+      title: تختار إيه؟
+      head: [المهمة, الأنسب]
+      rows:
+        - ["تشغيل 5 أوامر ورا بعض", "Bash"]
+        - ["نسخ وضغط ملفات", "Bash"]
+        - ["قراية API وحساب أرقام", "Python"]
+        - ["أداة هيستخدمها الفريق كله", "Python"]
+        - ["خطوة قصيرة في Pipeline", "Bash"]
+  - h: التسطيب
+    md: |
+      - **Ubuntu و WSL:** `python3` موجود. ناقصك: `sudo apt install python3-venv python3-pip`.
+      - **Windows:** من python.org، وعلم على Add to PATH. بس الأفضل تشتغل من WSL زي السيرفرات.
+
+      ```bash
+      python3 --version
+      ```
+
+      الأمر على Linux اسمه `python3`. وكلمة `python` لوحدها بتشتغل جوه الـ venv.
+  - h: venv لكل مشروع
+    md: |
+      ```bash
+      python3 -m venv .venv
+      source .venv/bin/activate
+      pip install requests
+      pip freeze > requirements.txt
+      ```
+
+      - `.venv` فولدر فيه Python ومكتبات المشروع ده بس. متحطوش في Git.
+      - `requirements.txt` بيتحط في Git، وأي حد يعمل `pip install -r requirements.txt` ياخد نفس النسخ.
+    diagram:
+      type: flow
+      title: من مشروع جديد لغيرك
+      items:
+        - { t: "venv", s: "بيئة نضيفة" }
+        - { t: "pip install", s: "مكتباتك" }
+        - { t: "pip freeze", s: "اكتب النسخ" }
+        - { t: "git push", s: "من غير .venv" }
+        - { t: "pip install -r", s: "نفس البيئة عند زميلك" }
+  - h: شكل اللغة
+    md: |
+      ```python
+      # a comment
+      name = "web01"
+      if name.startswith("web"):
+          print(f"{name} is a web server")
+      ```
+
+      - مفيش `{ }`. المسافة في أول السطر هي اللي بتحدد البلوك، والعرف 4 مسافات.
+      - البلوك بيبدأ بعد `:`.
+      - متخلطش Tab ومسافات.
+  - h: 3 طرق للتشغيل
+    md: |
+      ```bash
+      python3                       # interactive, good for trying things
+      python3 -c 'print(2**10)'     # one line
+      python3 tool.py web01         # a file
+      ```
+
+      ولو أول سطر `#!/usr/bin/env python3` ومعاه `chmod +x` هيشتغل `./tool.py`.
+commands:
+  - c: python3 -m venv .venv
+    d: بيعمل بيئة معزولة للمشروع.
+  - c: source .venv/bin/activate
+    d: "بيدخلك فيها. و `deactivate` بتخرجك."
+  - c: pip install -r requirements.txt
+    d: بيسطب كل مكتبات المشروع بنسخها.
+  - c: python3 -m json.tool
+    ex: "echo '{\"a\":1}' | python3 -m json.tool"
+    d: "بيرتب JSON. واحدة من أدوات كتير جاهزة بـ `-m`."
+  - c: pip list
+    d: المكتبات اللي في البيئة الحالية.
+lab:
+  title: أول أداة Python
+  goal: "هتعمل مشروع بـ venv ومكتبة خارجية، وأداة بتطبع معلومات الجهاز، وتثبت إن البيئة معزولة."
+  tools: [WSL Ubuntu, Python 3]
+  minutes: 25
+  steps:
+    - do: جهز المشروع.
+      cmd: |
+        sudo apt install -y python3-venv python3-pip >/dev/null 2>&1
+        mkdir -p ~/py/first && cd ~/py/first
+        python3 -m venv .venv && source .venv/bin/activate
+        which python; python --version
+        pip list
+      explain: "`which` بيوري إن python بقى من جوه المشروع."
+      expect: "مسار آخره `.venv/bin/python`، والقايمة فيها pip بس."
+    - do: سطب مكتبة، وسجل النسخ.
+      cmd: |
+        pip install -q psutil
+        pip freeze | tee requirements.txt
+        printf '.venv/\n__pycache__/\n' > .gitignore
+      explain: "`psutil` بتقرا حالة الجهاز بنفس الكود على Linux و Windows."
+      expect: "سطر زي `psutil==7.x.x`"
+    - do: اكتب الأداة.
+      cmd: |
+        cat > sysinfo.py <<'EOF'
+        #!/usr/bin/env python3
+        """Prints a short summary of this machine."""
+        import platform
+        import sys
+
+        import psutil
+
+        GB = 1024 ** 3
+
+
+        def main():
+            mem = psutil.virtual_memory()
+            disk = psutil.disk_usage("/")
+            print(f"host    {platform.node()} ({platform.system()} {platform.machine()})")
+            print(f"python  {platform.python_version()}")
+            print(f"cpu     {psutil.cpu_count()} cores")
+            print(f"memory  {mem.used / GB:.1f} of {mem.total / GB:.1f} GB")
+            print(f"disk    {disk.percent:.0f}% used")
+            if disk.percent > 90:
+                print("disk is almost full", file=sys.stderr)
+                return 1
+            return 0
+
+
+        if __name__ == "__main__":
+            sys.exit(main())
+        EOF
+        chmod +x sysinfo.py && ./sysinfo.py; echo "exit $?"
+      explain: "`:.1f` رقم عشري واحد. وآخر سطرين معناهم: شغل main بس لو الملف اتشغل مباشرة. والـ Exit Code زي Bash بالظبط."
+      expect: "5 سطور عن جهازك و `exit 0`."
+    - do: اخرج من البيئة وشوف العزل.
+      cmd: |
+        deactivate
+        /usr/bin/python3 sysinfo.py 2>&1 | tail -1
+        pip install psutil 2>&1 | grep -m1 -i -E "externally|error"
+        .venv/bin/python sysinfo.py | head -1
+      explain: "Python بتاع النظام ميعرفش psutil، و Ubuntu رفض التسطيب فيه. وتقدر تشغل بيئة المشروع من غير activate، وده اللي بنعمله في cron و systemd."
+      expect: "`No module named 'psutil'` وبعدها `externally-managed-environment` وبعدها سطر host."
+    - do: امسح البيئة وارجعها من الملف.
+      cmd: |
+        rm -r .venv && python3 -m venv .venv
+        .venv/bin/pip install -q -r requirements.txt && .venv/bin/python sysinfo.py | sed -n 2p
+      explain: ده اللي هيعمله زميلك أو السيرفر.
+      expect: سطر نسخة Python.
+  verify: "شغل `python3` وجرب جواه: `import this`. واكتب في ملاحظاتك: ليه `.venv` مش بيتحط في Git؟"
+  troubleshooting:
+    - p: "`IndentationError`"
+      s: "المسافات في أول السطور مش متساوية. خلي VS Code يستخدم 4 مسافات."
+    - p: "`ensurepip is not available`"
+      s: "`sudo apt install python3-venv`"
+    - p: "`source: no such file` على Windows."
+      s: "في PowerShell: `.venv\\Scripts\\Activate.ps1`."
+  extra: "خلي الأداة تطبع أكتر 3 برامج في استهلاك الذاكرة بـ `psutil.process_iter`."
+  cleanup: |
+    ```Ubuntu
+    rm -r ~/py/first
+    ```
+mistakes:
+  - m: "`sudo pip install` أو `--break-system-packages`."
+    fix: "venv لكل مشروع. وللأدوات العامة `pipx`."
+  - m: "تسمي ملفك `json.py` أو `requests.py`."
+    fix: "هتستورد ملفك بدل المكتبة. اختار اسم تاني."
+  - m: مشروع من غير requirements.txt.
+    fix: محدش هيعرف يشغله بعد سنة، حتى أنت.
+summary:
+  - Bash للأوامر، و Python للمنطق والبيانات.
+  - venv لكل مشروع، و requirements.txt في Git.
+  - المسافات جزء من اللغة.
+  - "`.venv/bin/python` بيشغل من غير activate."
+terms:
+  - { t: Interpreter, ar: "البرنامج اللي بيقرا كود Python وينفذه." }
+  - { t: venv, ar: "بيئة Python معزولة لمشروع واحد." }
+  - { t: pip, ar: "أداة تسطيب مكتبات Python." }
+  - { t: PyPI, ar: "المستودع العام للمكتبات." }
+  - { t: Indentation, ar: "المسافات اللي بتحدد البلوكات." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: فايدة venv؟
+    options: [مكتبات كل مشروع لوحدها, Python أسرع, بيشفر الكود, بينشر المشروع]
+    explain: مشروعين بنسختين مختلفتين من نفس المكتبة من غير تعارض.
+  - kind: bug
+    level: 1
+    ref: 3
+    q: الغلطة فين؟
+    code: |
+      if cpu > 90
+          print("hot")
+    options: ["ناقص `:`", "ناقص `{`", "`print` غلط", ناقص then]
+    explain: كل بلوك بيبدأ بعد نقطتين.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: سكريبت Bash بقى 250 سطر وبيقرا JSON من 3 أماكن. قرارك؟
+    options: [أنقله لـ Python, أقسمه على 5 ملفات Bash, أزود sed, أسيبه]
+    explain: JSON والمنطق الكتير مكانهم Python.
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: إيه اللي بيتحط في Git؟
+    options: [requirements.txt, .venv, __pycache__, التلاتة]
+    explain: الباقي بيتولد من جديد.
+  - kind: command
+    level: 1
+    ref: 2
+    q: "اعمل بيئة معزولة في فولدر اسمه `.venv`."
+    accept: ["python3 -m venv .venv", "python -m venv .venv"]
+    explain: "وبعدها `source .venv/bin/activate`."
+  - kind: tf
+    level: 2
+    ref: 1
+    q: "على Ubuntu 24.04 الأفضل تسطب مكتبات مشروعك بـ `sudo pip install`."
+    answer: false
+    explain: ممكن يكسر أدوات النظام، و Ubuntu بيرفضه.
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: "cron بيشغل `python3 tool.py` وبيفشل: No module named requests. وبإيدك شغال. الحل؟"
+    options: ["استخدم `/path/.venv/bin/python tool.py`", sudo pip install, أعيد كتابته بـ Bash, أشيل المكتبة]
+    explain: cron مش بيعمل activate.
+  - kind: order
+    level: 2
+    ref: 2
+    q: رتب تشغيل مشروع زميلك لأول مرة.
+    items: [git clone, python3 -m venv .venv, source .venv/bin/activate, pip install -r requirements.txt, python main.py]
+    explain: البيئة قبل المكتبات.
+exercise:
+  q: "اكتب `hello.py` بياخد اسم من الـ Terminal ويطبع `Hello NAME`، ولو مفيش اسم يطبع طريقة الاستخدام ويخرج بـ 2."
+  hint: "`sys.argv`"
+  answer: |
+    ```python
+    import sys
+
+    if len(sys.argv) != 2:
+        print(f"usage: {sys.argv[0]} NAME", file=sys.stderr)
+        sys.exit(2)
+    print(f"Hello {sys.argv[1]}")
+    ```
+sources:
+  - { t: "The Python Tutorial", url: "https://docs.python.org/3/tutorial/" }
+  - { t: "venv", url: "https://docs.python.org/3/library/venv.html" }

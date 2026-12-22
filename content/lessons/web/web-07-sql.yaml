@@ -1,0 +1,257 @@
+id: web-07
+course: main
+title: أساسيات SQL
+en: SQL fundamentals
+level: beginner
+minutes: 30
+topics: [SQL Fundamentals]
+prereqs: [web-06]
+objectives:
+  - تقرا وتكتب SELECT بشروط وترتيب وتجميع
+  - تربط جدولين بـ JOIN
+  - تغير بيانات بأمان جوه Transaction
+  - تفهم المفاتيح والعلاقات
+simple: |
+  قاعدة البيانات دولاب ملفات منظم. كل جدول درج، وكل صف ورقة، وكل عمود خانة في الورقة. و SQL هي الجملة اللي بتقولها لأمين الأرشيف: "هات أوراق شهر 12 اللي فوق 1000 جنيه، ورتبهم".
+why: |
+  نص مشاكل الإنتاج آخرها قاعدة بيانات. مش مطلوب تبقى DBA، بس لازم تقدر تدخل وتسأل: في كام طلب معلق؟ إمتى آخر صف اتضاف؟ وتعمل ده من غير ما تكسر حاجة.
+where: |
+  - التحقيق في عطل.
+  - تقرير سريع.
+  - مراجعة Migration قبل ما يتنفذ.
+example: |
+  واحد كان عاوز يقفل حساب مستخدم، فكتب `UPDATE users SET active = false` ونسي الـ WHERE. 80 ألف مستخدم اتقفلوا في ثانية. لو كان بدأ بـ `BEGIN`، كان `ROLLBACK` رجع كل حاجة.
+sections:
+  - h: الشكل
+    md: |
+      جدول العملاء والطلبات. الربط بالأرقام مش بتكرار الاسم:
+    diagram:
+      type: table
+      title: orders، وكل طلب مربوط بعميل
+      head: [id, customer_id, total, status]
+      rows:
+        - ["1", "2", "350", "paid"]
+        - ["2", "1", "900", "pending"]
+        - ["3", "2", "120", "paid"]
+  - h: القراية
+    md: |
+      ```sql
+      SELECT id, total
+      FROM orders
+      WHERE status = 'paid' AND total > 100
+      ORDER BY total DESC
+      LIMIT 10;
+      ```
+
+      - النص بين `' '` فردية.
+      - `IN ('paid', 'pending')` و `BETWEEN` و `LIKE 'A%'`.
+      - الفاضي: `IS NULL`. و `= NULL` مش بتطلع حاجة أبدًا.
+  - h: التجميع
+    md: |
+      ```sql
+      SELECT status, COUNT(*) AS n, SUM(total) AS money
+      FROM orders
+      GROUP BY status
+      HAVING COUNT(*) > 5;
+      ```
+
+      `WHERE` بيفلتر الصفوف قبل التجميع، و `HAVING` بيفلتر المجموعات بعده.
+  - h: JOIN
+    md: |
+      ```sql
+      SELECT c.name, o.total
+      FROM orders o
+      JOIN customers c ON c.id = o.customer_id;
+      ```
+
+      - `JOIN` اللي ليه مقابل في الناحيتين بس.
+      - `LEFT JOIN` كل اللي على الشمال، والناقص NULL. ومنه تطلع "العملاء اللي عمرهم ما طلبوا".
+  - h: التغيير بأمان
+    md: |
+      ```sql
+      BEGIN;
+      UPDATE users SET active = false WHERE id = 42;
+      -- UPDATE 1   <- one row? good
+      COMMIT;       -- or ROLLBACK;
+      ```
+
+      العادة اللي بتنقذك: اكتبها `SELECT` الأول بنفس الـ WHERE، شوف العدد، وبعدها غيرها.
+
+      والـ **Constraints** بتحمي البيانات: `PRIMARY KEY` و `NOT NULL` و `UNIQUE` و `REFERENCES` و `CHECK`.
+commands:
+  - c: SELECT ... WHERE
+    ex: "SELECT * FROM users WHERE email LIKE '%@corp.com' LIMIT 20;"
+    d: قراية بشرط. و LIMIT دايمًا على جدول مش عارف حجمه.
+  - c: COUNT / SUM / AVG
+    ex: "SELECT COUNT(*) FROM orders WHERE created_at > now() - interval '1 hour';"
+    d: أرقام على مجموعة صفوف.
+  - c: LEFT JOIN
+    ex: "SELECT c.name FROM customers c LEFT JOIN orders o ON o.customer_id = c.id WHERE o.id IS NULL;"
+    d: اللي ملهمش مقابل.
+  - c: BEGIN / COMMIT / ROLLBACK
+    d: كله ينجح أو كله يرجع.
+  - c: sqlite3
+    ex: "sqlite3 -box shop.db 'SELECT * FROM orders LIMIT 5'"
+    d: قاعدة بيانات كاملة في ملف، ممتازة للتعلم.
+lab:
+  title: حقق في بيانات متجر
+  goal: "هتبني قاعدة صغيرة بـ SQLite، وتجاوب 6 أسئلة شغل حقيقية، وتجرب الغلطة المشهورة وتنجو منها."
+  tools: [WSL Ubuntu, SQLite]
+  minutes: 30
+  steps:
+    - do: ابني القاعدة.
+      cmd: |
+        sudo apt install -y sqlite3 >/dev/null 2>&1
+        mkdir -p ~/web/sql && cd ~/web/sql && rm -f shop.db
+        sqlite3 shop.db <<'EOF'
+        CREATE TABLE customers (id INTEGER PRIMARY KEY, name TEXT NOT NULL, city TEXT);
+        CREATE TABLE orders (
+          id INTEGER PRIMARY KEY,
+          customer_id INTEGER NOT NULL REFERENCES customers(id),
+          total INTEGER NOT NULL CHECK (total >= 0),
+          status TEXT NOT NULL DEFAULT 'pending',
+          created TEXT NOT NULL
+        );
+        INSERT INTO customers VALUES (1,'Sara','Giza'),(2,'Omar','Cairo'),(3,'Mona',NULL),(4,'Ali','Cairo');
+        INSERT INTO orders (customer_id,total,status,created) VALUES
+          (2,350,'paid','2026-12-01'),(1,900,'pending','2026-12-02'),(2,120,'paid','2026-12-02'),
+          (4,2200,'paid','2026-12-03'),(2,60,'cancelled','2026-12-05'),(1,480,'paid','2026-12-07');
+        EOF
+        sqlite3 -box shop.db 'SELECT * FROM orders'
+      explain: "`REFERENCES` بتقول إن العميل لازم يكون موجود."
+      expect: جدول فيه 6 طلبات.
+    - do: "جاوب: المدفوع فوق 300، والأكبر الأول. ومين من غير مدينة؟"
+      cmd: |
+        sqlite3 -box shop.db "SELECT id, total FROM orders WHERE status = 'paid' AND total > 300 ORDER BY total DESC"
+        sqlite3 shop.db "SELECT COUNT(*) FROM customers WHERE city = NULL"
+        sqlite3 shop.db "SELECT name FROM customers WHERE city IS NULL"
+      explain: "NULL معناها مش معروف، وأي مقارنة بيها مش معروفة."
+      expect: "2200 و 480 و 350، وبعدها `0`، وبعدها `Mona`."
+    - do: "جاوب: المبيعات لكل حالة، ولكل عميل."
+      cmd: |
+        sqlite3 -box shop.db "SELECT status, COUNT(*) n, SUM(total) money FROM orders GROUP BY status ORDER BY money DESC"
+        sqlite3 -box shop.db "
+          SELECT c.name, COUNT(o.id) AS orders, COALESCE(SUM(o.total), 0) AS paid
+          FROM customers c
+          LEFT JOIN orders o ON o.customer_id = c.id AND o.status = 'paid'
+          GROUP BY c.id ORDER BY paid DESC"
+      explain: "شرط `status` جوه الـ `ON` مش `WHERE`. لو حطيته في WHERE، منى هتختفي. و `COALESCE` بتحط صفر مكان NULL."
+      expect: "paid مجموعها 3150، و Mona ظاهرة بصفر."
+    - do: اعمل الغلطة المشهورة، وارجع فيها.
+      cmd: |
+        sqlite3 shop.db <<'EOF'
+        BEGIN;
+        UPDATE orders SET status = 'cancelled';
+        SELECT 'changed ' || changes() || ' rows, wanted 1';
+        ROLLBACK;
+        SELECT 'pending orders: ' || COUNT(*) FROM orders WHERE status = 'pending';
+        BEGIN;
+        UPDATE orders SET status = 'cancelled' WHERE id = 2;
+        SELECT 'changed ' || changes();
+        COMMIT;
+        EOF
+      explain: العدد هو جرس الإنذار. شفته قبل COMMIT فرجعت.
+      expect: "`changed 6 rows, wanted 1` وبعدها `pending orders: 1` وبعدها `changed 1`."
+    - do: خلي القاعدة ترفض البيانات الغلط.
+      cmd: |
+        sqlite3 shop.db "PRAGMA foreign_keys = ON; INSERT INTO orders (customer_id,total,created) VALUES (99,10,'2026-12-08')"
+        sqlite3 shop.db "INSERT INTO orders (customer_id,total,created) VALUES (1,-5,'2026-12-08')"
+      explain: "كود التطبيق ممكن يغلط، والقاعدة آخر خط دفاع. SQLite محتاجة PRAGMA، و PostgreSQL بترفض دايمًا."
+      expect: "`FOREIGN KEY constraint failed` و `CHECK constraint failed`."
+  verify: "من غير ما تبص: اكتب استعلام بيطلع أكتر مدينة في المبيعات المدفوعة. الإجابة Cairo بـ 2670."
+  troubleshooting:
+    - p: "`no such column: paid`"
+      s: "نص من غير علامات فردية بيتفهم اسم عمود. اكتب `'paid'`."
+    - p: "الـ JOIN بيرجع صفوف مكررة أو كتير أوي."
+      s: "شرط `ON` ناقص أو العلاقة واحد لكتير. ابدأ بـ `COUNT(*)`."
+  extra: "ضيف جدول `items` وعلاقة كتير لكتير مع الطلبات بجدول وسيط."
+  cleanup: |
+    ```Ubuntu
+    rm -r ~/web/sql
+    ```
+mistakes:
+  - m: "UPDATE أو DELETE من غير WHERE."
+    fix: "SELECT الأول، وبعدها BEGIN، وراجع العدد قبل COMMIT."
+  - m: "`SELECT *` من جدول ملايين الصفوف على الإنتاج."
+    fix: "أعمدة محددة و LIMIT."
+  - m: "`WHERE x = NULL`"
+    fix: "`IS NULL`"
+summary:
+  - "SELECT, WHERE, ORDER BY, LIMIT."
+  - "GROUP BY للتجميع، و HAVING لشرط بعده."
+  - "LEFT JOIN بيسيب اللي ملوش مقابل."
+  - BEGIN قبل أي تعديل بإيدك.
+terms:
+  - { t: Table, ar: "جدول فيه صفوف وأعمدة." }
+  - { t: Primary Key, ar: "رقم بيميز كل صف." }
+  - { t: Foreign Key, ar: "عمود بيشاور على صف في جدول تاني." }
+  - { t: Transaction, ar: "مجموعة أوامر كلها تنجح أو كلها ترجع." }
+  - { t: "NULL", ar: "قيمة مش معروفة، غير الصفر والنص الفاضي." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 3
+    q: عاوز كل العملاء حتى اللي ملهمش طلبات. تستخدم؟
+    options: [LEFT JOIN من customers, JOIN, GROUP BY, ORDER BY]
+    explain: الناقص بيظهر NULL.
+  - kind: scenario
+    level: 1
+    ref: 4
+    q: "كتبت UPDATE جوه BEGIN، وطلع `UPDATE 80000` وأنت عاوز صف. تعمل إيه؟"
+    options: [ROLLBACK, COMMIT, تقفل الجهاز, DELETE]
+    explain: مفيش حاجة اتحفظت لسه.
+  - kind: order
+    level: 2
+    ref: 2
+    q: رتب أجزاء الاستعلام زي ما بتتكتب.
+    items: [SELECT, FROM, WHERE, GROUP BY, HAVING, ORDER BY]
+    explain: "و LIMIT في الآخر."
+  - kind: bug
+    level: 2
+    ref: 1
+    q: "بيرجع 0 دايمًا. ليه؟"
+    code: |
+      SELECT COUNT(*) FROM users WHERE deleted_at = NULL;
+    options: ["لازم `IS NULL`", ناقص GROUP BY, COUNT غلط, محتاج JOIN]
+    explain: أي مقارنة بـ NULL مش صح ولا غلط.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: "المدن اللي عندها أكتر من 100 عميل. الشرط فين؟"
+    options: [HAVING, WHERE, ORDER BY, ON]
+    explain: الشرط على نتيجة التجميع.
+  - kind: tf
+    level: 1
+    ref: 4
+    q: "`NOT NULL` بيمنع إن العمود يتساب فاضي."
+    answer: true
+    explain: والقاعدة هي اللي بترفض، مش التطبيق.
+  - kind: command
+    level: 2
+    ref: 1
+    q: "عد صفوف جدول `orders` اللي حالتها pending."
+    accept: ["SELECT COUNT(*) FROM orders WHERE status = 'pending'", "SELECT COUNT(*) FROM orders WHERE status='pending'"]
+    explain: النص بين علامات فردية.
+  - kind: code
+    level: 2
+    ref: 3
+    q: 4 عملاء، 2 منهم عندهم طلبات (3 لواحد وطلب للتاني). كام صف؟
+    code: |
+      SELECT c.name, o.id FROM customers c LEFT JOIN orders o ON o.customer_id = c.id;
+    options: ["6", "4", "2", "8"]
+    explain: 3 + 1 + صف لكل واحد من الاتنين الباقيين.
+exercise:
+  q: "على قاعدة الـ Lab: لكل عميل، تاريخ آخر طلب، والعملاء اللي آخر طلب ليهم قبل 2026-12-04 أو ملهمش."
+  answer: |
+    ```sql
+    SELECT c.name, MAX(o.created) AS last_order
+    FROM customers c
+    LEFT JOIN orders o ON o.customer_id = c.id
+    GROUP BY c.id
+    HAVING last_order IS NULL OR last_order < '2026-12-04';
+    ```
+
+    الناتج: Mona من غير طلبات، و Ali يوم 3. في PostgreSQL لازم تكتب `MAX(o.created)` بدل الاسم المختصر جوه HAVING.
+sources:
+  - { t: "PostgreSQL Tutorial: The SQL Language", url: "https://www.postgresql.org/docs/current/tutorial-sql.html" }
+  - { t: "SQLite: Query Language", url: "https://www.sqlite.org/lang.html" }

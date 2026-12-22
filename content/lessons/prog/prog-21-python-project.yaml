@@ -1,0 +1,392 @@
+id: prog-21
+course: python
+title: "مشروع كامل: مراقب خدمات بالتنبيهات"
+en: "Practical project: a service monitor with alerts"
+level: intermediate
+minutes: 40
+topics: [Practical Automation Projects]
+prereqs: [prog-20]
+objectives:
+  - تحول فكرة لمشروع متقسم ومتختبر
+  - تحفظ الحالة وتنبه لما تتغير بس
+  - تشغل الأداة كخدمة أو في Docker
+  - تجهز المشروع لـ GitHub والـ Portfolio
+simple: |
+  حارس بيلف على الأبواب كل دقيقة. لو باب اتفتح بيتصل بيك **مرة**، ولما يتقفل بيقولك اتقفل. مش بيتصل كل دقيقة يقولك لسه مفتوح.
+why: |
+  هنا بتجمع كل المرحلة: argparse و YAML و requests و dataclass و logging و توازي واختبارات. والمشروع ده ينفع تحطه في الـ CV وتشرحه في مقابلة.
+where: |
+  - مراقبة مواقعك أو معمل البيت.
+  - نفس فكرة Uptime Kuma و Blackbox Exporter.
+  - أساس لأي أداة بتراقب وتبعت.
+example: |
+  أول نسخة من مراقب عملها متدرب بعتت 1,400 رسالة في ليلة واحدة، لأن خدمة وقعت وهو بيبعت في كل فحص. الفريق قفل الإشعارات، ففاتهم عطل حقيقي بعدها بيومين.
+sections:
+  - h: ابدأ بالمطلوب
+    md: |
+      قبل الكود، اكتب 5 سطور:
+
+      1. بيقرا قايمة خدمات من YAML.
+      2. بيفحصهم على التوازي.
+      3. بينبه لما الحالة **تتغير** وبعد فشلين ورا بعض.
+      4. بيفتكر الحالة بين التشغيلات.
+      5. بيخرج بكود يتفهم.
+
+      واللي **مش** هيعمله: واجهة ويب ورسومات. ده مهم زي اللي هيعمله.
+  - h: التقسيم
+    md: |
+      المنطق اللي بياخد القرار لازم يبقى Function نقية: حالة قديمة ونتيجة جديدة داخلين، وحالة جديدة وتنبيه طالعين. كده تختبرها من غير شبكة ولا انتظار.
+    diagram:
+      type: flow
+      title: دورة فحص واحدة
+      items:
+        - { t: load, s: "YAML والحالة القديمة" }
+        - { t: probe, s: "فحص متوازي" }
+        - { t: decide, s: "منطق نقي" }
+        - { t: notify, s: "لو فيه تغيير" }
+        - { t: save, s: "الحالة الجديدة" }
+  - h: ليه فشلين ورا بعض؟
+    md: |
+      الشبكة بتهز. فشل واحد ممكن يكون لحظة. الشكل ده اسمه **Threshold**، وهو `retries` في Docker و `failureThreshold` في Kubernetes و `for: 2m` في Prometheus. نفس الفكرة في كل مكان.
+  - h: التنبيه
+    md: |
+      أغلب الأدوات بتستقبل **Webhook**: طلب POST بـ JSON. Slack و Discord و Telegram كلهم كده. الأداة بتاعتك تبعت لأي عنوان من متغير بيئة، والعنوان نفسه سر زي الـ Token.
+
+      والمراقب نفسه لو وقف؟ محدش هينبهك. افتكر الـ Heartbeat من درس الأتمتة.
+  - h: README يبيع المشروع
+    md: |
+      اللي هيفتح الـ Repo هيديه نص دقيقة: سطر بيقول بيعمل إيه، ومثال مخرج، وطريقة تشغيل بـ 3 أوامر، وقرار تقني واحد وليه اخترته.
+commands:
+  - c: pytest -q
+    d: شغل الاختبارات قبل كل Commit.
+  - c: python -m watcher
+    ex: python -m watcher services.yaml --state state.json
+    d: "بيشغل Package فيه ملف `__main__.py`."
+  - c: docker build -t watcher .
+    d: نفس الأداة في Image.
+  - c: systemctl --user enable --now watcher.timer
+    d: تشغيل كل دقيقة زي درس الأتمتة.
+lab:
+  title: ابني watcher
+  goal: مشروع كامل بالاختبارات، بينبه عند الوقوع والرجوع بس، وشغال في Docker.
+  tools: [WSL Ubuntu, Python 3, Docker]
+  minutes: 45
+  steps:
+    - do: جهز المشروع.
+      cmd: |
+        mkdir -p ~/py/watcher/watcher ~/py/watcher/tests && cd ~/py/watcher
+        python3 -m venv .venv && source .venv/bin/activate
+        printf 'requests\npyyaml\n' > requirements.txt
+        pip install -q -r requirements.txt pytest
+        printf '.venv/\n__pycache__/\nstate.json\n' > .gitignore
+        cat > services.yaml <<'EOF'
+        failures_before_alert: 2
+        services:
+          - { name: shop, url: "http://localhost:8151/" }
+          - { name: api, url: "http://localhost:8152/" }
+        EOF
+        touch watcher/__init__.py; ls
+      explain: "الحالة `state.json` بتتغير كل دقيقة، فمكانها مش Git."
+      expect: "`requirements.txt services.yaml tests watcher`"
+    - do: اكتب المنطق النقي، واختباراته معاه.
+      cmd: |
+        cat > watcher/logic.py <<'EOF'
+        """Decides when to alert. No network, no files, no clock."""
+        from dataclasses import dataclass
+
+
+        @dataclass(frozen=True)
+        class State:
+            up: bool = True          # what people were last told
+            failures: int = 0        # failures in a row
+
+
+        def decide(old: State, ok: bool, threshold: int) -> tuple[State, str | None]:
+            """Return the new state and 'DOWN', 'UP' or None."""
+            if ok:
+                return State(), None if old.up else "UP"
+            failures = old.failures + 1
+            if old.up and failures >= threshold:
+                return State(up=False, failures=failures), "DOWN"
+            return State(up=old.up, failures=failures), None
+        EOF
+        cat > tests/test_logic.py <<'EOF'
+        import pytest
+
+        from watcher.logic import State, decide
+
+
+        def alerts(history: str, threshold: int = 2) -> list:
+            """'.' is a good check and 'x' a failed one."""
+            state, out = State(), []
+            for mark in history:
+                state, alert = decide(state, mark == ".", threshold)
+                out.append(alert)
+            return [a for a in out if a]
+
+
+        @pytest.mark.parametrize("history, want", [
+            ("....", []),
+            (".x.x.", []),                    # one bad check is noise
+            (".xx", ["DOWN"]),
+            (".xxxxxxxx", ["DOWN"]),          # told once, not eight times
+            (".xx..", ["DOWN", "UP"]),
+            ("xx.xx.", ["DOWN", "UP", "DOWN", "UP"]),
+        ])
+        def test_alerts(history, want):
+            assert alerts(history) == want
+
+
+        def test_threshold_of_one():
+            assert alerts("x", threshold=1) == ["DOWN"]
+        EOF
+        python -m pytest -q
+      explain: "التاريخ كنص `.xx..` بيخلي الاختبار يتقري في ثانية. ومفيش ولا طلب شبكة."
+      expect: "`7 passed`"
+    - do: اكتب الباقي.
+      cmd: |
+        cat > watcher/__main__.py <<'EOF'
+        """Checks services once, alerts on changes, remembers the state."""
+        import argparse
+        import json
+        import logging
+        import os
+        import sys
+        from concurrent.futures import ThreadPoolExecutor
+        from dataclasses import asdict
+        from pathlib import Path
+
+        import requests
+        import yaml
+
+        from watcher.logic import State, decide
+
+        log = logging.getLogger("watcher")
+
+
+        def probe(service: dict) -> tuple[bool, str]:
+            try:
+                r = requests.get(service["url"], timeout=service.get("timeout", 3))
+                return r.status_code == service.get("expect", 200), f"HTTP {r.status_code}"
+            except requests.RequestException as e:
+                return False, type(e).__name__
+
+
+        def notify(text: str) -> None:
+            log.warning(text)
+            hook = os.environ.get("WEBHOOK_URL")
+            if not hook:
+                return
+            try:
+                requests.post(hook, json={"text": text}, timeout=5).raise_for_status()
+            except requests.RequestException as e:
+                log.error("alert not delivered: %s", type(e).__name__)
+
+
+        def load_state(path: Path) -> dict[str, State]:
+            try:
+                return {k: State(**v) for k, v in json.loads(path.read_text()).items()}
+            except FileNotFoundError:
+                return {}
+
+
+        def main() -> int:
+            p = argparse.ArgumentParser(prog="watcher", description=__doc__)
+            p.add_argument("config", type=Path)
+            p.add_argument("--state", type=Path, default=Path("state.json"))
+            args = p.parse_args()
+            logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s", datefmt="%H:%M:%S")
+
+            config = yaml.safe_load(args.config.read_text())
+            services, limit = config["services"], config.get("failures_before_alert", 2)
+            states = load_state(args.state)
+            with ThreadPoolExecutor(max_workers=10) as pool:
+                results = list(pool.map(probe, services))
+
+            new = {}
+            for service, (ok, detail) in zip(services, results):
+                name = service["name"]
+                new[name], alert = decide(states.get(name, State()), ok, limit)
+                log.info("%-6s %-5s %s", name, "ok" if ok else "fail", detail)
+                if alert:
+                    notify(f"{alert}: {name} ({detail})")
+
+            tmp = args.state.with_suffix(".tmp")
+            tmp.write_text(json.dumps({k: asdict(v) for k, v in new.items()}))
+            tmp.replace(args.state)
+            return 0 if all(s.up for s in new.values()) else 1
+
+
+        if __name__ == "__main__":
+            sys.exit(main())
+        EOF
+        python -m watcher --help | head -3
+      explain: "لو التنبيه نفسه فشل بنسجله ونكمل، ومنوقعش المراقب."
+      expect: طريقة الاستخدام.
+    - do: مثل عطل كامل، ومعاه مستقبل تنبيهات.
+      cmd: |
+        cat > /tmp/hook.py <<'EOF'
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        class H(BaseHTTPRequestHandler):
+            def do_POST(self):
+                body = self.rfile.read(int(self.headers["Content-Length"])).decode()
+                open("/tmp/alerts.txt", "a").write(body + "\n")
+                self.send_response(200); self.end_headers()
+            def log_message(self, *a): pass
+        HTTPServer(("127.0.0.1", 8159), H).serve_forever()
+        EOF
+        : > /tmp/alerts.txt; python /tmp/hook.py & hook=$!
+        python -m http.server 8151 >/dev/null 2>&1 & shop=$!
+        python -m http.server 8152 >/dev/null 2>&1 & api=$!
+        sleep 1; export WEBHOOK_URL=http://127.0.0.1:8159/
+        run() { python -m watcher services.yaml 2>&1 | grep -E "api|DOWN|UP"; }
+        echo "- healthy"; run
+        kill $api; sleep 0.5; echo "- first failure"; run; echo "- second"; run; echo "- third"; run
+        python -m http.server 8152 >/dev/null 2>&1 & api=$!
+        sleep 1; echo "- back"; run
+        echo "alerts sent:"; cat /tmp/alerts.txt
+        kill $hook $shop $api
+      explain: 5 فحوصات وعطل حقيقي، والتنبيهات 2 بس.
+      expect: "`DOWN: api (ConnectionError)` عند التاني بس، و `UP: api (HTTP 200)` عند الرجوع. والملف فيه سطرين."
+    - do: حطه في Docker.
+      where: Ubuntu (جنب Docker)
+      cmd: |
+        cd ~/py/watcher
+        cat > Dockerfile <<'EOF'
+        FROM python:3.13-slim
+        WORKDIR /app
+        COPY requirements.txt .
+        RUN pip install --no-cache-dir -r requirements.txt
+        COPY watcher ./watcher
+        RUN useradd -r app && mkdir /state && chown app /state
+        USER app
+        ENTRYPOINT ["python", "-m", "watcher"]
+        EOF
+        printf '.venv\ntests\n__pycache__\nstate.json\n' > .dockerignore
+        docker build -t watcher .
+        docker run --rm -v "$PWD/services.yaml:/services.yaml:ro" -v watcher-state:/state watcher /services.yaml --state /state/state.json; echo "exit $?"
+      explain: "الحالة في Volume، والمستخدم مش root، والإعدادات من بره للقراية بس. و `localhost` جوه الـ Container هو الـ Container نفسه، فطبيعي الفحص يفشل."
+      expect: "سطرين `fail ConnectionError` و `exit 0`، لأن ده أول فشل بس."
+    - do: جهزه للـ Portfolio.
+      cmd: |
+        cat > README.md <<'EOF'
+        # watcher
+
+        Checks HTTP services and alerts only when something changes.
+
+            $ python -m watcher services.yaml
+            10:02:11 WARNING DOWN: api (ConnectionError)
+
+        ## Run
+
+            python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+            WEBHOOK_URL=https://... .venv/bin/python -m watcher services.yaml
+
+        ## Design
+
+        The decision (`watcher/logic.py`) has no network or files in it, so every
+        alert rule is covered by tests that finish in milliseconds.
+        EOF
+        git init -q -b main 2>/dev/null; git add . && git status --short
+      explain: "راجع القايمة: لازم متلاقيش `.venv` ولا `state.json`."
+      expect: الملفات اللي أنت كتبتها بس.
+  verify: "اقفل خدمتين مع بعض وشوف هياخد وقت قد إيه. وبعدها سجل المشروع في صفحة المشاريع في التطبيق."
+  troubleshooting:
+    - p: "مفيش تنبيه مع إن الخدمة واقعة."
+      s: "بص في `state.json`: لو `up: false` يبقى اتقالك قبل كده. ولو `failures: 1` استنى الفحص الجاي."
+    - p: "`No module named watcher`"
+      s: "شغل من فولدر المشروع نفسه."
+  extra: "ضيف: تنبيه لما شهادة HTTPS يفضل عليها أقل من 14 يوم."
+  cleanup: |
+    ```Ubuntu
+    docker image rm watcher && docker volume rm watcher-state
+    ```
+
+    المشروع نفسه سيبه، ده بتاع الـ Portfolio.
+mistakes:
+  - m: تنبيه في كل فحص فاشل.
+    fix: "نبه عند التغيير بس، وبعد عدد فشل محدد."
+  - m: تبدأ بالكود قبل ما تكتب المطلوب.
+    fix: "5 سطور مطلوب، وسطرين مش هيتعمل."
+  - m: "تحط عنوان الـ Webhook في Git."
+    fix: "أي حد معاه العنوان يقدر يبعت لقناتك. متغير بيئة."
+summary:
+  - منطق القرار نقي ومتختبر، والشبكة حواليه.
+  - نبه عند التغيير مش عند كل فشل.
+  - احفظ الحالة بكتابة آمنة.
+  - README قصير بمثال وقرار تقني.
+terms:
+  - { t: Webhook, ar: "عنوان بيستقبل POST لما حاجة تحصل." }
+  - { t: Threshold, ar: "عدد مرات الفشل قبل التنبيه." }
+  - { t: Alert Fatigue, ar: "الناس بتتجاهل التنبيهات من كترها." }
+  - { t: Pure Function, ar: "نتيجتها من مدخلاتها بس، من غير شبكة ولا ملفات." }
+quiz:
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: خدمة واقعة 3 ساعات، والفحص كل دقيقة. كام تنبيه مناسب؟
+    options: [واحد عند الوقوع وواحد عند الرجوع, "180", صفر, واحد كل 5 دقايق]
+    explain: وتقدر تضيف تذكير كل كام ساعة لو العطل طال.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: ليه منطق القرار متفصول عن الشبكة؟
+    options: [يتختبر بسرعة وبكل الحالات, أسرع في التشغيل, Python بتطلب كده, عشان Docker]
+    explain: 7 حالات في جزء من الثانية.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: "الـ Threshold ده اسمه إيه في Kubernetes probes؟"
+    options: [failureThreshold, replicas, limits, selector]
+    explain: نفس الفكرة.
+  - kind: tf
+    level: 1
+    ref: 3
+    q: عنوان Webhook بتاع Slack عادي يتحط في Repo عام.
+    answer: false
+    explain: أي حد هيقدر يبعت لقناتك.
+  - kind: code
+    level: 3
+    ref: 2
+    q: "بحد 2، التاريخ `.x.xx.` بيطلع إيه؟"
+    options: ["DOWN وبعدها UP", "DOWN مرتين", ولا حاجة, "UP بس"]
+    explain: الفشل الأول لوحده اتصفر، والاتنين اللي ورا بعض نبهوا.
+  - kind: scenario
+    level: 3
+    ref: 3
+    q: المراقب نفسه وقف من أسبوع ومحدش عرف. إيه اللي كان ناقص؟
+    options: [Heartbeat بيراقبه من بره, اختبارات أكتر, README أطول, Threads أكتر]
+    explain: مين بيراقب المراقب؟
+  - kind: order
+    level: 1
+    ref: 0
+    q: رتب شغل المشروع.
+    items: [اكتب المطلوب, اكتب المنطق واختباراته, ضيف الشبكة والملفات, جرب عطل حقيقي, اكتب README]
+    explain: ابدأ بالجزء اللي فيه القرار.
+  - kind: bug
+    level: 2
+    ref: 1
+    q: "الجهاز طفى وهو بيكتب، وبعدها المراقب بيقع بـ JSONDecodeError. الأحسن؟"
+    code: |
+      Path("state.json").write_text(json.dumps(state))
+    options: ["ملف مؤقت وبعدها `replace`", تشيل الحالة, تكتب مرتين, تستخدم YAML]
+    explain: القارئ يشوف القديم كامل أو الجديد كامل.
+exercise:
+  q: "ضيف قاعدة: لو الخدمة لسه واقعة، تذكير كل 60 فحص. عدل `decide` واكتب الاختبار الأول."
+  answer: |
+    ```python
+    def test_reminder():
+        assert alerts("x" * 130) == ["DOWN", "STILL DOWN", "STILL DOWN"]
+    ```
+
+    وفي `decide` قبل آخر return:
+
+    ```python
+    if not old.up and failures % 60 == 0:
+        return State(up=False, failures=failures), "STILL DOWN"
+    ```
+
+    التذكير عند الفشل 60 و 120.
+sources:
+  - { t: "Google SRE Book: Monitoring", url: "https://sre.google/sre-book/monitoring-distributed-systems/" }
+  - { t: "Slack: Incoming webhooks", url: "https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks" }

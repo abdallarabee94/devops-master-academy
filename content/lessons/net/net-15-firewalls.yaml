@@ -1,0 +1,245 @@
+id: net-15
+title: الـ Firewall، مين يدخل ومين لأ
+en: Firewalls
+level: intermediate
+minutes: 30
+topics: [Firewalls]
+prereqs: [net-07, net-08]
+objectives:
+  - تكتب قواعد Firewall بمبدأ "امنع الكل واسمح باللازم"
+  - تفهم Stateful و Stateless
+  - تعرف ليه ترتيب القواعد مهم
+  - تقفل قاعدة بيانات على سيرفر التطبيق بس
+simple: |
+  أمن على باب عمارة معاه ورقة. كل زائر بيقارنه بالورقة من أول سطر: "سكان؟ ادخل. صيانة؟ ادخل من 9 لـ 5. أي حد تاني؟ لأ."
+
+  وأول سطر ينطبق هو اللي بيتنفذ. لو أول سطر مكتوب فيه "أي حد يدخل"، باقي الورقة ملهاش لازمة.
+why: |
+  أي سيرفر بـ IP عام بيبدأ يتجرب عليه هجمات أوتوماتيك خلال دقايق. وفي نفس الوقت، قاعدة غلط بتوقف شغل الشركة وبتبان كأن الشبكة مقطوعة. لازم تعرف تكتبها وتعرف تشخصها.
+where: |
+  - Security Groups و Network ACLs على AWS.
+  - ufw أو firewalld على السيرفر.
+  - Network Policies في Kubernetes.
+example: |
+  فريق ضاف قاعدة تمنع IP مهاجم، والهجوم مكمل. القاعدة كانت في آخر القايمة، وفوقيها قاعدة بتسمح بـ 443 للكل. الطلب كان بينطبق على الأولى ويعدي. نقلوا المنع لأول سطر.
+sections:
+  - h: القاعدة الذهبية
+    md: |
+      **امنع كل حاجة، واسمح باللي محتاجه بس.** اسمها Default Deny.
+
+      القاعدة الواحدة بتجاوب على: مين المصدر؟ رايح لأنهي بورت وبروتوكول؟ وإيه القرار؟
+
+      القرارات تلاتة:
+
+      - **ACCEPT:** عدي.
+      - **DROP:** ارمي من غير رد. العميل بيشوف timeout.
+      - **REJECT:** ارفض برد. العميل بيشوف refused فورًا.
+
+      من الإنترنت الناس بتفضل DROP، وجوه الشبكة REJECT أحسن لأنه بيوفر وقت التشخيص.
+  - h: Stateful و Stateless
+    md: |
+      السيرفر بتاعك طلب تحديثات من بره. الرد جاي على بورت مؤقت عشوائي. هتفتح كل البورتات؟
+
+      - **Stateful:** الـ Firewall فاكر إنك أنت اللي بدأت، فبيسمح بالرد لوحده. زي iptables بـ conntrack، و Security Groups.
+      - **Stateless:** كل رسالة لوحدها، فلازم تكتب قاعدة للذهاب وقاعدة للرجوع. زي Network ACLs على AWS.
+  - h: الترتيب
+    md: |
+      في iptables أول قاعدة تنطبق بتكسب، واللي مش منطبق على حاجة بياخد **الـ Policy** الافتراضية.
+
+      قاعدة Stateful بتتحط أول واحدة عادة، لأن أغلب المرور ردود على اتصالات موجودة، فبيعدي بسرعة.
+
+      في AWS Security Groups مفيش ترتيب، لأن كلها سماح بس ومفيش منع.
+  - h: طبقات الحماية
+    md: |
+      متعتمدش على واحد. لو اتفتح بالغلط التاني يمسك.
+    diagram:
+      type: layers
+      title: من بره لجوه
+      items:
+        - { t: WAF, s: "بيفهم HTTP ويمنع طلبات الهجوم" }
+        - { t: "Security Group أو ACL", s: "على مستوى الـ Cloud" }
+        - { t: "ufw أو iptables", s: "على السيرفر نفسه" }
+        - { t: "عنوان الـ Bind", s: "الخدمة سامعة على 127.0.0.1 أو عنوان داخلي" }
+        - { t: "Authentication", s: "باسورد أو مفتاح" }
+  - h: ازاي متقفلش على نفسك
+    md: |
+      أشهر حادثة: تقفل بورت 22 وأنت داخل منه.
+
+      1. ضيف قاعدة SSH الأول.
+      2. افتح Terminal تاني وجرب تدخل قبل ما تقفل الأول.
+      3. حط رجوع تلقائي: `echo "iptables -P INPUT ACCEPT; iptables -F" | sudo at now + 5 minutes`، ولو كله تمام الغيه.
+
+      > على Ubuntu استخدم **ufw** لشغلك اليومي. `iptables` هنا عشان تفهم اللي بيحصل تحت، وقواعده بتضيع بعد إعادة التشغيل لو محفظتهاش.
+commands:
+  - c: iptables -L
+    ex: sudo iptables -L INPUT -n -v --line-numbers
+    d: القواعد بالترتيب وعدد الرسايل اللي انطبقت على كل واحدة.
+  - c: iptables -A
+    ex: sudo iptables -A INPUT -p tcp --dport 443 -j ACCEPT
+    d: "بيضيف قاعدة في الآخر. و `-I` بتضيف في الأول."
+  - c: iptables -D
+    ex: sudo iptables -D INPUT 3
+    d: بيمسح القاعدة رقم 3.
+  - c: iptables -P
+    ex: sudo iptables -P INPUT DROP
+    d: القرار الافتراضي للي مش منطبق على حاجة.
+lab:
+  title: احمي قاعدة بيانات زي الشغل
+  goal: "هتعمل سيرفر عليه موقع وقاعدة بيانات وهمية، وتطبيق وزائر، وتكتب القواعد لحد ما كل واحد يوصل للي من حقه بس."
+  tools: [WSL Ubuntu]
+  minutes: 30
+  steps:
+    - do: ابني السيرفر والتطبيق والزائر على شبكة واحدة.
+      cmd: |
+        sudo apt install -y iptables netcat-openbsd curl > /dev/null
+        sudo ip link add br0 type bridge && sudo ip link set br0 up
+        i=10; for n in server app visitor; do
+          sudo ip netns add $n
+          sudo ip link add v-$n type veth peer name eth0 netns $n
+          sudo ip link set v-$n master br0 up
+          sudo ip -n $n addr add 10.40.0.$i/24 dev eth0
+          sudo ip -n $n link set eth0 up; sudo ip -n $n link set lo up
+          i=$((i+10))
+        done
+        sudo ip netns exec server python3 -m http.server 80 > /dev/null 2>&1 &
+        sudo ip netns exec server python3 -m http.server 5432 > /dev/null 2>&1 &
+        sleep 1.5; sudo ip -n server -br a show eth0
+      explain: "السيرفر `10.40.0.10`، والتطبيق `.20`، والزائر `.30`. بورت 5432 بيمثل قاعدة البيانات."
+      expect: "`10.40.0.10/24`"
+    - do: اعمل فاحص صغير وشوف الوضع قبل أي حماية.
+      cmd: |
+        check() {
+          for who in app visitor; do for port in 80 5432; do
+            sudo ip netns exec $who nc -z -w 1 10.40.0.10 $port 2>/dev/null && r=open || r=closed
+            echo "$who -> $port $r"
+          done; done
+        }
+        check
+      explain: "`nc -z` بيجرب الاتصال بس ويرجع نجاح أو فشل."
+      expect: 4 سطور كلها open. الزائر واصل لقاعدة البيانات!
+    - do: اقفل كل حاجة وشوف الأثر.
+      cmd: |
+        FW="sudo ip netns exec server iptables"
+        $FW -P INPUT DROP
+        check
+        sudo ip netns exec server ping -c 1 -W 1 10.40.0.20 | tail -n 2 | head -n 1
+      explain: "المتغير FW عشان مكررش نفس البداية. لاحظ إن السيرفر نفسه مبقاش بياخد رد على ping بعته هو."
+      expect: "كله closed، و `0 received`."
+    - do: اسمح بالردود على اللي السيرفر بدأه، وبالـ loopback.
+      cmd: |
+        $FW -A INPUT -m conntrack --ctstate ESTABLISHED,RELATED -j ACCEPT
+        $FW -A INPUT -i lo -j ACCEPT
+        sudo ip netns exec server ping -c 1 -W 1 10.40.0.20 | tail -n 2 | head -n 1
+      explain: "`conntrack` هو ذاكرة الـ Firewall. دي هي كلمة Stateful."
+      expect: "`1 received`"
+    - do: اسمح بالموقع للكل، وبالقاعدة للتطبيق بس.
+      cmd: |
+        $FW -A INPUT -p tcp --dport 80 -j ACCEPT
+        $FW -A INPUT -p tcp -s 10.40.0.20 --dport 5432 -j ACCEPT
+        check
+      explain: "`-s` بيحدد المصدر. ده نفس معنى Security Group بيسمح لـ Security Group."
+      expect: "`app -> 5432 open` و `visitor -> 5432 closed`، و 80 مفتوح للاتنين."
+    - do: جرب غلطة الترتيب وصلحها.
+      cmd: |
+        $FW -A INPUT -s 10.40.0.30 -j DROP
+        check | grep visitor
+        $FW -D INPUT -s 10.40.0.30 -j DROP
+        $FW -I INPUT 1 -s 10.40.0.30 -j DROP
+        check | grep visitor
+        $FW -L INPUT -n -v --line-numbers
+      explain: "`-A` حطت المنع في الآخر بعد السماح فمشتغلش. و `-I INPUT 1` حطته أول سطر."
+      expect: "الأول 80 لسه open، وبعد النقل الاتنين closed، وعمود pkts بيوريك مين اتطبق."
+  verify: "بص على عمود `pkts` في آخر مخرج، وقول أنهي قاعدة منعت الزائر، وأنهي قاعدة سمحت للتطبيق."
+  troubleshooting:
+    - p: "كله closed من أول فحص."
+      s: "خوادم Python مقامتش، أو Docker قافل مرور الـ bridge. جرب `sudo iptables -I FORWARD -i br0 -j ACCEPT`."
+    - p: "`check: command not found`"
+      s: "فتحت Terminal جديد. الدالة والمتغير FW بيعيشوا في نفس الجلسة بس، اعملهم تاني."
+  extra: "غير DROP بتاع الزائر لـ REJECT وجرب `nc -zv`. الفرق في الوقت والرسالة إيه؟"
+  cleanup: |
+    ```Ubuntu
+    sudo pkill -f "http.server"
+    for n in server app visitor; do sudo ip netns del $n; done
+    sudo ip link del br0
+    ```
+mistakes:
+  - m: "تفتح `0.0.0.0/0` على كل البورتات عشان تتأكد إن المشكلة في الـ Firewall، وتنسى ترجعها."
+    fix: "اسمح لعنوانك أنت بس وللبورت المطلوب، وحط ميعاد للمراجعة."
+  - m: تضيف قاعدة منع في آخر القايمة.
+    fix: "استخدم `--line-numbers` وتأكد إنها قبل قاعدة السماح."
+summary:
+  - امنع الكل، واسمح باللازم.
+  - "DROP بيدي timeout، و REJECT بيدي refused."
+  - Stateful بيفتكر الاتصال ويسمح بالرد لوحده.
+  - أول قاعدة تنطبق بتكسب.
+  - اسمح بـ SSH قبل ما تقفل.
+terms:
+  - { t: Default Deny, ar: "الأصل المنع، والسماح استثناء." }
+  - { t: Stateful, ar: "Firewall بيفتكر الاتصالات المفتوحة." }
+  - { t: Policy, ar: "القرار الافتراضي لو مفيش قاعدة انطبقت." }
+  - { t: conntrack, ar: "جدول الاتصالات في Linux." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: السيرفر الجديد، أول قرار في الـ Firewall؟
+    options: ["منع كل الداخل، وبعدها السماح باللازم", السماح بالكل ومنع المهاجمين, منع الخارج بس, مفيش داعي]
+    explain: مش هتعرف تعد المهاجمين، بس تقدر تعد اللي محتاج يدخل.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: "`nc -zv` بيقف 5 ثواني ويقول timed out. القاعدة غالبًا نوعها إيه؟"
+    options: [DROP, REJECT, ACCEPT, LOG]
+    explain: REJECT كان هيرد فورًا.
+  - kind: code
+    level: 2
+    ref: 2
+    q: "المهاجم `1.2.3.4` لسه واصل لـ 443. ليه؟"
+    code: |
+      1  ACCEPT  tcp  0.0.0.0/0  dport 443
+      2  ACCEPT  tcp  10.0.0.0/8 dport 22
+      3  DROP    all  1.2.3.4
+    options: [قاعدة السماح قبل قاعدة المنع, لازم REJECT, البورت غلط, لازم UDP]
+    explain: انطبق على السطر الأول وخلاص.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: "Network ACL على AWS بتسمح بدخول 443 بس، والرد مش بيرجع. ناقص إيه؟"
+    options: [قاعدة خروج للبورتات المؤقتة, قاعدة دخول 80, شهادة, سجل DNS]
+    explain: الـ ACL من نوع Stateless ومبتفتكرش الاتصال.
+  - kind: order
+    level: 2
+    ref: 4
+    q: رتب تفعيل Firewall على سيرفر بعيد من غير ما تقفل على نفسك.
+    items: [اسمح بـ SSH, فعل المنع الافتراضي, جرب دخول من Terminal تاني, اقفل الجلسة الأولى]
+    explain: الجلسة الأولى هي طوق النجاة.
+  - kind: tf
+    level: 1
+    ref: 3
+    q: مع Security Group مظبوطة، مفيش فايدة إن القاعدة تسمع على عنوان داخلي بس.
+    answer: false
+    explain: كل طبقة بتمسك غلطة التانية.
+  - kind: command
+    level: 2
+    ref: 0
+    q: "اكتب أمر iptables يسمح بدخول TCP على بورت 443 في آخر INPUT."
+    accept: ["iptables -A INPUT -p tcp --dport 443 -j ACCEPT", "sudo iptables -A INPUT -p tcp --dport 443 -j ACCEPT"]
+    explain: "`--dport` محتاج `-p tcp` قبله."
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: "حطيت Policy تساوي DROP والسيرفر مبقاش يعرف ينزل تحديثات. ناقص إيه؟"
+    options: ["السماح بـ ESTABLISHED,RELATED", فتح بورت 80 للداخل, DNS جديد, زيادة الـ TTL]
+    explain: الردود على طلباته هو كانت بتترمي.
+exercise:
+  q: "اكتب قواعد Security Groups لـ 3 طبقات: Load Balancer مفتوح للناس، و App على 8080، و Database على 5432، و Bastion للإدارة. كل قاعدة: المصدر والبورت."
+  answer: |
+    - **sg-lb:** دخول TCP 80 و 443 من `0.0.0.0/0` و `::/0`.
+    - **sg-app:** دخول TCP 8080 من `sg-lb`، و TCP 22 من `sg-bastion`.
+    - **sg-db:** دخول TCP 5432 من `sg-app`، ولو محتاج إدارة فـ 5432 من `sg-bastion`.
+    - **sg-bastion:** دخول TCP 22 من عنوان المكتب بس.
+
+    المصدر Security Group مش عناوين، فلو زودت سيرفرات القواعد بتشتغل لوحدها. ومفيش أي طريق من الإنترنت للـ App أو الـ Database مباشرة.
+sources:
+  - { t: "iptables(8) (Ubuntu Manpages)", url: "https://manpages.ubuntu.com/manpages/noble/en/man8/iptables.8.html" }
+  - { t: "ufw(8) (Ubuntu Manpages)", url: "https://manpages.ubuntu.com/manpages/noble/en/man8/ufw.8.html" }

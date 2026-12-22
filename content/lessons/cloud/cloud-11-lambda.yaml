@@ -1,0 +1,303 @@
+id: cloud-11
+course: aws
+title: "Lambda: كود من غير سيرفر"
+en: AWS Lambda
+level: intermediate
+minutes: 30
+topics: [AWS Lambda]
+prereqs: [cloud-10]
+objectives:
+  - تعرف امتى Lambda أنسب من سيرفر
+  - تكتب Function بتتعامل مع حدث S3 وتختبرها محليًا
+  - تنشر بـ Versions و Alias
+  - تفهم Cold start والإعادة والـ DLQ
+simple: |
+  لمبة السلم بحساس حركة. بتنور لما حد يعدي وبتطفي لوحدها، وبتدفع كهربا الثواني اللي نورت فيها بس. مفيش لمبة منورة 24 ساعة عشان حد ممكن يعدي.
+why: |
+  شغل كتير في DevOps صغير ومتقطع: ملف اترفع، جدول كل ليلة، تنبيه. سيرفر كامل لده تكلفة وصيانة على الفاضي.
+where: |
+  - رد فعل على حدث: ‏S3 أو طابور أو جدول.
+  - API خفيف.
+  - لصق الخدمات ببعضها.
+example: |
+  Function بتصغر الصور بتقرا من bucket وبتكتب في **نفس الـ bucket**. كل صورة مكتوبة شغلتها تاني. في ساعة 2 مليون تشغيل. الحل bucket تاني أو prefix مختلف، وحد للـ Concurrency.
+sections:
+  - h: بتشتغل إزاي؟
+    md: |
+      ```python
+      def handler(event, context):
+          return {"statusCode": 200, "body": "hi"}
+      ```
+
+      حدث يوصل، AWS تجهز بيئة، تنادي `handler`، والبيئة بتفضل دافية شوية للي بعده.
+
+      الحدود المهمة: 15 دقيقة بالكتير، والذاكرة بتحدد الـ CPU معاها، و `/tmp` مؤقت. راجع صفحة الحدود الرسمية.
+  - h: Cold start
+    md: |
+      أول طلب بيستنى تجهيز البيئة: من عشرات الملي ثانية لثواني، حسب اللغة والحجم. قللها: حزمة صغيرة، واللي بره الـ handler يتحمل مرة واحدة ويتعاد استخدامه:
+
+      ```python
+      s3 = boto3.client("s3")        # once per environment
+
+      def handler(event, context):   # every request
+          ...
+      ```
+  - h: لما تفشل
+    md: |
+      بيفرق حسب مين ناداها:
+    diagram:
+      type: table
+      title: مين بيعيد؟
+      head: [المصدر, عند الفشل]
+      rows:
+        - ["API (متزامن)", "الخطأ بيرجع للمتصل، ومفيش إعادة"]
+        - ["S3 و SNS (غير متزامن)", "مرتين كمان، وبعدها DLQ لو مجهزها"]
+        - ["SQS", "الرسالة ترجع الطابور، وبعد N مرة تروح DLQ"]
+  - h: Idempotent، تاني
+    md: |
+      الحدث ممكن يوصل مرتين. فالكود لازم يعمل نفس النتيجة: اكتب باسم ثابت، أو سجل الـ ID في DynamoDB بشرط إنه مش موجود.
+  - h: Versions و Alias
+    md: |
+      كل نشر Version ثابتة، والـ Alias اسمه `live` بيشاور على واحدة. تقدر تبعت 10% للجديدة وترجع بأمر واحد. نفس فكرة `current` في درس النشر.
+  - h: امتى لأ؟
+    md: |
+      - شغل طويل أو مستمر: Container.
+      - حمل عالي ثابت 24 ساعة: السيرفر أرخص غالبًا.
+      - محتاج اتصال مفتوح دايم.
+commands:
+  - c: aws lambda update-function-code
+    ex: aws lambda update-function-code --function-name resize --zip-file fileb://app.zip --publish
+    d: كود جديد و Version جديدة.
+  - c: aws lambda update-alias
+    ex: aws lambda update-alias --function-name resize --name live --function-version 7
+    d: "تحويل أو رجوع في ثانية."
+  - c: aws lambda invoke
+    ex: "aws lambda invoke --function-name resize --cli-binary-format raw-in-base64-out --payload '{\"a\":1}' out.json"
+    d: تشغيل بإيدك.
+  - c: aws logs tail
+    ex: aws logs tail /aws/lambda/resize --since 10m --follow
+    d: الـ Logs لحظة بلحظة.
+lab:
+  title: معالج ملفات CSV
+  goal: "هتكتب Lambda بتقرا CSV من S3 وتكتب ملخص JSON، وتختبرها من غير AWS، وبعدها تنشرها وتربطها بالـ bucket وتعمل Alias وترجع."
+  tools: [WSL Ubuntu, moto, AWS CLI, Python 3]
+  needs: ["المعمل من درس cloud-01"]
+  minutes: 35
+  steps:
+    - do: اكتب الـ Function.
+      cmd: |
+        source ~/aws-lab/on.sh; mkdir -p ~/cloud/lambda && cd ~/cloud/lambda
+        cat > app.py <<'EOF'
+        import csv
+        import io
+        import json
+        import logging
+        import os
+        from urllib.parse import unquote_plus
+
+        import boto3
+
+        log = logging.getLogger()
+        log.setLevel(logging.INFO)
+        s3 = boto3.client("s3")                       # reused while the environment is warm
+
+
+        def summarise(text: str) -> dict:
+            rows = list(csv.DictReader(io.StringIO(text)))
+            return {"orders": len(rows), "total": sum(int(r["total"]) for r in rows)}
+
+
+        def handler(event, context):
+            done = []
+            for record in event["Records"]:
+                bucket = record["s3"]["bucket"]["name"]
+                key = unquote_plus(record["s3"]["object"]["key"])   # spaces arrive as '+'
+                body = s3.get_object(Bucket=bucket, Key=key)["Body"].read().decode()
+                out = key.replace("in/", "", 1).rsplit(".", 1)[0] + ".json"
+                s3.put_object(Bucket=os.environ["OUT_BUCKET"], Key=out, Body=json.dumps(summarise(body)))
+                log.info("wrote %s", out)
+                done.append(out)
+            return {"done": done}
+        EOF
+        python3 -c 'import ast; ast.parse(open("app.py").read()); print("ok")'
+      explain: "المنطق (`summarise`) لوحده عشان يتختبر. والاسم الناتج ثابت، فالتكرار بيكتب نفس الملف. وفيه bucket منفصل للناتج."
+      expect: "`ok`"
+    - do: اختبرها محليًا بحدث زي الحقيقي.
+      cmd: |
+        aws s3 mb s3://orders-in; aws s3 mb s3://orders-out
+        printf 'id,total\n1,350\n2,900\n' > day.csv; aws s3 cp day.csv "s3://orders-in/in/22 dec.csv" --only-show-errors
+        cat > local.py <<'EOF'
+        import os
+
+        os.environ["OUT_BUCKET"] = "orders-out"
+        import app
+
+        event = {"Records": [{"s3": {"bucket": {"name": "orders-in"}, "object": {"key": "in/22+dec.csv"}}}]}
+        assert app.summarise("id,total\n1,10\n") == {"orders": 1, "total": 10}
+        first, again = app.handler(event, None), app.handler(event, None)
+        assert first == again
+        print(first)
+        try:
+            app.handler({"Records": [{"s3": {"bucket": {"name": "orders-in"}, "object": {"key": "in/missing.csv"}}}]}, None)
+        except Exception as e:
+            print("missing file:", type(e).__name__)
+        EOF
+        python3 local.py
+        aws s3 cp "s3://orders-out/22 dec.json" -; echo
+      explain: "الـ handler مجرد Function، تناديها بنفسك. وجربنا التكرار والملف الناقص. وسيب الخطأ يطلع، عشان AWS تعيد وتبعته الـ DLQ."
+      expect: "`{'done': ['22 dec.json']}` و `NoSuchKey`، والملخص `{\"orders\": 2, \"total\": 1250}`."
+    - do: اعمل Role بأقل صلاحية، وانشر.
+      cmd: |
+        cat > trust.json <<'EOF'
+        {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"Service":"lambda.amazonaws.com"},"Action":"sts:AssumeRole"}]}
+        EOF
+        cat > perms.json <<'EOF'
+        {"Version":"2012-10-17","Statement":[
+          {"Effect":"Allow","Action":"s3:GetObject","Resource":"arn:aws:s3:::orders-in/in/*"},
+          {"Effect":"Allow","Action":"s3:PutObject","Resource":"arn:aws:s3:::orders-out/*"},
+          {"Effect":"Allow","Action":["logs:CreateLogGroup","logs:CreateLogStream","logs:PutLogEvents"],"Resource":"*"}
+        ]}
+        EOF
+        role=$(aws iam create-role --role-name orders-fn --assume-role-policy-document file://trust.json --query Role.Arn --output text)
+        aws iam put-role-policy --role-name orders-fn --policy-name p --policy-document file://perms.json
+        python3 -m zipfile -c app.zip app.py
+        aws lambda create-function --function-name orders --runtime python3.13 --architectures arm64 --handler app.handler --role "$role" \
+          --zip-file fileb://app.zip --memory-size 256 --timeout 30 --environment 'Variables={OUT_BUCKET=orders-out}' --publish \
+          --query '[FunctionName,Version,MemorySize,Timeout]' --output text
+        aws lambda create-alias --function-name orders --name live --function-version 1 --query FunctionVersion
+      explain: "`app.handler` يعني ملف app والـ Function handler. و boto3 موجودة أصلًا في بيئة Python بتاعة Lambda."
+      expect: "`orders 1 256 30` وبعدها `\"1\"`."
+    - do: اربطها بالـ bucket.
+      cmd: |
+        arn=$(aws lambda get-alias --function-name orders --name live --query AliasArn --output text)
+        aws lambda add-permission --function-name orders --qualifier live --statement-id s3 --action lambda:InvokeFunction --principal s3.amazonaws.com --source-arn arn:aws:s3:::orders-in --query Statement >/dev/null
+        cat > notify.json <<EOF
+        {"LambdaFunctionConfigurations":[{"LambdaFunctionArn":"$arn","Events":["s3:ObjectCreated:*"],
+          "Filter":{"Key":{"FilterRules":[{"Name":"prefix","Value":"in/"},{"Name":"suffix","Value":".csv"}]}}}]}
+        EOF
+        aws s3api put-bucket-notification-configuration --bucket orders-in --notification-configuration file://notify.json
+        aws s3api get-bucket-notification-configuration --bucket orders-in --query 'LambdaFunctionConfigurations[0].[LambdaFunctionArn,Events[0]]' --output text
+      explain: "محتاج الاتنين: إذن لـ S3 إنه ينادي، وإعداد في الـ bucket. الفلتر بيمنع اللفة اللي في المثال."
+      expect: "ARN آخره `:live` و `s3:ObjectCreated:*`."
+    - do: انشر نسخة 2، وارجع.
+      cmd: |
+        sed -i 's/"orders": len(rows)/"orders": len(rows), "v": 2/' app.py; python3 -m zipfile -c app.zip app.py
+        aws lambda update-function-code --function-name orders --zip-file fileb://app.zip --publish --query Version
+        aws lambda update-alias --function-name orders --name live --function-version 2 --query FunctionVersion
+        aws lambda update-alias --function-name orders --name live --function-version 1 --query FunctionVersion
+        aws lambda list-versions-by-function --function-name orders --query 'Versions[].Version' --output text
+      explain: "الـ bucket بيشاور على `live`، فالرجوع مغيرش ولا إعداد."
+      expect: "`\"2\"` و `\"2\"` و `\"1\"`، وكل النسخ موجودة."
+  verify: "احسب: الملف بيوصل 1000 مرة في اليوم، وكل تشغيل نص ثانية بـ 256 ميجا. كام GB-second في الشهر؟"
+  troubleshooting:
+    - p: "`Unable to import module 'app'` على الحقيقي."
+      s: "الملف جوه فولدر في الـ zip، أو مكتبة ناقصة، أو معمولة لمعمارية تانية (x86 مع arm64)."
+    - p: "`Task timed out after 3.00 seconds`"
+      s: "الافتراضي 3 ثواني. زود الـ timeout، وشوف لو الـ Function في VPC من غير طريق لـ S3."
+  extra: "اعمل نسخة بتقرا من SQS بدل S3، وترجع `batchItemFailures` للرسايل اللي فشلت بس."
+  cleanup: |
+    ```Ubuntu
+    pkill -f moto_server; rm -r ~/cloud/lambda
+    ```
+  cost: |
+    Lambda ليها حصة شهرية مجانية دايمة (مليون طلب و 400,000 GB-second وقت كتابة الدرس، راجع صفحة الأسعار). الـ Lab ده على الحقيقي عمليًا مجاني.
+
+    الخطر الوحيد اللفة اللانهائية: حط `aws lambda put-function-concurrency --reserved-concurrent-executions 5` في التجارب. المسح: الـ Function، والـ Role، والـ buckets، و Log group.
+mistakes:
+  - m: الناتج في نفس المكان اللي بيشغلها.
+    fix: "bucket أو prefix مختلف، و Filter، وحد Concurrency."
+  - m: "`except: pass` عشان متفشلش."
+    fix: "سيبها تفشل، وجهز DLQ وتنبيه عليها."
+  - m: أسرار في Environment variables.
+    fix: "Secrets Manager، والقراية مرة بره الـ handler."
+summary:
+  - حدث، تشغيل، ودفع بالاستخدام.
+  - اللي بره الـ handler بيتعاد استخدامه.
+  - الحدث ممكن يتكرر، فخليها Idempotent.
+  - Alias للنشر والرجوع.
+terms:
+  - { t: Serverless, ar: "السيرفر موجود بس مش شغلك." }
+  - { t: Cold Start, ar: "تأخير تجهيز أول تشغيل." }
+  - { t: DLQ, ar: "طابور للرسايل اللي فشلت كل المحاولات." }
+  - { t: Concurrency, ar: "عدد التشغيلات في نفس اللحظة." }
+  - { t: Alias, ar: "اسم ثابت بيشاور على Version." }
+quiz:
+  - kind: scenario
+    level: 1
+    ref: 5
+    q: شغلانة بتاخد 40 دقيقة كل ليلة. Lambda؟
+    options: [لأ، حدها 15 دقيقة, آه عادي, آه بذاكرة أكبر, آه لو قسمت الفاتورة]
+    explain: Container مجدول، أو تقسم الشغل.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: ليه تعمل `boto3.client` بره الـ handler؟
+    options: [يتعاد استخدامه بين التشغيلات, إجباري, أأمن, أقل كود]
+    explain: بيقلل وقت كل طلب بعد الأول.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: نفس حدث S3 وصل مرتين والعميل اتخصم منه مرتين. الناقص؟
+    options: [Idempotency, ذاكرة, Timeout, Alias]
+    explain: سجل الـ ID وارفض المكرر.
+  - kind: bug
+    level: 3
+    ref: 2
+    q: "الأخطاء مش بتظهر في أي مكان. ليه؟"
+    code: |
+      def handler(event, ctx):
+          try:
+              process(event)
+          except Exception:
+              return {"ok": False}
+    options: [الـ Function بترجع نجاح فمفيش إعادة ولا DLQ, process بطيئة, ناقص print, ctx غلط]
+    explain: "سجل الخطأ وبعدها `raise`."
+  - kind: tf
+    level: 1
+    ref: 0
+    q: زيادة الذاكرة بتزود الـ CPU كمان.
+    answer: true
+    explain: وساعات بتطلع أرخص لأنها أسرع.
+  - kind: mcq
+    level: 2
+    ref: 4
+    q: ترجع لنسخة قديمة بأسرع طريقة؟
+    options: [تغير الـ Alias, ترفع الكود القديم تاني, تمسح الـ Function, تغير الـ bucket]
+    explain: ثانية واحدة ومن غير بناء.
+  - kind: fill
+    level: 2
+    ref: 2
+    q: "الطابور اللي بتروحله الرسايل بعد ما كل المحاولات تفشل؟ (الاختصار)"
+    accept: ["DLQ", "dead letter queue", "dead-letter queue"]
+    explain: وحط عليه تنبيه.
+  - kind: scenario
+    level: 2
+    ref: 5
+    q: API بـ 3000 طلب في الثانية ثابتة طول اليوم. الأرخص غالبًا؟
+    options: [Containers, Lambda, Lambda بذاكرة أكبر, سيرفر واحد micro]
+    explain: Lambda بتكسب مع المتقطع.
+exercise:
+  q: "اكتب handler لـ API Gateway بياخد `?name=` ويرجع JSON، و 400 لو ناقص، ومعاه اختبار محلي."
+  answer: |
+    ```python
+    import json
+
+    def reply(code, body):
+        return {"statusCode": code, "headers": {"Content-Type": "application/json"}, "body": json.dumps(body, ensure_ascii=False)}
+
+    def handler(event, context):
+        name = (event.get("queryStringParameters") or {}).get("name")
+        if not name:
+            return reply(400, {"error": "name is required"})
+        return reply(200, {"hello": name})
+
+    if __name__ == "__main__":
+        assert handler({"queryStringParameters": {"name": "Ali"}}, None)["statusCode"] == 200
+        assert handler({"queryStringParameters": None}, None)["statusCode"] == 400
+        print("ok")
+    ```
+
+    لما مفيش parameters القيمة بتبقى `null` مش قاموس فاضي. ده سبب `or {}`.
+sources:
+  - { t: "AWS Lambda Developer Guide", url: "https://docs.aws.amazon.com/lambda/latest/dg/" }
+  - { t: "AWS Lambda pricing", url: "https://aws.amazon.com/lambda/pricing/" }

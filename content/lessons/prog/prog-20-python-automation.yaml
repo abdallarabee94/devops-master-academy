@@ -1,0 +1,317 @@
+id: prog-20
+course: python
+title: أتمتة إدارة الأنظمة بـ Python
+en: Automating system administration with Python
+level: intermediate
+minutes: 30
+topics: [Python Automation, Automating System Administration]
+prereqs: [prog-19]
+objectives:
+  - تشغل أوامر النظام بـ subprocess بأمان
+  - تدير سيرفرات كتير على التوازي
+  - تعمل قوالب إعدادات من بيانات
+  - تكتب أداة بتوصف الحالة المطلوبة وتوصلها
+simple: |
+  بدل ما تقول للعامل "حط طوبة، حط طوبة"، بتديله الرسمة وهو يشوف الناقص ويكمله. دي فكرة Desired State، وهي أساس Ansible و Terraform و Kubernetes.
+why: |
+  سيرفر واحد بتديره بإيدك. 50 سيرفر محتاجين كود بيشغل نفس الشغل عليهم كلهم، بيقول مين نجح ومين لأ، وينفع يتشغل تاني من غير ضرر.
+where: |
+  - تجميع معلومات من كل السيرفرات.
+  - توليد إعدادات Nginx أو Prometheus من قايمة واحدة.
+  - صيانة دورية.
+example: |
+  حد كتب `os.system("ping " + host)` في أداة ويب داخلية. واحد كتب مكان الـ host: ‏`x; cat /etc/passwd`. الأداة نفذت الاتنين. القايمة بدل النص كانت هتمنعها من الأساس.
+sections:
+  - h: subprocess
+    md: |
+      ```python
+      import subprocess
+
+      r = subprocess.run(
+          ["df", "--output=pcent", "/"],
+          capture_output=True, text=True, timeout=10, check=True,
+      )
+      print(r.stdout)
+      ```
+
+      - الأمر **قايمة**، مش نص. كل مدخل بيوصل زي ما هو.
+      - `check=True` بيرمي `CalledProcessError` لو الأمر فشل.
+      - `shell=True` مع أي قيمة من بره = ثغرة Command Injection.
+
+      ولو فيه مكتبة Python للمهمة، استخدمها بدل ما تقرا مخرج أمر.
+  - h: SSH على سيرفرات كتير
+    md: |
+      ```python
+      subprocess.run(["ssh", "-o", "BatchMode=yes", "-o", "ConnectTimeout=5", host, "uptime"], ...)
+      ```
+
+      `BatchMode=yes` بيمنعه يقف يسأل عن Password. والمفاتيح زي ما أخدتها في درس SSH.
+  - h: على التوازي
+    md: |
+      ```python
+      from concurrent.futures import ThreadPoolExecutor
+
+      with ThreadPoolExecutor(max_workers=20) as pool:
+          results = list(pool.map(collect, hosts))
+      ```
+
+      الـ Threads ممتازة لأي حاجة بتستنى شبكة. و `max_workers` هو الحد. وخلي `collect` تمسك أخطاءها وترجعها كنتيجة، عشان سيرفر واحد ميوقعش الباقي.
+  - h: قوالب
+    md: |
+      ملف إعدادات فيه أماكن فاضية بتتملي من بيانات. في المكتبة الأساسية `string.Template`، والأشهر **Jinja2**، وهو نفسه اللي في Ansible و Helm قريب منه.
+  - h: الحالة المطلوبة
+    md: |
+      بدل خطوات، اكتب النتيجة، والكود يقارن ويعمل الفرق بس.
+    diagram:
+      type: flow
+      title: دورة Desired State
+      items:
+        - { t: Desired, s: "المطلوب في ملف" }
+        - { t: Current, s: "الموجود فعلًا" }
+        - { t: Diff, s: "الفرق، وده الـ plan" }
+        - { t: Apply, s: "نفذ الفرق بس" }
+        - { t: "تشغيل تاني", s: "0 تغييرات" }
+commands:
+  - c: subprocess.run
+    ex: "subprocess.run([\"systemctl\", \"is-active\", name], text=True, capture_output=True)"
+    d: يشغل أمر ويرجع المخرج والـ Exit Code.
+  - c: ThreadPoolExecutor.map
+    ex: "list(pool.map(check, hosts))"
+    d: ينفذ Function على قايمة بالتوازي، والنتايج بنفس الترتيب.
+  - c: shutil.which
+    ex: "shutil.which(\"docker\") is None"
+    d: يشوف الأمر متسطب ولا لأ قبل ما تستخدمه.
+  - c: shlex.quote
+    ex: "shlex.quote(filename)"
+    d: لو مضطر تبني نص للـ Shell، زي أمر هيتبعت بـ SSH.
+lab:
+  title: أداة converge
+  goal: "هتشوف ثغرة الحقن، وتعمل فحص متوازي، وتكتب أداة بتوصل فولدر إعدادات للحالة المطلوبة بـ plan و apply."
+  tools: [WSL Ubuntu, Python 3]
+  minutes: 35
+  steps:
+    - do: شوف الحقن وعلاجه.
+      cmd: |
+        mkdir -p ~/py/ops && cd ~/py/ops
+        python3 - <<'EOF'
+        import subprocess
+        name = "notes.txt; echo HACKED"
+        subprocess.run("ls " + name, shell=True)
+        r = subprocess.run(["ls", name], capture_output=True, text=True)
+        print("list:", r.returncode, r.stderr.strip())
+        EOF
+      explain: "في الأولى الـ Shell شاف أمرين. وفي التانية كل النص اسم ملف واحد غريب."
+      expect: "`HACKED` من الأولى، ومن التانية ملف مش موجود بس."
+    - do: اجمع معلومات على التوازي.
+      cmd: |
+        cat > fleet.py <<'EOF'
+        import subprocess
+        import time
+        from concurrent.futures import ThreadPoolExecutor
+
+        HOSTS = [f"node{i}" for i in range(1, 9)] + ["broken"]
+
+
+        def collect(host):
+            """A stand-in for ssh: half a second per host, 'broken' never answers."""
+            cmd = ["sleep", "9"] if host == "broken" else ["bash", "-c", "sleep 0.5; uptime -p"]
+            try:
+                r = subprocess.run(cmd, capture_output=True, text=True, timeout=2, check=True)
+                return host, True, r.stdout.strip()
+            except subprocess.TimeoutExpired:
+                return host, False, "no answer in 2s"
+            except subprocess.CalledProcessError as e:
+                return host, False, e.stderr.strip()
+
+
+        start = time.perf_counter()
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = list(pool.map(collect, HOSTS))
+        for host, ok, text in results:
+            print(f"{'ok  ' if ok else 'FAIL'} {host:<8}{text}")
+        print(f"{sum(ok for _, ok, _ in results)}/{len(results)} in {time.perf_counter() - start:.1f}s")
+        EOF
+        python3 fleet.py
+      explain: "على سيرفرات حقيقية هتغير `cmd` لأمر ssh بس."
+      expect: "`8/9` في حوالي 3 ثواني بدل 6."
+    - do: اكتب converge.
+      cmd: |
+        cat > desired.json <<'EOF'
+        {
+          "sites": [
+            {"name": "shop", "port": 3000},
+            {"name": "blog", "port": 3001}
+          ]
+        }
+        EOF
+        cat > converge.py <<'EOF'
+        """converge.py plan|apply: makes conf/ match desired.json, and nothing more."""
+        import json
+        import sys
+        from pathlib import Path
+        from string import Template
+
+        TEMPLATE = Template("""# managed by converge, edit desired.json instead
+        server {
+            listen 80;
+            server_name $name.local;
+            location / { proxy_pass http://127.0.0.1:$port; }
+        }
+        """)
+        CONF = Path("conf")
+
+
+        def desired() -> dict[str, str]:
+            sites = json.loads(Path("desired.json").read_text())["sites"]
+            return {f"{s['name']}.conf": TEMPLATE.substitute(s) for s in sites}
+
+
+        def current() -> dict[str, str]:
+            return {p.name: p.read_text() for p in CONF.glob("*.conf")}
+
+
+        def plan() -> list[tuple[str, str]]:
+            want, have = desired(), current()
+            changes = [("create", n) for n in want if n not in have]
+            changes += [("update", n) for n in want if n in have and want[n] != have[n]]
+            changes += [("delete", n) for n in have if n not in want]
+            return sorted(changes, key=lambda c: c[1])
+
+
+        def apply(changes):
+            CONF.mkdir(exist_ok=True)
+            want = desired()
+            for action, name in changes:
+                target = CONF / name
+                if action == "delete":
+                    target.unlink()
+                else:
+                    tmp = target.with_suffix(".tmp")
+                    tmp.write_text(want[name])
+                    tmp.replace(target)
+
+
+        mode = sys.argv[1] if len(sys.argv) > 1 else "plan"
+        changes = plan()
+        for action, name in changes:
+            print(f"  {action} {name}")
+        print(f"{len(changes)} change(s)")
+        if mode == "apply":
+            apply(changes)
+            print("applied, reload the service" if changes else "nothing to do")
+        EOF
+        python3 converge.py plan; python3 converge.py apply; python3 converge.py apply
+        cat conf/shop.conf
+      explain: "آخر سطر في apply هو اللي بيقول هل محتاجين نعمل reload. لو مفيش تغيير، مفيش reload."
+      expect: "تغييرين، وبعد التطبيق `0 change(s)` و `nothing to do`."
+    - do: حد عدل بإيده، والمطلوب اتغير.
+      cmd: |
+        echo "# hand edit" >> conf/shop.conf
+        sed -i 's/{"name": "blog", "port": 3001}/{"name": "docs", "port": 3002}/' desired.json
+        python3 converge.py plan
+        python3 converge.py apply >/dev/null; python3 converge.py plan; ls conf
+      explain: "التعديل اليدوي اسمه **Drift**، والأداة مسكته. وده بالظبط `terraform plan`."
+      expect: "`delete blog.conf` و `create docs.conf` و `update shop.conf`، وبعدها 0."
+  verify: "ضيف حقل `ssl: true` لموقع واحد وخليه يغير `listen`. الـ plan لازم يقول update لموقع واحد بس."
+  troubleshooting:
+    - p: "`FileNotFoundError: [Errno 2] No such file or directory: 'ls -l'`"
+      s: "كتبت الأمر كله كعنصر واحد. قسمه: `[\"ls\", \"-l\"]`."
+    - p: "`KeyError` من Template."
+      s: "القالب محتاج قيمة مش في البيانات. ده أحسن من ملف ناقص، صلح البيانات."
+  extra: "خلي `plan` يطبع الفرق سطر سطر بـ `difflib.unified_diff`."
+  cleanup: |
+    ```Ubuntu
+    rm -r ~/py/ops
+    ```
+mistakes:
+  - m: "`os.system` أو `shell=True` بقيمة من المستخدم."
+    fix: "قايمة في `subprocess.run`."
+  - m: أداة بتعمل restart كل مرة حتى لو مفيش تغيير.
+    fix: "اعمل reload بس لو الـ plan مش فاضي."
+  - m: سيرفر واحد بيفشل فالأداة كلها تقف.
+    fix: "كل عنصر يرجع نتيجته، والملخص في الآخر."
+summary:
+  - subprocess بقايمة و timeout و check.
+  - ThreadPoolExecutor للشبكة بحد أقصى.
+  - قالب وبيانات بدل نسخ ملفات.
+  - "Desired state: قارن، اعرض، طبق الفرق."
+terms:
+  - { t: Command Injection, ar: "مدخل بيتنفذ كأمر على جهازك." }
+  - { t: Desired State, ar: "وصف النتيجة المطلوبة بدل الخطوات." }
+  - { t: Drift, ar: "الواقع اختلف عن المكتوب." }
+  - { t: Template, ar: "ملف فيه أماكن بتتملي من بيانات." }
+quiz:
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: أأمن طريقة تشغل ping لاسم كتبه مستخدم؟
+    options: ["`subprocess.run([\"ping\", \"-c1\", \"--\", host])`", "`os.system(\"ping \" + host)`", "`subprocess.run(f\"ping {host}\", shell=True)`", "`eval(host)`"]
+    explain: "قايمة. و `--` بتمنع إن الاسم يتفهم كـ option."
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: 100 سيرفر كل واحد 3 ثواني، و max_workers=20. حوالي كام؟
+    options: [15 ثانية, 300 ثانية, 3 ثواني, دقيقة]
+    explain: 5 دفعات في 3 ثواني.
+  - kind: mcq
+    level: 2
+    ref: 4
+    q: أداة Desired State اتشغلت مرتين ورا بعض. التانية تعمل إيه؟
+    options: [0 تغييرات, نفس التغييرات تاني, تمسح الأول, Error]
+    explain: ده معنى Idempotent.
+  - kind: bug
+    level: 2
+    ref: 0
+    q: الأمر فشل والبرنامج كمل عادي. الناقص؟
+    code: |
+      subprocess.run(["systemctl", "restart", "nginx"])
+      print("restarted")
+    options: ["`check=True`", "`shell=True`", "`text=True`", sudo في print]
+    explain: "أو تراجع `returncode` بنفسك."
+  - kind: fill
+    level: 1
+    ref: 4
+    q: "اسم الموقف لما حد يعدل السيرفر بإيده فيختلف عن الكود؟"
+    accept: ["drift", "configuration drift", "config drift"]
+    explain: "الـ plan بيكشفه."
+  - kind: order
+    level: 2
+    ref: 4
+    q: رتب دورة أداة converge.
+    items: [اقرا المطلوب, اقرا الموجود, احسب الفرق, اعرض الـ plan, طبق]
+    explain: العرض قبل التطبيق.
+  - kind: tf
+    level: 1
+    ref: 1
+    q: "`BatchMode=yes` بيخلي ssh يفشل بسرعة بدل ما يستنى Password."
+    answer: true
+    explain: مهم في أي أتمتة.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: 30 ملف إعدادات شبه بعض، والفرق اسم و Port. الأفضل؟
+    options: [قالب واحد وقايمة بيانات, 30 ملف بالنسخ, ملف واحد ضخم, تعديل بـ nano]
+    explain: تعديل القالب بيوصل للـ 30.
+exercise:
+  q: "اكتب `service_state(name)` بترجع `active` أو `inactive` أو `missing` لأي خدمة systemd، وبعدها طبقها على 3 خدمات بالتوازي."
+  hint: "`systemctl show NAME -p LoadState -p ActiveState`"
+  answer: |
+    ```python
+    import subprocess
+    from concurrent.futures import ThreadPoolExecutor
+
+    def service_state(name):
+        r = subprocess.run(["systemctl", "show", name, "-p", "LoadState", "-p", "ActiveState"],
+                           capture_output=True, text=True, timeout=5)
+        info = dict(line.split("=", 1) for line in r.stdout.splitlines() if "=" in line)
+        return "missing" if info.get("LoadState") != "loaded" else info["ActiveState"]
+
+    names = ["cron", "ssh", "nope"]
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        for name, state in zip(names, pool.map(service_state, names)):
+            print(f"{name:<8}{state}")
+    ```
+sources:
+  - { t: "subprocess", url: "https://docs.python.org/3/library/subprocess.html" }
+  - { t: "concurrent.futures", url: "https://docs.python.org/3/library/concurrent.futures.html" }
+  - { t: "OWASP: Command Injection", url: "https://owasp.org/www-community/attacks/Command_Injection" }

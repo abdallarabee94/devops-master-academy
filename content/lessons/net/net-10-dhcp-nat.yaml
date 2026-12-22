@@ -1,0 +1,230 @@
+id: net-10
+title: الـ DHCP والـ NAT، شغل راوتر البيت
+en: DHCP and NAT
+level: intermediate
+minutes: 30
+topics: [DHCP, NAT]
+prereqs: [net-03, net-07]
+objectives:
+  - تشرح الجهاز بياخد IP لوحده إزاي
+  - تفهم الـ NAT ليه موجود وبيعمل إيه في الـ Packet
+  - تفرق بين SNAT و DNAT و Port Forwarding
+  - تبني راوتر صغير بيعمل الاتنين
+simple: |
+  أول ما تدخل فندق، الاستقبال بيديك رقم غرفة لمدة إقامتك. ده **الـ DHCP**.
+
+  لما تتصل بره من تليفون الغرفة، اللي بره بيشوف رقم الفندق مش رقم غرفتك. والسنترال فاكر مين اتصل عشان يحول الرد لغرفتك. ده **الـ NAT**.
+why: |
+  الاتنين شغالين في كل بيت وكل Cloud وكل Docker من غير ما تحس. ولما واحد فيهم يقف، العرض بيبقى محير: الجهاز متوصل ومفيش نت، أو النت شغال ومحدش من بره يعرف يوصلك.
+where: |
+  - NAT Gateway على AWS، وده بفلوس.
+  - "`docker run -p 8080:80` عبارة عن NAT."
+  - فتح بورت في راوتر البيت.
+  - حجز عنوان ثابت للطابعة.
+example: |
+  شركة عندها 300 موظف وضيوف، والـ DHCP بيوزع 200 عنوان ومدة الحجز 8 أيام. كل ضيف كان بيحجز عنوان أسبوع بعد ما يمشي. يوم المؤتمر الأجهزة الجديدة مكنتش بتاخد IP. نزلوا المدة لساعتين لشبكة الضيوف، والمشكلة خلصت من غير جهاز جديد.
+sections:
+  - h: الـ DHCP في 4 رسايل
+    md: |
+      الجهاز لسه معندوش IP، فبيزعق لكل الشبكة. الخطوات اسمها **DORA**.
+    diagram:
+      type: flow
+      title: DORA
+      items:
+        - { t: Discover, s: "فيه حد يديني عنوان؟" }
+        - { t: Offer, s: "خد 192.168.1.50" }
+        - { t: Request, s: "موافق عليه" }
+        - { t: Acknowledge, s: "بتاعك لمدة 12 ساعة" }
+  - h: بياخد أكتر من عنوان
+    md: |
+      مع الـ IP بييجي الـ Mask والـ Gateway وعناوين الـ DNS ومدة الحجز (**Lease**). الجهاز بيجدد لوحده عند نص المدة.
+
+      - **Reservation:** بتقول للـ DHCP: الـ MAC ده ياخد دايمًا نفس العنوان. أحسن من إنك تكتب العنوان بإيدك على الجهاز.
+      - العنوان `169.254.x.x` معناه إن الجهاز زعق ومحدش رد.
+
+      > لو حد وصل راوتر تاني في الشبكة، هيبقى فيه اتنين DHCP والأجهزة هتاخد Gateway غلط. اسمه Rogue DHCP، وعرضه إن نص الأجهزة بس نتها شغال.
+  - h: الـ NAT، كتير ورا عنوان واحد
+    md: |
+      العناوين الخاصة ممنوعة على الإنترنت. فالراوتر بيشيل عنوانك ويحط عنوانه العام، ويكتب في جدول عنده.
+    diagram:
+      type: table
+      title: جدول الراوتر
+      head: [من جوه, طلع باسم, رايح لـ]
+      rows:
+        - ["192.168.1.50:51000", "203.0.113.5:40001", "1.1.1.1:443"]
+        - ["192.168.1.60:51000", "203.0.113.5:40002", "1.1.1.1:443"]
+  - h: SNAT و DNAT
+    md: |
+      - **SNAT:** بيغير عنوان **المرسل**. للخروج من جوه لبره. لو العنوان العام بيتغير، النوع اسمه **Masquerade**.
+      - **DNAT:** بيغير عنوان **المستقبل**. للدخول من بره لجوه. وده الـ **Port Forwarding**.
+
+      `docker run -p 8080:80` بيعمل DNAT: أي حاجة على 8080 بتروح لبورت 80 جوه الـ Container.
+  - h: NAT مش Firewall
+    md: |
+      صحيح إن محدش من بره يقدر يبدأ اتصال معاك من غير Port Forwarding، بس ده أثر جانبي. أي جهاز جوه يقدر يطلع لأي مكان، ولو فيه برنامج ضار هيطلع عادي.
+
+      بعض شركات الإنترنت بتعمل NAT على مستوى الشركة كلها، اسمه **CGNAT**، وعناوينه من `100.64.0.0/10`. لو الـ WAN IP في راوترك من المدى ده، الـ Port Forwarding مش هيشتغل مهما عملت.
+
+      على AWS الـ NAT Gateway بيتحاسب بالساعة وبالجيجا، فاحذفه بعد التدريب.
+commands:
+  - c: ip -4 a show eth0
+    d: "كلمة `dynamic` جنب العنوان معناها جه من DHCP، و `valid_lft` الباقي من المدة."
+  - c: iptables -t nat -L
+    ex: sudo iptables -t nat -L -n -v
+    d: قواعد الـ NAT الحالية وعدد اللي عدى عليها.
+  - c: MASQUERADE
+    ex: sudo iptables -t nat -A POSTROUTING -s 192.168.77.0/24 -o wan -j MASQUERADE
+    d: أي حاجة خارجة من الشبكة دي تطلع باسم كارت wan.
+  - c: DNAT
+    ex: sudo iptables -t nat -A PREROUTING -i wan -p tcp --dport 8080 -j DNAT --to 192.168.77.50:80
+    d: بورت 8080 من بره يتحول لجهاز جوه.
+lab:
+  title: ابني راوتر بيت كامل
+  goal: هتعمل راوتر بيوزع عناوين ويطلع الأجهزة بعنوانه، وبعدها تفتح بورت لجهاز جوه.
+  tools: [WSL Ubuntu]
+  minutes: 30
+  steps:
+    - do: سطب الأدوات وابني الشبكة.
+      cmd: |
+        sudo apt install -y dnsmasq-base udhcpc iptables curl > /dev/null
+        for n in phone home web; do sudo ip netns add $n; sudo ip -n $n link set lo up; done
+        sudo ip link add eth0 netns phone type veth peer name lan netns home
+        sudo ip link add eth0 netns web type veth peer name wan netns home
+        sudo ip -n home addr add 192.168.77.1/24 dev lan
+        sudo ip -n home addr add 203.0.113.5/24 dev wan
+        sudo ip -n web addr add 203.0.113.80/24 dev eth0
+        for x in phone:eth0 web:eth0 home:lan home:wan; do sudo ip -n ${x%:*} link set ${x#*:} up; done
+        sudo ip netns exec home sysctl -qw net.ipv4.ip_forward=1
+      explain: "`home` هو الراوتر، و `phone` جهاز جوه من غير عنوان، و `web` سيرفر على الإنترنت."
+    - do: شغل الـ DHCP على الراوتر.
+      cmd: |
+        sudo ip netns exec home dnsmasq --port=0 --interface=lan --bind-interfaces \
+          --dhcp-range=192.168.77.50,192.168.77.60,1h --pid-file=/tmp/dhcp.pid --dhcp-leasefile=/tmp/leases
+        sudo ip -n phone -4 -br a
+      explain: "`--port=0` بتقفل جزء الـ DNS وتسيب الـ DHCP بس."
+      expect: "`phone` عنده `lo` بس."
+    - do: الموبايل يطلب عنوان.
+      cmd: |
+        cat > /tmp/lease.sh <<'EOF'
+        #!/bin/sh
+        [ "$1" = bound ] || exit 0
+        ip addr add $ip/$mask dev $interface
+        ip route add default via $router
+        EOF
+        chmod +x /tmp/lease.sh
+        sudo ip netns exec phone udhcpc -i eth0 -n -q -s /tmp/lease.sh
+        sudo ip -n phone -4 -br a show eth0; sudo ip -n phone route; cat /tmp/leases
+      explain: "السكريبت الصغير بيحط العنوان اللي جه على الكارت. على جهازك العادي النظام بيعمل ده لوحده."
+      expect: "`lease of 192.168.77.5x obtained`، و `default via 192.168.77.1`، وسطر في ملف الـ Leases."
+    - do: حاول توصل للسيرفر من غير NAT.
+      cmd: |
+        sudo ip netns exec web python3 -u -m http.server 80 > /tmp/web.log 2>&1 &
+        sleep 1.5
+        sudo ip netns exec phone curl -sS -m 3 -o /dev/null http://203.0.113.80/
+      explain: "الطلب بيوصل، بس السيرفر على الإنترنت معندوش طريق لـ `192.168.77`."
+      expect: "`Connection timed out`"
+    - do: شغل الـ NAT وجرب تاني، وشوف السيرفر شايف مين.
+      cmd: |
+        sudo ip netns exec home iptables -t nat -A POSTROUTING -s 192.168.77.0/24 -o wan -j MASQUERADE
+        sudo ip netns exec phone curl -s -m 3 -o /dev/null -w "%{http_code}\n" http://203.0.113.80/
+        cat /tmp/web.log
+      explain: "الـ Log بيثبت إن السيرفر شاف عنوان الراوتر مش عنوان الموبايل."
+      expect: "`200`، والـ Log فيه `203.0.113.5`."
+    - do: دلوقتي العكس. افتح بورت 8080 على الراوتر لموقع على الموبايل.
+      cmd: |
+        PHONE=$(sudo ip -n phone -4 -o a show eth0 | awk '{print $4}' | cut -d/ -f1)
+        sudo ip netns exec phone python3 -m http.server 80 > /dev/null 2>&1 &
+        sudo ip netns exec home iptables -t nat -A PREROUTING -i wan -p tcp --dport 8080 -j DNAT --to $PHONE:80
+        sleep 1.5
+        sudo ip netns exec web curl -s -o /dev/null -w "%{http_code}\n" http://203.0.113.5:8080/
+      explain: السيرفر اللي بره كلم عنوان الراوتر، والراوتر حوله للموبايل. ده نفس اللي `docker -p` بيعمله.
+      expect: "`200`"
+  verify: "شغل `sudo ip netns exec home iptables -t nat -L -n -v` وشاور على قاعدة الـ SNAT وقاعدة الـ DNAT، وقول كل واحدة في أنهي اتجاه."
+  troubleshooting:
+    - p: "`udhcpc: no lease, failing`"
+      s: "الـ dnsmasq مش شغال. `cat /tmp/dhcp.pid` واتأكد إن كارت `lan` حالته up."
+    - p: "`python3` بيقول العنوان مستخدم."
+      s: "فيه نسخة قديمة جوه نفس الـ Namespace. امسح الأجهزة بأوامر التنضيف وابدأ تاني."
+  extra: "ادخل راوتر بيتك وقارن الـ WAN IP اللي فيه باللي بيظهر في موقع زي ifconfig.me. لو مختلفين يبقى أنت ورا CGNAT."
+  cleanup: |
+    ```Ubuntu
+    sudo kill $(cat /tmp/dhcp.pid)
+    sudo pkill -f "http.server 80$"
+    for n in phone home web; do sudo ip netns del $n; done
+    sudo rm -f /tmp/dhcp.pid /tmp/leases /tmp/web.log /tmp/lease.sh
+    ```
+mistakes:
+  - m: تعتبر الـ NAT حماية كفاية.
+    fix: "ضيف Firewall بقواعد صريحة. الـ NAT اتعمل عشان العناوين تكفي."
+  - m: تكتب IP ثابت على الجهاز جوه مدى الـ DHCP.
+    fix: "اعمل Reservation بالـ MAC من الراوتر، أو اختار عنوان بره المدى."
+summary:
+  - "DHCP: Discover و Offer و Request و Ack."
+  - SNAT للخروج بعنوان واحد، و DNAT للدخول لجهاز معين.
+  - "`docker -p` عبارة عن DNAT."
+  - السيرفر على الإنترنت بيشوف عنوان الراوتر مش جهازك.
+terms:
+  - { t: Lease, ar: "مدة حجز العنوان." }
+  - { t: Masquerade, ar: "NAT بيستخدم عنوان الكارت الخارج أيًا كان." }
+  - { t: Port Forwarding, ar: "بورت على الراوتر بيتحول لجهاز جوه." }
+  - { t: CGNAT, ar: "NAT على مستوى شركة الإنترنت." }
+quiz:
+  - kind: order
+    level: 1
+    ref: 0
+    q: رتب خطوات الـ DHCP.
+    items: [Discover, Offer, Request, Acknowledge]
+    explain: أول حروفهم DORA.
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: 20 جهاز في البيت بعنوان عام واحد. مين اللي بيعمل كده؟
+    options: [NAT, DNS, ARP, DHCP]
+    explain: الراوتر بيميز كل اتصال ببورت مختلف.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: "`docker run -p 8080:80 nginx` بيعمل أنهي نوع؟"
+    options: ["DNAT، من بره لجوه", "SNAT بس، من جوه لبره", DHCP Reservation, VLAN]
+    explain: بيغير عنوان المستقبل للـ Container.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: "نص أجهزة المكتب بقى الـ Gateway عندهم `192.168.0.1` والنص `192.168.1.1`، ونص بس نته شغال. السبب؟"
+    options: [حد وصل راوتر تاني بيوزع عناوين, الـ DNS واقع, الشهادة منتهية, الـ TTL قليل]
+    explain: Rogue DHCP. دور على الجهاز وافصله.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: عاوز الطابعة تاخد نفس العنوان دايمًا ومن غير ما تلمس إعداداتها. تعمل إيه؟
+    options: [Reservation بالـ MAC في الـ DHCP, تزود سرعة النت, Port Forwarding, تغير الـ DNS]
+    explain: التحكم بيفضل في مكان واحد.
+  - kind: tf
+    level: 2
+    ref: 2
+    q: السيرفر على الإنترنت بيشوف العنوان الخاص بتاع لابتوبك.
+    answer: false
+    explain: بيشوف العنوان العام بتاع الراوتر.
+  - kind: scenario
+    level: 3
+    ref: 4
+    q: "عملت Port Forwarding صح ومحدش بيوصل، والـ WAN IP في الراوتر `100.72.4.9`. المشكلة؟"
+    options: ["أنت ورا CGNAT، والعنوان ده مش عام", البورت محجوز, الـ MAC غلط, الـ DHCP وقف]
+    explain: "المدى `100.64.0.0/10` بتاع شركات الإنترنت. اطلب IP حقيقي أو استخدم VPN أو Tunnel."
+  - kind: fill
+    level: 2
+    ref: 3
+    q: "اسم الـ target في iptables اللي بيطلع الأجهزة بعنوان الكارت أيًا كان، إيه هو؟"
+    accept: [MASQUERADE, masquerade, Masquerade]
+    explain: مناسب لما العنوان العام بيتغير.
+exercise:
+  q: "سيرفر في Private Subnet على الـ Cloud محتاج ينزل تحديثات بس محدش يوصله من بره. ارسم المسار، وقول مين بيعمل NAT، وليه السيرفر آمن مع إنه بيطلع إنترنت."
+  answer: |
+    السيرفر `10.0.2.10` ملوش Public IP. الـ Route Table بتاعته بتقول `0.0.0.0/0` للـ **NAT Gateway** اللي في الـ Public Subnet. والـ NAT Gateway بيغير عنوان المرسل لعنوانه العام ويطلع عن طريق الـ Internet Gateway.
+
+    الرد بيرجع لأن الـ NAT فاكر الاتصال. لكن لو حد من بره بدأ، مفيش سطر في الجدول ولا DNAT، فالطلب بيترمي.
+
+    **تكلفة:** الـ NAT Gateway بيتحاسب طول ما هو موجود حتى لو مفيش مرور. في التدريب امسحه أول ما تخلص.
+sources:
+  - { t: "RFC 2131: DHCP", url: "https://www.rfc-editor.org/rfc/rfc2131" }
+  - { t: "RFC 3022: NAT", url: "https://www.rfc-editor.org/rfc/rfc3022" }

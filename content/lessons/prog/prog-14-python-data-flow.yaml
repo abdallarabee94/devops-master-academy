@@ -1,0 +1,287 @@
+id: prog-14
+course: python
+title: البيانات والشروط والـ Loops في Python
+en: Data types, conditions and loops in Python
+level: beginner
+minutes: 25
+topics: [Variables and Data Types, Conditions and Loops]
+prereqs: [prog-13]
+objectives:
+  - تختار بين list و dict و set و tuple
+  - تكتب شروط واضحة وتعرف إيه اللي بيتعامل كـ False
+  - تلف بـ enumerate و zip و items
+  - تكتب Comprehension من غير ما تعقدها
+simple: |
+  - **list**: طابور ليه ترتيب.
+  - **dict**: دفتر تليفونات، بتدور بالاسم.
+  - **set**: كيس مفيهوش حاجتين زي بعض.
+  - **tuple**: عنوان مكتوب بالحبر، مش بيتغير.
+why: |
+  كل حاجة هتاخدها من API أو ملف إعدادات هتبقى خليط من list و dict. اللي بيختار الشكل الصح كوده بيبقى نص الحجم.
+where: |
+  - قراية رد Kubernetes أو AWS.
+  - مقارنة المطلوب بالموجود.
+  - تجميع أرقام من Logs.
+example: |
+  عندك قايمة الـ Users اللي المفروض يبقى ليهم دخول، وقايمة اللي ليهم فعلًا. بـ set: `actual - expected` سطر واحد بيطلع الحسابات اللي لازم تتقفل.
+sections:
+  - h: الأنواع
+    md: |
+      ```python
+      name = "web01"                      # str
+      cpu = 87.5                          # float
+      ports = [80, 443]                   # list
+      server = {"name": name, "cpu": cpu} # dict
+      zones = {"a", "b", "a"}             # set, {"a", "b"}
+      point = ("10.0.0.5", 443)           # tuple
+      owner = None                        # nothing
+      ```
+
+      النص بـ `f"..."`: ‏`f"{name} is at {cpu:.0f}%"`.
+
+      والتحويل صريح: `int("80")`. و `"80" + 1` بتدي TypeError.
+  - h: التعامل مع dict
+    md: |
+      ```python
+      server["cpu"]               # KeyError when missing
+      server.get("ram", 0)        # 0 when missing
+      server["zone"] = "a"        # add or change
+      "name" in server            # True
+      for key, value in server.items(): ...
+      ```
+
+      بيانات جاية من بره: `get`. وحاجة لازم تكون موجودة: `[]`، عشان تعرف لو ناقصة.
+  - h: الشروط
+    md: |
+      ```python
+      if not servers:
+          print("empty")
+      elif 80 <= cpu < 95:
+          print("busy")
+      else:
+          print("ok")
+
+      state = "up" if code == 200 else "down"
+      ```
+
+      دول كلهم بيتعاملوا كـ False: ‏`0` و `""` و `[]` و `{}` و `None`.
+
+      > وده فخ: `if not limit` هتشتغل لو limit بصفر كمان. لو قصدك "مش موجود" اكتب `if limit is None`.
+  - h: الـ Loops
+    md: |
+      ```python
+      for i, host in enumerate(hosts, start=1): ...
+      for host, ip in zip(hosts, ips): ...
+      for part in sorted(parts, key=lambda p: p["size"], reverse=True): ...
+      ```
+
+      `break` تخرج و `continue` تكمل للي بعده. وفيه `while` للمحاولات والانتظار.
+  - h: Comprehension
+    md: |
+      قايمة من قايمة في سطر:
+
+      ```python
+      busy  = [s["name"] for s in servers if s["cpu"] > 80]
+      by_ip = {s["ip"]: s for s in servers}
+      ```
+
+      لو احتجت شرطين و Loop جوه Loop، ارجع للـ Loop العادية. القراية أهم.
+    diagram:
+      type: table
+      title: تختار أنهي شكل؟
+      head: [محتاج, النوع]
+      rows:
+        - ["ترتيب وتكرار", "list"]
+        - ["توصل بالاسم", "dict"]
+        - ["من غير تكرار، أو تقارن مجموعتين", "set"]
+        - ["قيم ثابتة مع بعض", "tuple"]
+        - ["تعد تكرار", "collections.Counter"]
+commands:
+  - c: collections.Counter
+    ex: "Counter(codes).most_common(3)"
+    d: "بيعد التكرار، زي `sort | uniq -c | sort -rn`."
+  - c: sorted(key=...)
+    ex: "sorted(servers, key=lambda s: s['cpu'])"
+    d: بيرتب بأي قيمة تختارها، ومش بيغير الأصل.
+  - c: dict.get
+    ex: "item.get('owner', 'unknown')"
+    d: قيمة، أو بديل لو ناقصة.
+  - c: set
+    ex: "set(actual) - set(expected)"
+    d: "الفرق. و `&` المشترك و `|` الاتنين."
+lab:
+  title: مراجعة سيرفرات
+  goal: هتكتب برنامج بيقارن السيرفرات المطلوبة بالموجودة، ويطلع اللي تحت ضغط وتقرير مرتب.
+  tools: [WSL Ubuntu, Python 3]
+  minutes: 25
+  steps:
+    - do: جرب الأفخاخ الأول.
+      cmd: |
+        python3 - <<'EOF'
+        limit = 0
+        print("not limit:", not limit, "| is None:", limit is None)
+        a = [1, 2]; b = a; b.append(3)
+        print("a is now", a)
+        c = a.copy(); c.append(4)
+        print("a still", a)
+        print("0.1 + 0.2 =", 0.1 + 0.2)
+        print({"x": 1}.get("y"), bool([]), "80" * 2)
+        EOF
+      explain: "`b = a` مش نسخة، ده اسم تاني لنفس القايمة. وده سبب أعطال كتير."
+      expect: "`a is now [1, 2, 3]` و `a still [1, 2, 3]`."
+    - do: اكتب المراجعة.
+      cmd: |
+        mkdir -p ~/py/audit && cd ~/py/audit
+        cat > audit.py <<'EOF'
+        from collections import Counter, defaultdict
+
+        expected = {"web01", "web02", "db01", "cache01"}
+        actual = [
+            {"name": "web01", "role": "web", "cpu": 91, "zone": "a"},
+            {"name": "web02", "role": "web", "cpu": 34, "zone": "b"},
+            {"name": "db01", "role": "db", "cpu": 85, "zone": "a", "owner": "sara"},
+            {"name": "test9", "role": "web", "cpu": 0, "zone": "a"},
+        ]
+
+        names = {s["name"] for s in actual}
+        print("missing:", sorted(expected - names) or "none")
+        print("unknown:", sorted(names - expected) or "none")
+
+        print("\nbusiest first:")
+        for rank, s in enumerate(sorted(actual, key=lambda s: s["cpu"], reverse=True), start=1):
+            flag = "HOT" if s["cpu"] >= 90 else "busy" if s["cpu"] >= 80 else ""
+            print(f"  {rank}. {s['name']:<8}{s['cpu']:>4}%  {s.get('owner', '-'):<6}{flag}")
+
+        by_role = defaultdict(list)
+        for s in actual:
+            by_role[s["role"]].append(s["cpu"])
+        print("\naverage cpu:")
+        for role, values in by_role.items():
+            print(f"  {role:<4}{sum(values) / len(values):5.1f}  from {len(values)}")
+
+        print("\nzones:", Counter(s["zone"] for s in actual).most_common())
+        EOF
+        python3 audit.py
+      explain: "`:<8` محاذاة يمين أو شمال بعرض 8. و `defaultdict(list)` بيعمل قايمة فاضية لأي مفتاح جديد."
+      expect: "`missing: ['cache01']` و `unknown: ['test9']`، و web01 الأول ومعاه HOT."
+    - do: ضيف محاولات بـ while.
+      cmd: |
+        cat > retry.py <<'EOF'
+        import time
+
+        answers = iter([503, 503, 200])
+        attempt = 0
+        while attempt < 5:
+            attempt += 1
+            code = next(answers)
+            print(f"try {attempt}: {code}")
+            if code == 200:
+                break
+            time.sleep(0.2 * 2 ** attempt)
+        else:
+            print("gave up")
+        print("done after", attempt)
+        EOF
+        python3 retry.py
+      explain: "الانتظار بيتضاعف في كل مرة، واسمه Exponential Backoff. و `else` بعد الـ Loop بتتنفذ لو خلصت من غير break."
+      expect: "`try 3: 200` و `done after 3`."
+  verify: "ضيف `cache01` بـ cpu 96 وامسح test9. قبل ما تشغل، اكتب توقعك للسطور كلها."
+  troubleshooting:
+    - p: "`KeyError: 'owner'`"
+      s: "المفتاح مش في كل العناصر. استخدم `.get`."
+    - p: "`TypeError: can only concatenate str`"
+      s: "نص مع رقم. استخدم f-string."
+  extra: "اقرا الـ expected من ملف نصي بدل ما هو مكتوب في الكود."
+  cleanup: |
+    ```Ubuntu
+    rm -r ~/py/audit
+    ```
+mistakes:
+  - m: "تمسح من list وأنت بتلف عليها."
+    fix: "هتنط عناصر. اعمل قايمة جديدة: `[s for s in items if keep(s)]`."
+  - m: "`if x == None` أو `if x == True`"
+    fix: "`if x is None` و `if x`."
+summary:
+  - dict للوصول بالاسم، و set للمقارنة.
+  - "الفاضي والصفر و None كلهم False، ففرق بينهم."
+  - enumerate و zip و items بدل العد بإيدك.
+  - Comprehension لو سطر واحد مقري.
+terms:
+  - { t: Mutable, ar: "بيتغير بعد ما يتعمل، زي list و dict." }
+  - { t: Comprehension, ar: "كتابة قايمة أو dict من Loop في سطر." }
+  - { t: Truthy / Falsy, ar: "القيمة بتتحسب True ولا False في الشرط." }
+  - { t: Backoff, ar: "انتظار بيزيد بين المحاولات." }
+quiz:
+  - kind: code
+    level: 2
+    ref: 0
+    q: هيطبع إيه؟
+    code: |
+      a = [1]
+      b = a
+      b.append(2)
+      print(a)
+    options: ["[1, 2]", "[1]", "[2]", Error]
+    explain: الاتنين نفس القايمة.
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: "عاوز `ram` من dict، ولو ناقصة ترجع 0."
+    options: ["`d.get(\"ram\", 0)`", "`d[\"ram\"]`", "`d.ram`", "`d.find(\"ram\")`"]
+    explain: get بتاخد بديل.
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: قايمتين فيهم 5,000 سيرفر، وعاوز اللي في الأولى ومش في التانية. الأسرع؟
+    options: ["`set(a) - set(b)`", Loop جوه Loop, "`a - b`", sort وبعدها اقرا بعينك]
+    explain: "البحث في set لحظي، و list مش بتدعم `-`."
+  - kind: tf
+    level: 2
+    ref: 2
+    q: "`if not retries` بتفرق بين `0` و `None`."
+    answer: false
+    explain: "الاتنين False. استخدم `is None`."
+  - kind: fill
+    level: 1
+    ref: 3
+    q: "الـ Function اللي بتديك رقم العنصر والعنصر مع بعض في الـ Loop؟"
+    accept: ["enumerate", "enumerate()"]
+    explain: "`for i, x in enumerate(items):`"
+  - kind: code
+    level: 2
+    ref: 4
+    q: النتيجة؟
+    code: |
+      [n * 2 for n in range(4) if n % 2]
+    options: ["[2, 6]", "[0, 4]", "[2, 4, 6]", "[1, 3]"]
+    explain: الفردي 1 و 3، والضعف 2 و 6.
+  - kind: bug
+    level: 2
+    ref: 0
+    q: "كتبت 80 ومستني 160، فطبع `8080`. المشكلة؟"
+    code: |
+      port = input("port: ")
+      print(port * 2)
+    options: ["`input` بترجع نص، محتاج `int()`", "`*` مش بتشتغل", print غلط, ناقص f]
+    explain: ضرب النص بيكرره.
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: أنهي نوع مش بيتغير بعد ما يتعمل؟
+    options: [tuple, list, dict, set]
+    explain: Immutable زي str و int.
+exercise:
+  q: "عندك `codes = [200, 200, 500, 404, 500, 200]`. اطبع نسبة الأخطاء (500 وفوق)، وكام مرة كل كود من الأكتر للأقل."
+  answer: |
+    ```python
+    from collections import Counter
+
+    codes = [200, 200, 500, 404, 500, 200]
+    errors = sum(1 for c in codes if c >= 500)
+    print(f"{errors / len(codes):.0%} errors")
+    for code, n in Counter(codes).most_common():
+        print(code, n)
+    ```
+sources:
+  - { t: "Python data structures", url: "https://docs.python.org/3/tutorial/datastructures.html" }
+  - { t: "collections", url: "https://docs.python.org/3/library/collections.html" }

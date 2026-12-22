@@ -1,0 +1,274 @@
+id: dk-13
+title: نشر تطبيق متعدد الخدمات على سيرفر
+en: Deploying multi-container applications
+level: intermediate
+minutes: 40
+topics: [Deploying Multi-container Applications]
+objectives:
+  - تجهز Compose للإنتاج مش للتطوير
+  - تحط Reverse Proxy قدام التطبيق
+  - تنشر إصدار جديد وترجع للقديم بسرعة
+  - تعرف امتى Compose مش كفاية
+simple: |
+  الفرق بين مطبخك ومطبخ مطعم: نفس الأكل، بس في المطعم فيه نظافة، ومخزون، وحد بيراقب، وخطة لو الفرن عطل. الدرس ده بيحول مشروعك من مطبخ البيت للمطعم.
+why: |
+  "شغال على جهازي" أول 30% من الشغل. الباقي: يقوم لوحده، ومقفول من بره، وتقدر تحدثه وترجع، وتعرف لما يقع.
+where: |
+  - تطبيقات صغيرة ومتوسطة على VM واحدة.
+  - أدوات داخلية للشركة.
+  - خطوة قبل Kubernetes.
+example: |
+  فريق صغير كان بيدخل السيرفر ويعمل `git pull` ويبني هناك. يوم ما البناء فشل، الموقع وقع ومفيش نسخة قديمة يرجعوا لها. دلوقتي الـ CI بيبني ويرفع Image برقم، والسيرفر بيغير الرقم بس. الرجوع بقى نفس الأمر بالرقم القديم.
+sections:
+  - h: الشكل العام
+    md: |
+      باب واحد مفتوح، وكل اللي وراه داخلي.
+    diagram:
+      type: flow
+      items:
+        - { t: المستخدم, s: "80 أو 443" }
+        - { t: proxy, s: Nginx وهو الوحيد المنشور }
+        - { t: api, s: نسختين من نفس الـ Image }
+        - { t: db, s: شبكة داخلية و Volume }
+  - h: اللي بيتغير في الإنتاج
+    md: |
+      - `image: yourname/app:1.4.2` بدل `build: .`.
+      - `restart: unless-stopped` لكل خدمة.
+      - `ports` للـ proxy بس.
+      - حدود: `mem_limit: 256m` و `cpus: 0.5`.
+      - healthcheck لكل خدمة.
+      - سجلات بحد أقصى: `logging` بـ `max-size: 10m` و `max-file: "3"`. من غيرها ملف JSON بيكبر لحد ما الهارد يخلص.
+      - الأسرار من ملف بره Git بصلاحية 600 أو Compose secrets.
+      - Backup للـ Volume مجدول.
+  - h: تحديث ورجوع
+    md: |
+      ```bash
+      # .env فيه TAG=1.4.2
+      sed -i 's/^TAG=.*/TAG=1.5.0/' .env
+      docker compose pull
+      docker compose up -d --wait
+      ```
+
+      `--wait` بيستنى الخدمات تبقى healthy، ويرجع بخطأ لو محصلش. الرجوع نفس الخطوات بالرقم القديم.
+
+      > تغيير شكل القاعدة (Migration) هو أصعب جزء في الرجوع. خلي كل Migration متوافقة مع الإصدار القديم: ضيف عمود الأول، وامسح القديم في إصدار بعده.
+  - h: HTTPS
+    md: |
+      في الإنتاج لازم شهادة. أسهل طريقين:
+
+      - **Caddy** كـ Proxy: بيطلب شهادة Let's Encrypt ويجددها لوحده لو الدومين بيشاور على السيرفر.
+      - **Nginx مع certbot**: شغل أكتر وتحكم أكتر.
+
+      الاتنين محتاجين دومين حقيقي وبورت 80 أو 443 مفتوح، عشان كده مش هنعمله في الـ Lab المحلي.
+  - h: امتى Compose مش كفاية؟
+    md: |
+      Compose على جهاز واحد. لو الجهاز وقع، كله وقع. محتاج Kubernetes أو ECS لما تحتاج أكتر من جهاز، أو توزيع تلقائي حسب الحمل، أو تحديث من غير ولا ثانية انقطاع، أو فرق كتير على نفس البنية.
+
+      لو مش محتاج دول، Compose أبسط وأرخص. متستخدمش الأصعب عشان الـ CV بس.
+commands:
+  - c: docker compose pull
+    d: بينزل الصور الجديدة من غير ما يوقف حاجة.
+  - c: docker compose up -d --wait
+    d: بيحدث ويستنى الصحة، ومناسب لـ CI لأنه بيرجع كود فشل.
+  - c: docker compose up --scale
+    ex: docker compose up -d --scale api=3
+    d: "بيشغل 3 نسخ من الخدمة. مينفعش لو الخدمة ليها `container_name` أو بورت ثابت."
+  - c: docker compose top
+    d: العمليات اللي جوه كل خدمة.
+lab:
+  title: نشر، وتوزيع، ورجوع
+  goal: هتنشر إصدارين من تطبيق ورا Nginx بنسختين، وتجرب إصدار مكسور والـ healthcheck يكشفه، وترجع.
+  tools: [Docker مع Compose]
+  minutes: 35
+  steps:
+    - do: تطبيق صغير بإصدارين سليمين وواحد مكسور.
+      cmd: |
+        mkdir -p ~/prod && cd ~/prod
+        cat > app.py <<'EOF'
+        import os, socket, json
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        V = os.environ["VERSION"]
+        class H(BaseHTTPRequestHandler):
+            def do_GET(self):
+                ok = not (self.path == "/health" and V == "3.0")
+                body = json.dumps({"version": V, "host": socket.gethostname()}).encode()
+                self.send_response(200 if ok else 500)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers(); self.wfile.write(body)
+            def log_message(self, *a): pass
+        ThreadingHTTPServer(("0.0.0.0", 8000), H).serve_forever()
+        EOF
+        cat > Dockerfile <<'EOF'
+        FROM python:3.14-slim
+        ARG VERSION
+        ENV VERSION=$VERSION
+        COPY app.py /app.py
+        USER 65532
+        HEALTHCHECK --interval=2s --timeout=2s --retries=3 CMD python -c "import urllib.request as u; u.urlopen('http://localhost:8000/health')"
+        CMD ["python", "/app.py"]
+        EOF
+        for v in 1.0 2.0 3.0; do docker build -q --build-arg VERSION=$v -t prodapp:$v .; done
+      explain: "الإصدار 3.0 الـ health بتاعه بيرجع 500 بقصد. و HEALTHCHECK جوه الـ Image نفسها."
+    - do: Nginx و Compose بشكل إنتاج.
+      cmd: |
+        cat > nginx.conf <<'EOF'
+        server {
+          listen 80;
+          resolver 127.0.0.11 valid=2s;
+          location / {
+            set $up http://api:8000;
+            proxy_pass $up;
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+          }
+        }
+        EOF
+        echo "TAG=1.0" > .env
+        cat > compose.yaml <<'EOF'
+        x-common: &common
+          restart: unless-stopped
+          logging:
+            driver: json-file
+            options: { max-size: 10m, max-file: "3" }
+        services:
+          proxy:
+            <<: *common
+            image: nginx:1.30-alpine
+            ports: ["8080:80"]
+            volumes: ["./nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
+            depends_on:
+              api: { condition: service_healthy }
+          api:
+            <<: *common
+            image: prodapp:${TAG}
+            deploy: { replicas: 2 }
+            mem_limit: 128m
+            cap_drop: [ALL]
+            read_only: true
+        EOF
+        docker compose up -d --wait 2>&1 | tail -n 3
+      explain: "`x-common` و `<<` بيمنعوا التكرار في YAML. و `resolver` بيخلي Nginx يسأل عن api كل ثانيتين بدل ما يحفظ IP قديم."
+      expect: "`Healthy` للخدمات."
+    - do: شوف التوزيع على النسختين.
+      cmd: |
+        for i in $(seq 8); do curl -s localhost:8080; echo; done | sort | uniq -c
+      explain: host مختلف معناه Container مختلف.
+      expect: سطرين بـ host مختلف، ونفس الإصدار 1.0.
+    - do: انشر الإصدار 2.0.
+      cmd: |
+        sed -i 's/^TAG=.*/TAG=2.0/' .env
+        docker compose up -d --wait 2>&1 | tail -n 1
+        sleep 2
+        curl -s localhost:8080; echo
+      explain: الـ proxy متلمسش، بس api اتغير.
+      expect: "`\"version\": \"2.0\"`"
+    - do: انشر الإصدار المكسور واكتشفه.
+      cmd: |
+        sed -i 's/^TAG=.*/TAG=3.0/' .env
+        docker compose up -d --wait --wait-timeout 30 2>&1 | tail -n 1
+        docker compose ps --format 'table {{.Service}}\t{{.Status}}'
+      explain: "`--wait` رجع بخطأ لأن health فشل. في CI ده بيوقف النشر ويبلغك."
+      expect: "`is unhealthy`"
+    - do: ارجع في 5 ثواني.
+      cmd: |
+        sed -i 's/^TAG=.*/TAG=2.0/' .env
+        docker compose up -d --wait 2>&1 | tail -n 1
+        sleep 2
+        curl -s localhost:8080; echo
+      explain: الـ Image القديمة موجودة، فمفيش بناء ولا تنزيل.
+      expect: رجع 2.0.
+  verify: "نشرت وفشلت ورجعت. اكتب وقت الرجوع بالثواني. ده رقم اسمه MTTR وهتقابله في مرحلة المراقبة."
+  troubleshooting:
+    - p: "Nginx بيقول `502` بعد التحديث."
+      s: "حافظ IP قديم. سطر `resolver` مع المتغير بيحلها، أو `docker compose restart proxy`."
+    - p: "`port is already allocated`"
+      s: "فيه حاجة على 8080. غير الرقم الأول."
+  cleanup: "`cd ~/prod && docker compose down && docker image rm prodapp:1.0 prodapp:2.0 prodapp:3.0`"
+  extra: "اكتب `deploy.sh TAG` بيعمل ده كله، ولو `--wait` فشل يرجع للـ TAG القديم لوحده."
+mistakes:
+  - m: تبني على سيرفر الإنتاج.
+    fix: ابني في CI، وارفع للـ Registry، والسيرفر ينزل بس.
+  - m: تنسى حد حجم السجلات.
+    fix: "`max-size` و `max-file` لكل خدمة، أو في إعداد الـ Daemon."
+summary:
+  - منشور للعالم proxy بس.
+  - Image برقم، والتحديث تغيير رقم، والرجوع كمان.
+  - "`--wait` مع healthcheck بيكشف الإصدار المكسور."
+  - Compose لجهاز واحد، و Kubernetes لما تحتاج أكتر.
+terms:
+  - { t: Rollback, ar: "الرجوع لإصدار قديم شغال." }
+  - { t: Replica, ar: "نسخة زيادة من نفس الخدمة." }
+  - { t: Migration, ar: "تغيير محسوب في شكل قاعدة البيانات." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: أنهي خدمة ليها `ports` في الإنتاج؟
+    options: [الـ proxy بس, القاعدة بس, الكل, api و db]
+    explain: الباقي بيتكلم على الشبكة الداخلية.
+  - kind: order
+    level: 1
+    ref: 2
+    q: رتب نشر إصدار جديد.
+    items: [CI يبني ويختبر, Push برقم إصدار, تغيير TAG على السيرفر, "`docker compose pull`", "`up -d --wait`"]
+    explain: السيرفر مش بيبني.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: "سيرفر شغال من 6 شهور والهارد اتملى، وأكبر ملف `/var/lib/docker/containers/.../*-json.log`."
+    options: [سجلات من غير max-size, الـ Images كتير, Volume القاعدة, الـ Swap]
+    explain: "حط حدود وأعد إنشاء الـ Containers، لأن الإعداد بيتطبق على الجديد."
+  - kind: tf
+    level: 2
+    ref: 3
+    q: لازم دومين بيشاور على السيرفر عشان Let's Encrypt يطلع شهادة.
+    answer: true
+    explain: لازم يتأكد إنك متحكم في الاسم.
+  - kind: bug
+    level: 2
+    q: "`--scale api=3` بيفشل. ليه؟"
+    code: |
+      api:
+        image: app:1.0
+        ports: ["8000:8000"]
+    options: [3 نسخ عاوزة نفس البورت على الجهاز, الـ Image مش موجودة, لازم Kubernetes, api اسم محجوز]
+    explain: شيل ports وخلي الـ proxy يوصلهم.
+  - kind: scenario
+    level: 3
+    ref: 2
+    q: الإصدار الجديد مسح عمود من القاعدة، وفيه Bug وعاوز ترجع. المشكلة؟
+    options: [الكود القديم محتاج العمود, الـ Image اتمسحت, الـ proxy وقع, مفيش مشكلة]
+    explain: "ضيف في إصدار، وامسح في إصدار بعده."
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: تطبيق داخلي لـ 30 موظف على VM واحدة، وانقطاع دقيقتين مقبول. الأنسب؟
+    options: [Compose, Kubernetes بـ 5 أجهزة, تشغيل بإيدك, Serverless إجباري]
+    explain: الأبسط اللي بيحقق المطلوب.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: "فايدة `--wait` في `docker compose up -d --wait`؟"
+    options: [يرجع بفشل لو الخدمة مبقتش healthy, يستنى الـ Image تنزل بس, يعمل Rollback لوحده, يوقف القديم الأول]
+    explain: الرجوع نفسه عليك أو على السكريبت.
+exercise:
+  q: "اكتب `deploy.sh` بياخد رقم إصدار، ينشره، ولو فشل يرجع للي قبله ويخرج بكود 1."
+  answer: |
+    ```bash
+    #!/bin/bash
+    set -euo pipefail
+    new="${1:?usage: deploy.sh TAG}"
+    old=$(grep '^TAG=' .env | cut -d= -f2)
+
+    set_tag() { sed -i "s/^TAG=.*/TAG=$1/" .env; docker compose up -d --wait --wait-timeout 60; }
+
+    if set_tag "$new"; then
+      echo "deployed $new"
+    else
+      echo "failed, rolling back to $old" >&2
+      set_tag "$old"
+      exit 1
+    fi
+    ```
+sources:
+  - { t: "Use Compose in production (Docker Docs)", url: "https://docs.docker.com/compose/how-tos/production/" }

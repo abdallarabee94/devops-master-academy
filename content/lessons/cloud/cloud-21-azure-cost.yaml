@@ -1,0 +1,304 @@
+id: cloud-21
+course: azure
+title: "تكلفة Azure تحت السيطرة"
+en: Azure cost management
+level: intermediate
+minutes: 25
+topics: [Azure Cost Management]
+prereqs: [cloud-20, cloud-03]
+objectives:
+  - تستخدم أدوات التكلفة في Azure
+  - تلاقي الموارد اليتيمة
+  - تحسب توفير الإطفاء والحجز
+  - تكتب Budget و Policy بـ Bicep
+simple: |
+  عداد الكهربا بيقولك صرفت كام. لكن محتاج تعرف أنهي أوضة، ومين ساب التكييف شغال ومسافر. الأدوات دي بتوريك الأوضة، والسياسات بتطفي لوحدها.
+why: |
+  أسئلة التكلفة بقت في كل مقابلة Cloud. واللي يوفر 20% من فاتورة الشركة بيتفتكر.
+where: |
+  - مراجعة شهرية مع الفريق.
+  - قبل أي مشروع جديد.
+example: |
+  فريق مسح 40 VM قديمة وفرح. الفاتورة نزلت النص بس. الـ Disks والـ Public IPs والـ Snapshots فضلوا، لأن مسح الـ VM من غير اختيار مش بيمسحهم. اتلاقوا بعد 5 شهور.
+sections:
+  - h: الأدوات
+    md: |
+      كلها جوه البوابة ومجانية لموارد Azure:
+    diagram:
+      type: table
+      title: السؤال والأداة
+      head: [السؤال, الأداة]
+      rows:
+        - ["هيتكلف كام؟", "Pricing calculator"]
+        - ["راحت فين؟", "Cost analysis"]
+        - ["نبهني", "Budgets و Anomaly alerts"]
+        - ["أوفر إزاي؟", "Azure Advisor"]
+        - ["بيانات خام كل يوم", "Exports لـ Storage"]
+        - ["امنع الغالي", "Azure Policy"]
+  - h: اليتامى
+    md: |
+      مورد مفيش حد بيستخدمه وبيتحاسب:
+
+      - Managed disk حالته `Unattached`.
+      - Public IP مش مربوط.
+      - App Service plan من غير تطبيقات.
+      - NAT Gateway أو Load balancer من غير حاجة وراه.
+      - VM ‏stopped مش deallocated.
+
+      بتلاقيهم بـ **Azure Resource Graph**، وهو KQL على الموارد نفسها.
+  - h: التوفير بالترتيب
+    md: |
+      1. امسح اليتامى. مفيش مخاطرة تقريبًا.
+      2. اطفي dev بره ساعات الشغل: ‏50 ساعة بدل 168 في الأسبوع.
+      3. صغر الكبير (Advisor).
+      4. **Spot** للشغل اللي يستحمل.
+      5. آخر حاجة: **Reservations** أو **Savings plan** لسنة أو 3. لو حجزت قبل ما تصغر، حجزت الهدر.
+
+      ولو عندكم رخص Windows أو SQL: ‏**Azure Hybrid Benefit**.
+  - h: مين يدفع؟
+    md: |
+      Tags: ‏`costCenter` و `env` و `owner`. و Azure Policy تمنع مورد من غيرهم، أو تورثهم من الـ Resource group. وفي Cost Management فيه Tag inheritance يتفعل بضغطة.
+commands:
+  - c: az graph query
+    ex: "az graph query -q \"resources | where type =~ 'microsoft.compute/disks' and properties.diskState == 'Unattached' | project name, resourceGroup, properties.diskSizeGB\""
+    d: "كل الـ Disks اليتيمة في كل الاشتراكات (محتاج extension اسمها resource-graph)."
+  - c: az consumption usage list
+    ex: az consumption usage list --start-date 2026-12-01 --end-date 2026-12-22 --top 20 -o table
+    d: استخدام تفصيلي.
+  - c: az advisor recommendation list
+    ex: az advisor recommendation list --category Cost -o table
+    d: اقتراحات جاهزة.
+lab:
+  title: من ملف فاتورة لخطة توفير
+  goal: "هتعمل ملف استخدام شبه Export بتاع Azure، وتحلله، وتلاقي اليتامى، وتحسب التوفير بالترتيب الصح، وتكتب Budget و Policy."
+  tools: [WSL Ubuntu, Python 3, Bicep]
+  needs: ["Bicep من درس cloud-15"]
+  minutes: 30
+  steps:
+    - do: اعمل بيانات شهر.
+      cmd: |
+        export PATH="$HOME/.local/bin:$PATH"; mkdir -p ~/cloud/az-cost && cd ~/cloud/az-cost
+        cat > make.py <<'EOF'
+        import csv
+        import json
+
+        # name, group, type, hourly or daily price, hours per day, cpu %, state, tags
+        items = [
+            ("web-prod-1", "rg-shop-prod", "vm", 0.192, 24, 46, "running", {"env": "prod", "costCenter": "shop"}),
+            ("web-prod-2", "rg-shop-prod", "vm", 0.192, 24, 44, "running", {"env": "prod", "costCenter": "shop"}),
+            ("report-prod", "rg-bi-prod", "vm", 0.768, 24, 6, "running", {"env": "prod", "costCenter": "bi"}),
+            ("web-dev", "rg-shop-dev", "vm", 0.096, 24, 5, "running", {"env": "dev", "costCenter": "shop"}),
+            ("test-old", "rg-tmp", "vm", 0.384, 24, 0, "stopped", {}),
+            ("disk-gone-1", "rg-tmp", "disk", 0.10, 24, 0, "Unattached", {}),
+            ("disk-gone-2", "rg-shop-dev", "disk", 0.10, 24, 0, "Unattached", {"env": "dev", "costCenter": "shop"}),
+            ("disk-web-1", "rg-shop-prod", "disk", 0.02, 24, 0, "Attached", {"env": "prod", "costCenter": "shop"}),
+            ("ip-old", "rg-tmp", "ip", 0.005, 24, 0, "Unassociated", {}),
+        ]
+        json.dump([dict(zip("name group type price hours cpu state tags".split(), i)) for i in items], open("resources.json", "w"), indent=1)
+        with open("usage.csv", "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(["Date", "ResourceName", "ResourceGroup", "CostInBillingCurrency", "Tags"])
+            for d in range(1, 31):
+                for i in items:
+                    w.writerow([f"2026-11-{d:02}", i[0], i[1], round(i[3] * i[4], 4), json.dumps(i[7])])
+        EOF
+        python3 make.py; head -2 usage.csv; wc -l < usage.csv
+      explain: "الأسعار مثال للتدريب. أعمدة الملف زي Export الحقيقي بتاع Cost Management."
+      expect: "271 سطر."
+    - do: مين صرف؟ ومين مجهول؟
+      cmd: |
+        cat > who.py <<'EOF'
+        import collections
+        import csv
+        import json
+
+        by = {k: collections.Counter() for k in ("ResourceGroup", "costCenter")}
+        total = 0
+        for r in csv.DictReader(open("usage.csv")):
+            cost = float(r["CostInBillingCurrency"])
+            total += cost
+            by["ResourceGroup"][r["ResourceGroup"]] += cost
+            by["costCenter"][json.loads(r["Tags"]).get("costCenter", "?? nobody")] += cost
+        for name, c in by.items():
+            print(f"-- by {name}")
+            for k, v in c.most_common():
+                print(f"{k:<14}{v:8.2f}  {v / total:4.0%}")
+        print(f"total {total:.2f}")
+        EOF
+        python3 who.py
+      explain: "ربع الفاتورة تقريبًا مش معروف بتاع مين. ده أول رقم تحسنه، قبل أي توفير."
+      expect: "سطر `?? nobody` بحوالي 350 من 1300 تقريبًا."
+    - do: خطة توفير بالترتيب.
+      cmd: |
+        cat > plan.py <<'EOF'
+        import json
+
+        DAY = 30
+        res = json.load(open("resources.json"))
+        cost = {r["name"]: r["price"] * r["hours"] * DAY for r in res}
+        before = sum(cost.values())
+
+
+        def step(title, names, factor):
+            saved = sum(cost[n] * (1 - factor) for n in names)
+            for n in names:
+                cost[n] *= factor
+            print(f"{title:<34}{saved:7.2f}   {', '.join(names)}")
+
+
+        orphans = [r["name"] for r in res if r["state"] in ("Unattached", "Unassociated", "stopped")]
+        dev = [r["name"] for r in res if r["type"] == "vm" and r["tags"].get("env") == "dev"]
+        big = [r["name"] for r in res if r["type"] == "vm" and r["state"] == "running" and r["cpu"] < 10 and r["name"] not in dev]
+        steady = [r["name"] for r in res if r["type"] == "vm" and r["state"] == "running" and r["name"] not in dev]
+        step("1 delete orphans", orphans, 0)
+        step("2 dev 50h a week instead of 168h", dev, 50 / 168)
+        step("3 half size when cpu < 10%", big, 0.5)
+        step("4 one year plan, ~30% off", steady, 0.7)
+        after = sum(cost.values())
+        print(f"{before:.0f} -> {after:.0f}  ({1 - after / before:.0%} less)")
+        EOF
+        python3 plan.py
+      explain: "لو عملت خطوة 4 الأول كنت هتلتزم سنة بدفع نص جهاز مش محتاجه. والمراجعة قبل المسح: اسأل صاحبه، وخد Snapshot."
+      expect: "4 خطوات، والفاتورة تقل أكتر من 60%."
+    - do: Budget و Policy بـ Bicep.
+      cmd: |
+        cat > guard.bicep <<'EOF'
+        targetScope = 'subscription'
+        param amount int
+        param email string
+        @description('First day of a month, e.g. 2027-01-01')
+        param start string
+
+        resource budget 'Microsoft.Consumption/budgets@2023-11-01' = {
+          name: 'monthly'
+          properties: {
+            category: 'Cost'
+            amount: amount
+            timeGrain: 'Monthly'
+            timePeriod: { startDate: start }
+            notifications: {
+              half: { enabled: true, operator: 'GreaterThan', threshold: 50, contactEmails: [email] }
+              forecast: { enabled: true, operator: 'GreaterThan', threshold: 100, thresholdType: 'Forecasted', contactEmails: [email] }
+            }
+          }
+        }
+
+        resource small 'Microsoft.Authorization/policyDefinitions@2023-04-01' = {
+          name: 'only-small-vms'
+          properties: {
+            policyType: 'Custom'
+            mode: 'All'
+            displayName: 'Only small VM sizes'
+            policyRule: {
+              if: {
+                allOf: [
+                  { field: 'type', equals: 'Microsoft.Compute/virtualMachines' }
+                  { not: { field: 'Microsoft.Compute/virtualMachines/sku.name', in: ['Standard_B1s', 'Standard_B2s', 'Standard_D2s_v5'] } }
+                ]
+              }
+              then: { effect: 'deny' }
+            }
+          }
+        }
+
+        resource assign 'Microsoft.Authorization/policyAssignments@2024-04-01' = {
+          name: 'only-small-vms'
+          properties: { policyDefinitionId: small.id }
+        }
+        EOF
+        bicep build guard.bicep && jq -r '.resources[].type' guard.json
+      explain: "Forecasted بينبهك يوم 10 إنك هتعدي آخر الشهر، بدل ما تعرف يوم 30. والسياسة بتمنع الجهاز الغالي قبل ما يتعمل. في التجربة الأولى خلي الأثر `audit`."
+      expect: "3 موارد من غير أخطاء."
+  verify: "حط في `make.py` جهاز جديد من عندك، واتوقع أنهي خطوة هتمسكه قبل ما تشغل."
+  troubleshooting:
+    - p: "على الحقيقي Cost analysis فاضي."
+      s: "البيانات بتتأخر من 8 لـ 24 ساعة، وبعض أنواع الاشتراكات محتاجة صلاحية `Cost Management Reader`."
+  extra: "اكتب Resource Graph query للـ Public IPs غير المربوطة."
+  cleanup: |
+    ```Ubuntu
+    rm -r ~/cloud/az-cost
+    ```
+  cost: |
+    الـ Budgets والـ Policy وأدوات التكلفة مجانية لموارد Azure. خد بالك: الـ Budget **بينبه ومش بيوقف** الموارد. لو عاوز إيقاف، اربطه بـ Action group بيشغل Automation.
+mistakes:
+  - m: تحجز سنة قبل ما تصغر وتمسح.
+    fix: الترتيب في الدرس.
+  - m: تمسح VM وتسيب الـ Disk والـ IP.
+    fix: "فعل `deleteOption: 'Delete'` عليهم وقت الإنشاء."
+  - m: Budget بتنبيه 100% بس.
+    fix: "50% و 80% و Forecasted."
+summary:
+  - اليتامى أول حاجة.
+  - الإطفاء بيوفر 70% من dev.
+  - الحجز آخر خطوة.
+  - Policy تمنع، و Budget ينبه.
+terms:
+  - { t: Orphan, ar: "مورد من غير استخدام ولسه بيتحاسب." }
+  - { t: Reservation, ar: "التزام سنة أو 3 بخصم." }
+  - { t: Azure Advisor, ar: "اقتراحات توفير وأمان وأداء." }
+  - { t: Azure Policy, ar: "قواعد بتمنع أو تراجع الموارد." }
+  - { t: Resource Graph, ar: "KQL على قايمة كل مواردك." }
+quiz:
+  - kind: order
+    level: 2
+    ref: 2
+    q: رتب خطوات التوفير.
+    items: [امسح اليتامى, اطفي dev بالليل, صغر الكبير, احجز سنة]
+    explain: الالتزام في الآخر.
+  - kind: tf
+    level: 1
+    ref: 0
+    q: الـ Budget بيوقف الموارد لما الفلوس تخلص.
+    answer: false
+    explain: بينبه بس.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: مسحت الـ VM ولسه بتدفع. ليه غالبًا؟
+    options: [الـ Disk والـ Public IP فضلوا, Azure بتغلط, الـ Tag, الـ Region]
+    explain: موارد مستقلة.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: عاوز تمنع حد يعمل VM بـ 64 vCPU أصلًا.
+    options: [Azure Policy, Budget, Advisor, Cost analysis]
+    explain: Deny قبل الإنشاء.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: تلاقي كل الـ Disks اليتيمة في 20 Subscription مرة واحدة؟
+    options: [Azure Resource Graph, تفتح كل واحد, Metrics, Bastion]
+    explain: استعلام واحد.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: جهاز dev شغال 24 ساعة، والفريق 10 ساعات × 5 أيام. كام في المية ممكن توفر؟
+    options: ["حوالي 70%", "10%", "30%", "99%"]
+    explain: 50 من 168.
+  - kind: scenario
+    level: 3
+    ref: 3
+    q: ربع الفاتورة من غير Tag. أحسن إصلاح دايم؟
+    options: [Policy بتمنع أو تورث الـ Tags, إيميل للكل, تعدل يدوي كل شهر, تتجاهله]
+    explain: يدوي بيرجع تاني.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: تنبيه يوم 10 إن الشهر هيعدي الميزانية؟
+    options: [Forecasted threshold, Actual 100%, Advisor, Export]
+    explain: على التوقع مش على اللي اتصرف.
+exercise:
+  q: "اكتب رسالة من 5 سطور لمديرك بنتيجة الـ Lab: التوفير، والمخاطرة، والمطلوب منه."
+  answer: |
+    مثال:
+
+    > نقدر نقلل فاتورة Azure أكتر من 60% على 4 خطوات.
+    > الأسبوع ده: نمسح 4 موارد محدش بيستخدمها ونطفي dev بالليل. مفيش أثر على العملاء.
+    > الأسبوع الجاي: نصغر سيرفر التقارير للنص، شغال على 6% بس، ومعانا رجوع في دقايق.
+    > بعد شهر قياس: نحجز سيرفرات الإنتاج سنة بخصم. ده التزام مالي، ومحتاج موافقتك.
+    > المطلوب دلوقتي: موافقتك على أول خطوتين.
+
+    ابدأ بالنتيجة، واسم المخاطرة صريح، وطلب واحد واضح.
+sources:
+  - { t: "Microsoft Cost Management", url: "https://learn.microsoft.com/azure/cost-management-billing/" }
+  - { t: "Azure Policy overview", url: "https://learn.microsoft.com/azure/governance/policy/overview" }

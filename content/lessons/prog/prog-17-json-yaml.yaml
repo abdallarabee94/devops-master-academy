@@ -1,0 +1,293 @@
+id: prog-17
+course: python
+title: "JSON و YAML في Python"
+en: JSON and YAML with Python
+level: intermediate
+minutes: 20
+topics: [JSON, YAML]
+prereqs: [prog-16]
+objectives:
+  - تقرا وتكتب JSON و YAML
+  - تعرف فخاخ YAML المشهورة
+  - تراجع ملف إعدادات قبل ما يتنشر
+  - تعدل بيانات متداخلة بأمان
+simple: |
+  JSON لغة الأجهزة مع بعض: صارمة وكل حاجة بأقواس. و YAML نفس الكلام بس مكتوب لبني آدم: مسافات وتعليقات. والاتنين في الآخر list و dict.
+why: |
+  Docker Compose و Kubernetes و GitHub Actions و Ansible كلهم YAML. وكل API بيرد JSON. نص شغل DevOps قراية وتعديل الملفين دول.
+where: |
+  - ملفات Kubernetes و Pipelines.
+  - ردود APIs.
+  - إعدادات التطبيقات.
+example: |
+  فريق كتب نسخة Python في الـ Pipeline كده: `version: 3.10`. الـ Pipeline سطب Python 3.1. لأن 3.10 من غير علامات تنصيص رقم، والصفر اللي في آخره ملوش معنى.
+sections:
+  - h: JSON
+    md: |
+      ```python
+      import json
+
+      data = json.loads('{"name": "web", "ports": [80, 443]}')   # text to dict
+      text = json.dumps(data, indent=2, ensure_ascii=False)      # dict to text
+
+      with open("app.json", encoding="utf-8") as f:
+          data = json.load(f)
+      ```
+
+      `s` في الآخر يعني string. و `ensure_ascii=False` بتسيب العربي مقروء.
+
+      JSON مفيهوش تعليقات ولا فاصلة بعد آخر عنصر، و `true` و `null` بيبقوا `True` و `None`.
+  - h: YAML
+    md: |
+      محتاج مكتبة: `pip install pyyaml`، والاستيراد اسمه `yaml`.
+
+      ```python
+      import yaml
+
+      with open("app.yaml", encoding="utf-8") as f:
+          data = yaml.safe_load(f)
+      print(yaml.safe_dump(data, sort_keys=False, allow_unicode=True))
+      ```
+
+      استخدم `safe_load` دايمًا. `yaml.load` بـ Loader مش آمن ممكن ينفذ كود من ملف حد باعته.
+
+      ولو الملف فيه كذا مستند بينهم `---` زي Kubernetes: `yaml.safe_load_all(f)`.
+  - h: فخاخ YAML
+    md: |
+      القيم من غير تنصيص بيتخمن نوعها. لو قصدك نص، حطه بين علامات تنصيص.
+    diagram:
+      type: table
+      title: اللي كتبته واللي وصل
+      head: [مكتوب, وصل إيه, الصح]
+      rows:
+        - ["version: 3.10", "الرقم 3.1", "\"3.10\""]
+        - ["country: NO", "False", "\"NO\""]
+        - ["mode: 0644", "الرقم 420", "\"0644\""]
+        - ["port: 22:22", "الرقم 1342", "\"22:22\""]
+        - ["password: 012345", "رقم تاني خالص", "\"012345\""]
+  - h: بيانات متداخلة
+    md: |
+      ```python
+      image = d["spec"]["template"]["spec"]["containers"][0]["image"]
+      replicas = d.get("spec", {}).get("replicas", 1)
+      ```
+
+      الأول لو ناقص مستوى بيدي KeyError، والتاني بيكمل ببديل.
+  - h: راجع قبل ما تنشر
+    md: |
+      ملف YAML ممكن يبقى سليم كشكل وغلط كمعنى. فاكتب مراجعة: المفاتيح المطلوبة موجودة؟ الـ Image ليها Tag؟ وشغلها في الـ CI. فيه أدوات جاهزة زي `yamllint` و `kubeconform`، بس قواعد فريقك أنت اللي بتكتبها.
+commands:
+  - c: json.loads / json.dumps
+    ex: "json.dumps(data, indent=2)"
+    d: نص لبيانات، وبيانات لنص.
+  - c: yaml.safe_load
+    ex: "yaml.safe_load(Path('app.yaml').read_text())"
+    d: بيقرا YAML بأمان.
+  - c: python3 -m json.tool
+    ex: python3 -m json.tool config.json
+    d: بيرتب JSON أو يقولك الغلطة في أنهي سطر.
+  - c: yaml.safe_load_all
+    ex: "list(yaml.safe_load_all(f))"
+    d: "ملف فيه كذا مستند بـ `---`."
+lab:
+  title: حارس ملفات Kubernetes
+  goal: هتشوف الفخاخ بعينك، وتكتب أداة بتراجع ملف Kubernetes وتعدل الـ Image فيه.
+  tools: [WSL Ubuntu, Python 3, PyYAML]
+  minutes: 25
+  steps:
+    - do: جهز البيئة وشوف الفخاخ.
+      cmd: |
+        mkdir -p ~/py/cfg && cd ~/py/cfg && python3 -m venv .venv && source .venv/bin/activate
+        pip install -q pyyaml
+        printf 'version: 3.10\ncountry: NO\nmode: 0644\nport: 22:22\nsafe: "3.10"\n' > traps.yaml
+        python -c 'import yaml, json; print(json.dumps(yaml.safe_load(open("traps.yaml")), indent=1))'
+      explain: كل قيمة من غير تنصيص اتفهمت حاجة تانية.
+      expect: "`3.1` و `false` و `420` و `1342`، و `\"3.10\"` بس هي اللي سليمة."
+    - do: اكتب ملف Kubernetes فيه مشاكل.
+      cmd: |
+        cat > app.yaml <<'EOF'
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          name: shop
+        spec:
+          replicas: 1
+          selector: { matchLabels: { app: shop } }
+          template:
+            metadata: { labels: { app: shop } }
+            spec:
+              containers:
+                - name: web
+                  image: nginx
+                - name: api
+                  image: registry.local:5000/api:1.4.2
+                  resources: { limits: { memory: 256Mi } }
+        ---
+        apiVersion: v1
+        kind: Service
+        metadata:
+          name: shop
+        spec:
+          selector: { app: shop }
+          ports: [{ port: 80 }]
+        EOF
+        python -c 'import yaml; print([d["kind"] for d in yaml.safe_load_all(open("app.yaml"))])'
+      explain: "ملف واحد فيه مستندين. مش مهم تفهم Kubernetes دلوقتي، المهم الشكل."
+      expect: "`['Deployment', 'Service']`"
+    - do: اكتب المراجعة.
+      cmd: |
+        cat > guard.py <<'EOF'
+        """guard.py FILE: checks Kubernetes files against our team rules."""
+        import sys
+
+        import yaml
+
+
+        def tag_of(image: str) -> str:
+            last = image.rsplit("/", 1)[-1]          # the registry may hold a ':' too
+            return last.partition(":")[2]
+
+
+        def problems(doc: dict):
+            where = f"{doc.get('kind', '?')}/{doc.get('metadata', {}).get('name', '?')}"
+            if doc.get("kind") != "Deployment":
+                return
+            spec = doc.get("spec", {})
+            if spec.get("replicas", 1) < 2:
+                yield f"{where}: only {spec.get('replicas', 1)} replica"
+            for c in spec.get("template", {}).get("spec", {}).get("containers", []):
+                if tag_of(c["image"]) in ("", "latest"):
+                    yield f"{where}/{c['name']}: image {c['image']} has no fixed tag"
+                if not c.get("resources", {}).get("limits"):
+                    yield f"{where}/{c['name']}: no resource limits"
+
+
+        try:
+            with open(sys.argv[1], encoding="utf-8") as f:
+                docs = [d for d in yaml.safe_load_all(f) if d]
+        except yaml.YAMLError as e:
+            sys.exit(f"not valid YAML: {e}")
+
+        found = [p for d in docs for p in problems(d)]
+        print("\n".join(found) or "all good")
+        sys.exit(1 if found else 0)
+        EOF
+        python guard.py app.yaml; echo "exit $?"
+      explain: "`registry.local:5000/api:1.4.2` فيه نقطتين مرتين، فلازم ناخد الجزء اللي بعد آخر `/`."
+      expect: "3 مشاكل: replica واحدة، و web من غير Tag ومن غير limits. و `exit 1`."
+    - do: صلح الملف بالكود.
+      cmd: |
+        cat > fix.py <<'EOF'
+        import yaml
+
+        with open("app.yaml", encoding="utf-8") as f:
+            docs = list(yaml.safe_load_all(f))
+        spec = docs[0]["spec"]
+        spec["replicas"] = 2
+        web = next(c for c in spec["template"]["spec"]["containers"] if c["name"] == "web")
+        web["image"] = "nginx:1.29"
+        web["resources"] = {"limits": {"memory": "128Mi"}}
+        with open("app.fixed.yaml", "w", encoding="utf-8") as f:
+            yaml.safe_dump_all(docs, f, sort_keys=False)
+        EOF
+        python fix.py && python guard.py app.fixed.yaml; echo "exit $?"
+        head -20 app.fixed.yaml
+      explain: "PyYAML بيضيع التعليقات وشكل الكتابة. لو محتاج تحافظ عليهم استخدم مكتبة `ruamel.yaml`."
+      expect: "`all good` و `exit 0`."
+    - do: جرب YAML و JSON مكسورين.
+      cmd: |
+        printf 'a: 1\n b: 2\n' > bad.yaml; python guard.py bad.yaml; echo "exit $?"
+        printf '{"a": 1,}\n' > bad.json; python3 -m json.tool bad.json
+      explain: الاتنين بيقولوا السطر والعمود. ابدأ دايمًا من هناك.
+      expect: "`not valid YAML` ومعاها line 2، ورسالة JSON ومعاها line 1."
+  verify: "ضيف قاعدة: ممنوع `kind: Service` نوعه LoadBalancer. جربها على ملف سليم وملف مخالف."
+  troubleshooting:
+    - p: "`could not find expected ':'`"
+      s: "غالبًا المشكلة في السطر اللي قبله: علامة تنصيص متقفلتش أو Tab بدل مسافات."
+    - p: "`TypeError: Object of type datetime is not JSON serializable`"
+      s: "YAML حول التاريخ لنوع تاريخ. استخدم `json.dumps(data, default=str)`."
+  extra: "خلي guard ياخد فولدر ويراجع كل ملفات YAML اللي فيه."
+  cleanup: |
+    ```Ubuntu
+    rm -r ~/py/cfg
+    ```
+mistakes:
+  - m: "تبني JSON بـ f-string."
+    fix: "أول علامة تنصيص في القيمة هتكسره. استخدم `json.dumps`."
+  - m: "نسخ وأرقام في YAML من غير تنصيص."
+    fix: "أي نسخة أو صلاحية أو كود: بين علامات تنصيص."
+summary:
+  - JSON و YAML بيبقوا list و dict.
+  - "`safe_load` دايمًا."
+  - "تنصيص على النسخ و NO و 0644."
+  - راجع الملف قبل النشر بقواعد فريقك.
+terms:
+  - { t: Serialization, ar: "تحويل البيانات لنص يتبعت أو يتخزن." }
+  - { t: Parse, ar: "تحويل النص لبيانات." }
+  - { t: Schema, ar: "وصف الشكل المطلوب للبيانات." }
+quiz:
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: "`python: 3.10` في YAML بتوصل إيه؟"
+    options: ["الرقم 3.1", "النص 3.10", "3.10 رقم بصفر", Error]
+    explain: الصفر الأخير ملوش معنى في رقم.
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: عندك نص JSON من API. تحوله dict بإيه؟
+    options: ["`json.loads`", "`json.dumps`", "`json.load`", "`dict()`"]
+    explain: s من string، و load للملفات.
+  - kind: tf
+    level: 1
+    ref: 0
+    q: JSON بيسمح بتعليقات.
+    answer: false
+    explain: و YAML بيسمح بـ #.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: أداة بتقرا YAML من مستخدمين بره الشركة. الأهم؟
+    options: ["`yaml.safe_load`", "`yaml.load` عادي", سرعة القراية, "`eval`"]
+    explain: الملف ممكن يبقى فيه كود.
+  - kind: bug
+    level: 2
+    ref: 0
+    q: الطلب بيفشل لما الرسالة يبقى فيها علامة تنصيص. السبب؟
+    code: |
+      body = '{"text": "' + message + '"}'
+    options: ["JSON متبني بنص بدل `json.dumps`", message فاضية, الـ API وحش, ناقص Token]
+    explain: "`json.dumps({\"text\": message})`."
+  - kind: code
+    level: 2
+    ref: 3
+    q: "لو `d = {\"spec\": {}}`، النتيجة؟"
+    code: |
+      d.get("spec", {}).get("replicas", 1)
+    options: ["1", None, KeyError, "{}"]
+    explain: مفيش replicas فبيرجع البديل.
+  - kind: fill
+    level: 2
+    ref: 1
+    q: "الـ Function اللي بتقرا ملف YAML فيه كذا مستند بينهم `---`؟"
+    accept: ["yaml.safe_load_all", "safe_load_all", "yaml.safe_load_all()"]
+    explain: بترجع مستند ورا مستند.
+  - kind: scenario
+    level: 3
+    ref: 4
+    q: ملف Deployment شكله سليم، بس الـ Image من غير Tag واتنشر. تمنعها إزاي بعد كده؟
+    options: [مراجعة بقواعد الفريق في الـ CI, تطلب من الناس تنتبه, تحول YAML لـ JSON, تلغي Kubernetes]
+    explain: القاعدة اللي بتتراجع أوتوماتيك هي اللي بتتطبق.
+exercise:
+  q: "اكتب `y2j.py` بياخد ملف YAML ويطبع JSON مرتب، والتواريخ متكسروش."
+  answer: |
+    ```python
+    import json, sys, yaml
+
+    with open(sys.argv[1], encoding="utf-8") as f:
+        print(json.dumps(yaml.safe_load(f), indent=2, ensure_ascii=False, default=str))
+    ```
+sources:
+  - { t: "json module", url: "https://docs.python.org/3/library/json.html" }
+  - { t: "PyYAML documentation", url: "https://pyyaml.org/wiki/PyYAMLDocumentation" }
+  - { t: "YAML 1.2 specification", url: "https://yaml.org/spec/1.2.2/" }

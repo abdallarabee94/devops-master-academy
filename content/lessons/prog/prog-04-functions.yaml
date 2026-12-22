@@ -1,0 +1,270 @@
+id: prog-04
+course: fundamentals
+title: الـ Functions، اكتبها مرة واستخدمها ألف
+en: Functions
+level: beginner
+minutes: 25
+topics: [Functions]
+prereqs: [prog-03]
+objectives:
+  - تكتب Function بتاخد وترجع
+  - تفرق بين return و print
+  - تستخدم القيم الافتراضية والأسماء
+  - تقسم سكريبت طويل لأجزاء تتختبر
+simple: |
+  ماكينة القهوة: بتحط بن وميه، وبتطلع قهوة. مش محتاج تعرف جواها إيه، ومش بتبني ماكينة جديدة كل صباح.
+
+  الـ Function كده. مدخلات، وشغل جوه، ونتيجة.
+why: |
+  نفس الـ 10 سطور متكررة في 6 أماكن، ولقيت فيهم غلطة. هتصلح 5 وتنسى السادسة. ولو كانت Function واحدة كنت صلحتها مرة، وكتبت ليها اختبار كمان.
+where: |
+  - أي سكريبت أكبر من شاشة واحدة.
+  - AWS Lambda اسمها جاي من هنا، بترفع Function.
+  - Modules في Terraform و Roles في Ansible نفس الفكرة.
+example: |
+  سكريبت نشر 400 سطر من غير Functions. محدش كان بيجرأ يلمسه. اتقسم 12 Function، واكتشفوا إن فيه جزء بيتنفذ مرتين من سنة.
+sections:
+  - h: الشكل
+    md: |
+      ```python
+      def percent(used, total):
+          """Share of total that is used, 0 to 100."""
+          return used / total * 100
+
+      print(percent(389, 512))
+      ```
+
+      - `def` والاسم و**الـ Parameters**.
+      - سطر الشرح اسمه Docstring.
+      - `return` بيرجع النتيجة **وبيخرج** من الـ Function.
+      - القيم اللي بتبعتها اسمها Arguments.
+  - h: return ولا print؟
+    md: |
+      `print` بتوري البني آدم. `return` بتدي القيمة لباقي البرنامج. Function بتطبع بس مينفعش تبني عليها:
+
+      ```python
+      def bad(a, b): print(a + b)
+      x = bad(2, 3)     # prints 5, but x is None
+      ```
+
+      القاعدة: احسب وارجع جوه الـ Function، واطبع بره.
+  - h: القيم الافتراضية والأسماء
+    md: |
+      ```python
+      def check(host, port=443, timeout=5):
+          ...
+
+      check("example.com")
+      check("example.com", timeout=2)
+      ```
+
+      بعت `timeout` بالاسم وسيبت الـ Port على الافتراضي. الاسم بيخلي السطر مفهوم.
+
+      > متحطش قايمة كقيمة افتراضية `def f(x=[])`. نفس القايمة بتفضل بين النداءات. استخدم `None` واعملها جوه.
+  - h: الـ Scope
+    md: |
+      المتغير اللي جوه الـ Function بيختفي لما تخلص، ومبيأثرش على نفس الاسم بره. ده بيحميك: تقدر تسمي `total` في 10 Functions.
+    diagram:
+      type: layers
+      title: مين يشوف مين
+      items:
+        - { t: "بره (Global)", s: "الثوابت والـ Functions" }
+        - { t: "جوه percent()", s: "used و total، ومحدش بره شايفهم" }
+  - h: Function كويسة
+    md: |
+      - بتعمل حاجة واحدة، واسمها فعل: `read_config` و `send_alert`.
+      - نفس المدخلات تدي نفس النتيجة، قدر الإمكان.
+      - اللي بيلمس العالم (شبكة وملفات) منفصل عن اللي بيحسب. الحساب ساعتها بيتختبر في سطر.
+commands:
+  - c: assert
+    ex: assert percent(1, 4) == 25
+    d: "بيقف بخطأ لو الشرط غلط. أبسط اختبار ممكن."
+  - c: help()
+    ex: "python3 -c \"help(len)\""
+    d: "بيعرض شرح أي Function من الـ Docstring."
+  - c: "if __name__ == \"__main__\":"
+    d: "الكود اللي تحته بيشتغل لما تشغل الملف، ومش بيشتغل لما ملف تاني يستورده."
+lab:
+  title: قسم سكريبت ملخبط
+  goal: هتاخد كود متكرر، وتحوله لـ Functions، وتختبرها، وتلاقي غلطة كانت مستخبية.
+  tools: [WSL Ubuntu, Python 3]
+  minutes: 25
+  steps:
+    - do: ده الكود القديم. شغله ودور على الغلطة.
+      cmd: |
+        mkdir -p ~/py && cd ~/py
+        cat > old.py <<'EOF'
+        web_used, web_total = 40, 50
+        p = web_used / web_total * 100
+        if p >= 80: print("web", round(p), "warning")
+        else: print("web", round(p), "ok")
+        db_used, db_total = 90, 100
+        p = db_used / db_total * 100
+        if p >= 80: print("db", round(p), "warning")
+        else: print("db", round(p), "ok")
+        log_used, log_total = 40, 50
+        p = log_used / log_total * 100
+        if p > 80: print("logs", round(p), "warning")
+        else: print("logs", round(p), "ok")
+        EOF
+        python3 old.py
+      explain: "web و logs نفس الأرقام ونتيجة مختلفة. واحد نسخ السطر وغير العلامة."
+      expect: "`web 80 warning` و `logs 80 ok`"
+    - do: حوله لـ Functions.
+      cmd: |
+        cat > disks.py <<'EOF'
+        def percent(used, total):
+            """Share of total that is used, 0 to 100."""
+            if total <= 0:
+                raise ValueError("total must be positive")
+            return used / total * 100
+
+        def level(value, warn=80, critical=95):
+            """ok, warning or critical for a percentage."""
+            if value >= critical:
+                return "critical"
+            return "warning" if value >= warn else "ok"
+
+        def main():
+            disks = [("web", 40, 50), ("db", 90, 100), ("logs", 40, 50)]
+            for name, used, total in disks:
+                p = percent(used, total)
+                print(f"{name:<5} {p:3.0f}% {level(p)}")
+
+        if __name__ == "__main__":
+            main()
+        EOF
+        python3 disks.py
+      explain: "الشرط بقى في مكان واحد، فمستحيل يختلف. و `:<5` بتظبط العمود."
+      expect: "الـ 3 سطور متسقين، و logs بقت warning."
+    - do: اختبر الـ Functions من ملف تاني.
+      cmd: |
+        cat > test_disks.py <<'EOF'
+        from disks import level, percent
+        assert percent(1, 4) == 25
+        assert level(79.9) == "ok" and level(80) == "warning" and level(95) == "critical"
+        assert level(75, warn=70) == "warning"
+        try:
+            percent(1, 0)
+            assert False, "zero should be refused"
+        except ValueError:
+            pass
+        print("all good")
+        EOF
+        python3 test_disks.py
+      explain: "الاستيراد مطبعش الجدول، بفضل سطر `__name__`. وجربنا حالة الصفر كمان."
+      expect: "`all good`"
+    - do: شوف فخ القايمة الافتراضية.
+      cmd: |
+        python3 -c "
+        def add(x, items=[]):
+            items.append(x); return items
+        print(add('a')); print(add('b'))
+        def add2(x, items=None):
+            items = items or []
+            items.append(x); return items
+        print(add2('a')); print(add2('b'))"
+      explain: القايمة الافتراضية بتتعمل مرة واحدة وقت تعريف الـ Function.
+      expect: "`['a']` و `['a', 'b']`، وبعدهم `['a']` و `['b']`."
+  verify: "اكسر الشرط في `level` وشغل الاختبار، لازم يقع. وضيف Disk رابع من غير ما تلمس أي Function غير main."
+  troubleshooting:
+    - p: "`TypeError: missing 1 required positional argument`"
+      s: "ناديت من غير كل المدخلات. الرسالة بتقولك اسم الناقص."
+    - p: "النتيجة `None`."
+      s: "نسيت `return`، أو فيه طريق جوه الـ if مبيرجعش حاجة."
+  extra: "ضيف Function اسمها `summary(disks)` بترجع عدد كل حالة، ومعاها اختبار."
+mistakes:
+  - m: Function بتعمل 5 حاجات واسمها `process`.
+    fix: "قسمها. لو محتاج حرف و في الاسم يبقى دول اتنين."
+  - m: "تعدل متغير Global من جوه الـ Function."
+    fix: "خد القيمة كمدخل وارجع الجديدة."
+summary:
+  - "Function: مدخلات، شغل، return."
+  - "`return` للبرنامج، و `print` للبني آدم."
+  - القيم الافتراضية بتسهل النداء، بس مش القوايم.
+  - افصل الحساب عن الشبكة والملفات عشان تختبر.
+terms:
+  - { t: Parameter, ar: "اسم المدخل في تعريف الـ Function." }
+  - { t: Argument, ar: "القيمة اللي بتبعتها وقت النداء." }
+  - { t: Scope, ar: "المكان اللي المتغير معروف فيه." }
+  - { t: Refactoring, ar: "تحسين شكل الكود من غير ما تغير اللي بيعمله." }
+quiz:
+  - kind: code
+    level: 1
+    ref: 1
+    q: المخرج إيه؟
+    code: |
+      def double(n):
+          print(n * 2)
+      x = double(4)
+      print(x)
+    options: ["8 وبعدها None", "8 وبعدها 8", "None بس", "8 بس"]
+    explain: مفيش return، فالقيمة الراجعة None.
+  - kind: code
+    level: 2
+    ref: 2
+    q: المخرج إيه؟
+    code: |
+      def url(host, port=443):
+          return f"{host}:{port}"
+      print(url("db01", 5432), url("web01"))
+    options: ["db01:5432 web01:443", "db01:443 web01:443", "خطأ", "db01:5432 web01:5432"]
+    explain: الافتراضي بيستخدم لما متبعتش.
+  - kind: tf
+    level: 1
+    ref: 3
+    q: متغير اتعمل جوه Function تقدر تطبعه بره.
+    answer: false
+    explain: هتاخد NameError. رجعه بـ return.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: "إيه اللي بيحصل للسطور اللي بعد `return`؟"
+    options: [مش بتتنفذ, بتتنفذ قبل الرجوع, خطأ, بتتنفذ مرتين]
+    explain: return بيخرج فورًا.
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: "عاوز تختبر قرار التنبيه من غير ما تبعت تنبيه حقيقي. تعمل إيه؟"
+    options: [تفصل Function القرار عن Function الإرسال, تشغلها وتتحمل, تمسح الإرسال, تختبر في الإنتاج]
+    explain: القرار حساب، فبيتختبر في سطر.
+  - kind: bug
+    level: 3
+    ref: 2
+    q: كل نداء بيرجع عناصر النداءات اللي قبله. السبب؟
+    code: |
+      def collect(x, seen=[]):
+          seen.append(x)
+          return seen
+    options: [القايمة الافتراضية بتتعمل مرة واحدة, append بترجع None, ناقص global, اسم seen محجوز]
+    explain: "استخدم `seen=None`."
+  - kind: fill
+    level: 1
+    ref: 0
+    q: الكلمة اللي بتبدأ تعريف Function في Python؟
+    accept: ["def"]
+    explain: اختصار define.
+  - kind: mcq
+    level: 2
+    ref: 4
+    q: أحسن اسم؟
+    options: ["`restart_service`", "`do_stuff`", "`func2`", "`data`"]
+    explain: فعل ومفعول، تفهمه من غير ما تفتحه.
+exercise:
+  q: "اكتب `human(size)` بتاخد حجم بالـ bytes وترجع نص زي `1.5 KB` أو `3.2 GB`، واختبرها بـ 0 و 1536 و 3435973837."
+  hint: "Loop بتقسم على 1024 لحد ما الرقم يبقى أقل من 1024"
+  answer: |
+    ```python
+    def human(size):
+        for unit in ("B", "KB", "MB", "GB"):
+            if size < 1024:
+                return f"{size:.1f} {unit}"
+            size /= 1024
+        return f"{size:.1f} TB"
+
+    assert human(0) == "0.0 B"
+    assert human(1536) == "1.5 KB"
+    assert human(3435973837) == "3.2 GB"
+    ```
+sources:
+  - { t: "Python Tutorial: Defining Functions", url: "https://docs.python.org/3/tutorial/controlflow.html#defining-functions" }

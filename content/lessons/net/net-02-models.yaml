@@ -1,0 +1,215 @@
+id: net-02
+title: OSI و TCP/IP، الطبقات اللي هتشخص بيها
+en: OSI and TCP/IP models
+level: beginner
+minutes: 25
+topics: [OSI Model, TCP/IP Model]
+prereqs: [net-01]
+objectives:
+  - تعدد طبقات OSI السبعة ووظيفة كل واحدة
+  - تربطها بطبقات TCP/IP الأربعة اللي شغالة فعلًا
+  - تشوف الطبقات في Packet حقيقية
+  - تحدد مشكلة الشبكة في أنهي طبقة
+simple: |
+  بتبعت هدية لصاحبك. بتحطها في علبة، والعلبة في كيس شركة الشحن، والكيس في عربية. عند صاحبك بيتفتحوا بالعكس: العربية، وبعدها الكيس، وبعدها العلبة.
+
+  الشبكة كده. كل طبقة بتلف البيانات بورقة عليها معلومة تخصها، والطرف التاني بيفكهم واحدة واحدة. اللف ده اسمه **Encapsulation**.
+why: |
+  لما حد يقولك "دي مشكلة Layer 7" أو "عندنا L4 Load Balancer" لازم تفهم يقصد إيه. والأهم إن الطبقات بتديك ترتيب ثابت للتشخيص بدل التخمين.
+where: |
+  - اختيار نوع الـ Load Balancer، L4 ولا L7.
+  - قراية توصيف أي Firewall.
+  - أسئلة الـ Interviews، ودي من أشهرهم.
+example: |
+  موقع بيرد `502 Bad Gateway`. مهندس قعد ساعة يراجع الكابلات والـ Firewall. بس 502 رد HTTP، يعني الطبقات من 1 لـ 6 كلها شغالة والطلب وصل ورجع. المشكلة في طبقة 7، والتطبيق اللي ورا Nginx كان واقف.
+sections:
+  - h: السبع طبقات من تحت لفوق
+    md: |
+      **OSI** نموذج للشرح، بيقسم شغل الشبكة لـ 7 وظايف.
+    diagram:
+      type: layers
+      title: OSI
+      items:
+        - { t: "7. Application", s: "اللي التطبيق بيتكلم بيه: HTTP و DNS و SSH" }
+        - { t: "6. Presentation", s: "شكل البيانات: تشفير وضغط و Encoding" }
+        - { t: "5. Session", s: "فتح وقفل الجلسة بين الطرفين" }
+        - { t: "4. Transport", s: "TCP و UDP والبورتات" }
+        - { t: "3. Network", s: "عناوين IP والـ Routing" }
+        - { t: "2. Data Link", s: "عناوين MAC والـ Switch" }
+        - { t: "1. Physical", s: "كابلات وإشارات وكهربا" }
+  - h: TCP/IP، اللي شغال فعلًا
+    md: |
+      الإنترنت ماشي على نموذج أبسط من 4 طبقات. هو اللي متنفذ في Linux و Windows، و OSI بنستخدمه للكلام والتشخيص.
+    diagram:
+      type: table
+      title: المقابلة بينهم
+      head: [TCP/IP, OSI, أمثلة]
+      rows:
+        - [Application, "7 و 6 و 5", "HTTP و TLS و DNS"]
+        - [Transport, "4", "TCP و UDP"]
+        - [Internet, "3", "IP و ICMP"]
+        - [Link, "2 و 1", "Ethernet و Wi-Fi"]
+  - h: اللف والفك
+    md: |
+      كل طبقة بتضيف **Header** قدام البيانات اللي جاية من فوق، وكل مرحلة ليها اسم:
+
+      - في Transport اسمها **Segment** (أو Datagram مع UDP) وعليها البورتات.
+      - في Network اسمها **Packet** وعليها عناوين الـ IP.
+      - في Data Link اسمها **Frame** وعليها عناوين الـ MAC.
+
+      الـ Switch بيقرا لحد طبقة 2، والـ Router لحد طبقة 3، والـ Load Balancer ممكن يقرا لحد 4 أو 7.
+  - h: الطبقات كأداة تشخيص
+    md: |
+      اسأل من تحت لفوق، وأول "لأ" هي مكان المشكلة:
+
+      1. **الكابل والكارت؟** `ip -br link` لازم يقول UP.
+      2. **الجار بيرد؟** `ip neigh` بيعرض عناوين MAC اللي حواليك.
+      3. **فيه IP وطريق؟** `ip a` و `ip route` و `ping`.
+      4. **البورت مفتوح؟** `nc -zv host 443`.
+      5. **التطبيق بيرد صح؟** `curl -v`.
+
+      لو معاك رد HTTP أيًا كان رقمه، يبقى كل اللي تحت سليم. ابدأ من فوق على طول.
+  - h: L4 و L7 في كلام الشغل
+    md: |
+      - **L4 Load Balancer:** بيوزع حسب IP وبورت. سريع ومش فاهم المحتوى.
+      - **L7 Load Balancer:** بيفهم HTTP. يقدر يبعت `/api` لسيرفرات و `/images` لسيرفرات تانية.
+      - **L3/L4 Firewall:** يمنع IP أو بورت.
+      - **WAF:** بيشتغل على L7 ويمنع طلب HTTP شكله هجوم.
+commands:
+  - c: tcpdump
+    ex: sudo tcpdump -ni any port 80
+    d: "بيعرض الـ Packets نفسها. `-n` أرقام من غير أسماء، و `-i any` كل الكروت."
+  - c: ip -br link
+    d: حالة الكروت على طبقة 2 وعنوان الـ MAC.
+  - c: ip neigh
+    d: الأجهزة اللي جهازك عارف عنوان الـ MAC بتاعها.
+  - c: nc
+    ex: nc -zv example.com 443
+    d: بيجرب بورت على طبقة 4 من غير ما يتكلم لغة التطبيق.
+lab:
+  title: افتح Packet وشوف الطبقات جواها
+  goal: هتشغل موقع صغير على جهازك، وتبعت له طلب، وتشوف كل طبقة في نفس الرسالة.
+  tools: [WSL Ubuntu]
+  minutes: 20
+  steps:
+    - do: سطب أداة مراقبة الشبكة.
+      cmd: sudo apt install -y tcpdump netcat-openbsd curl > /dev/null
+      explain: "`tcpdump` من أشهر أدوات تشخيص الشبكات في Linux."
+    - do: شغل موقع صغير على بورت 8088.
+      cmd: |
+        mkdir -p ~/layers && cd ~/layers && echo "hello layers" > index.html
+        python3 -m http.server 8088 > /dev/null 2>&1 &
+        sleep 1
+      explain: "`&` بتشغل الموقع في الخلفية عشان الـ Terminal يفضل فاضي."
+    - do: سجل المكالمة في ملف وابعت طلب.
+      cmd: |
+        sudo tcpdump -i lo -w /tmp/talk.pcap port 8088 > /dev/null 2>&1 &
+        sleep 2
+        curl -s http://127.0.0.1:8088/
+        sleep 1; sudo pkill tcpdump; sleep 1
+      explain: "`-w` بيحفظ الـ Packets في ملف تقدر تفتحه بعدين، حتى في Wireshark."
+      expect: "`hello layers`"
+    - do: شوف الاتصال من طبقة 3 و 4.
+      cmd: sudo tcpdump -nr /tmp/talk.pcap | head -n 4
+      explain: "`-r` بيقرا من ملف. هتشوف عناوين IP وبعد كل واحد نقطة ورقم البورت، والـ Flags بتاعة TCP."
+      expect: "سطور فيها `IP 127.0.0.1.` و `127.0.0.1.8088` و `Flags [S]`."
+    - do: شوف طبقة 2 وطبقة 7 لنفس المكالمة.
+      cmd: |
+        sudo tcpdump -enr /tmp/talk.pcap | head -n 1
+        sudo tcpdump -Anr /tmp/talk.pcap | grep -E "GET /|HTTP/1|hello"
+      explain: "`-e` بيظهر عنوان الـ MAC، وعلى loopback كله أصفار. و `-A` بيعرض المحتوى كنص."
+      expect: "`ethertype IPv4` في الأول، وبعدها `GET / HTTP/1.1` و `HTTP/1.0 200 OK` و `hello layers`."
+    - do: اعمل مشكلة طبقة 7 ومشكلة طبقة 4 وقارن.
+      cmd: |
+        curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8088/nope
+        kill %1; sleep 1
+        curl -sS http://127.0.0.1:8088/
+      explain: "404 رد من التطبيق نفسه، يعني كل الطبقات تحته سليمة. بعد ما قفلناه، البورت نفسه مبيردش."
+      expect: "`404`، وبعدها `Failed to connect` أو `Couldn't connect to server`."
+  verify: "من سطور tcpdump حدد بإيدك: عنوان IP، ورقم البورت، وأول سطر HTTP. وقول كل واحد في أنهي طبقة."
+  troubleshooting:
+    - p: "ملف `/tmp/talk.pcap` فاضي."
+      s: "الـ tcpdump لحق يتقفل قبل الطلب. زود `sleep` بعد تشغيله وعيد الخطوة."
+    - p: "`You don't have permission to capture on that device`"
+      s: "ناقص `sudo`."
+  extra: "سطب Wireshark على Windows وافتح الملف منه. مساره من Windows: `\\\\wsl$\\Ubuntu-24.04\\tmp\\talk.pcap`. هتشوف الطبقات فوق بعض."
+  cleanup: |
+    ```Ubuntu
+    sudo rm -f /tmp/talk.pcap
+    rm -r ~/layers
+    ```
+mistakes:
+  - m: تراجع الكابلات والـ Firewall ومعاك رد زي 500 أو 404.
+    fix: "أي رد HTTP معناه إن الشبكة وصلتك. ابدأ من التطبيق."
+  - m: تحفظ أسماء الطبقات من غير ما تربطها بأمر.
+    fix: "اربط كل طبقة بأمر واحد: `ip link`، و `ip neigh`، و `ping`، و `nc`، و `curl`."
+summary:
+  - OSI سبع طبقات للشرح، و TCP/IP أربعة شغالة فعلًا.
+  - كل طبقة بتلف البيانات بـ Header يخصها.
+  - "MAC في 2، و IP في 3، والبورت في 4، و HTTP في 7."
+  - التشخيص من تحت لفوق، إلا لو معاك رد من التطبيق.
+terms:
+  - { t: Encapsulation, ar: "لف البيانات بـ Header في كل طبقة." }
+  - { t: Header, ar: "معلومات بتتحط قدام البيانات، زي العنوان على الظرف." }
+  - { t: Frame, ar: "شكل البيانات في طبقة 2." }
+  - { t: L7, ar: "طبقة التطبيق، زي HTTP." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: عنوان الـ IP شغال في أنهي طبقة من OSI؟
+    options: ["3، الـ Network", "2، الـ Data Link", "4، الـ Transport", "7، الـ Application"]
+    explain: طبقة 2 للـ MAC، و 4 للبورتات.
+  - kind: order
+    level: 1
+    ref: 0
+    q: رتب الطبقات من تحت لفوق.
+    items: [Physical, Data Link, Network, Transport]
+    explain: الكابل الأول، وبعده الجار، وبعده الشبكات، وبعده البورتات.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: "الموقع بيرد `503 Service Unavailable`. تبدأ منين؟"
+    options: [التطبيق أو السيرفر اللي ورا الـ Proxy, كابل السيرفر, عنوان الـ MAC, الـ Switch]
+    explain: وصلك رد HTTP، يعني الشبكة شغالة.
+  - kind: mcq
+    level: 2
+    ref: 4
+    q: "عاوز `/api` تروح لسيرفرات و `/images` لسيرفرات تانية. محتاج إيه؟"
+    options: [L7 Load Balancer, L4 Load Balancer, Switch, L3 Firewall]
+    explain: المسار جزء من HTTP، ومحدش بيقراه غير طبقة 7.
+  - kind: tf
+    level: 1
+    ref: 1
+    q: "TLS و HTTP و DNS كلهم جوه طبقة Application في نموذج TCP/IP."
+    answer: true
+    explain: النموذج ده جمع 5 و 6 و 7 في طبقة واحدة.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: الـ Router بيقرا لحد أنهي Header عشان يقرر يبعت الـ Packet فين؟
+    options: [IP, HTTP, TLS, اسم الملف]
+    explain: مش محتاج يعرف جواها إيه.
+  - kind: fill
+    level: 1
+    ref: 2
+    q: وحدة البيانات اللي عليها عناوين الـ MAC اسمها إيه بالإنجليزي؟
+    accept: [Frame, Frames, "الـ Frame"]
+    explain: Frame في طبقة 2، و Packet في طبقة 3.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: "`ping` للسيرفر شغال، و `nc -zv server 443` بيقول refused. المشكلة في أنهي طبقة؟"
+    options: ["4، مفيش حد على البورت", "3، مفيش طريق", "1، الكابل", "2، الـ Switch"]
+    explain: طبقة 3 سليمة لأن الـ ping رد.
+exercise:
+  q: "اكتب جدول فيه 5 أعطال: كابل مفصول، و IP غلط، وبورت مقفول، وشهادة منتهية، وصفحة 404. قدام كل واحد: الطبقة، والأمر اللي هيكشفه، والرسالة اللي هتشوفها."
+  answer: |
+    - **كابل مفصول:** طبقة 1. `ip -br link` هيقول DOWN أو NO-CARRIER.
+    - **IP غلط:** طبقة 3. `ping` هيقول unreachable أو timeout.
+    - **بورت مقفول:** طبقة 4. `nc -zv` هيقول refused أو timed out.
+    - **شهادة منتهية:** طبقة 6 في OSI. `curl -v https://...` هيقول certificate has expired.
+    - **404:** طبقة 7. `curl -I` هيعرض الرد، والشبكة كلها سليمة.
+sources:
+  - { t: "RFC 1122: Internet Host Requirements", url: "https://www.rfc-editor.org/rfc/rfc1122" }
+  - { t: "tcpdump(8) (Ubuntu Manpages)", url: "https://manpages.ubuntu.com/manpages/noble/en/man8/tcpdump.8.html" }

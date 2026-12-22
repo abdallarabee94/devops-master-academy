@@ -1,0 +1,465 @@
+id: iac-12
+course: ansible
+title: "المشروع: من صفر لتطبيق شغال بأمرين"
+en: Infrastructure automation project
+level: advanced
+minutes: 60
+topics: [Infrastructure Automation, Ansible Projects]
+prereqs: [iac-08, iac-11, web-13]
+objectives:
+  - تربط Terraform بـ Ansible بـ Inventory متولد
+  - تبني تطبيق على 4 سيرفرات بـ Roles
+  - تعمل تحديث متدرج من غير أخطاء
+  - تعيد بناء سيرفر واقع بأمر واحد
+simple: |
+  Terraform بنى العمارة وكتب ورقة بعناوين الشقق. Ansible أخد الورقة وفرش كل شقة حسب نوعها. ولو شقة ولعت؟ نفس الأمرين، وترجع زي ما كانت.
+why: |
+  ده الاختبار الحقيقي للأتمتة: امسح سيرفر، وشوف هترجعه في كام دقيقة. لو محتاج حد "فاكر" حاجة، يبقى لسه مش مؤتمت.
+where: |
+  - شركات على VMs أو سيرفرات عندها.
+  - Portfolio: بيوري الأداتين مع بعض.
+example: |
+  سيرفر الـ API وقع يوم جمعة. المهندس المناوب كان جديد وعمره ما شاف السيرفر. فتح الـ README، وشغل أمرين، وبعد 6 دقايق كان راجع. محدش اتصل بحد.
+sections:
+  - h: الصورة الكاملة
+    md: |
+      الناس بتكلم سيرفر واحد، ووراه الباقي:
+    diagram:
+      type: flow
+      items:
+        - { t: "lb1", s: "Nginx" }
+        - { t: "app1 و app2", s: "Python تحت supervisor" }
+        - { t: "db1", s: "PostgreSQL" }
+  - h: التسليم بين الأداتين
+    md: |
+      ‏3 طرق:
+
+      1. Terraform يكتب ملف Inventory بـ `templatefile` (هنعمل كده).
+      2. Dynamic inventory يسأل الـ Cloud بالـ Tags. الأحسن لما السيرفرات بتتغير.
+      3. **صورة جاهزة**: ‏Packer و Ansible يعملوا AMI، و Terraform يشغلها. الأسرع في الـ Autoscaling.
+
+      ومتشغلش Ansible من `provisioner` جوه Terraform: لو فشل، المورد بيتعلم tainted ويتعمل من جديد.
+  - h: تحديث متدرج
+    md: |
+      على كل سيرفر: شيله من الـ LB، وحدثه، واتأكد إنه بيرد، ورجعه. ‏`serial: 1` و `delegate_to: lb1` بيعملوا ده. ولو فشل، الباقي على القديم والموقع شغال.
+  - h: إيه اللي ناقص عشان يبقى إنتاج؟
+    md: |
+      TLS، وباك أب للقاعدة، ونسخة تانية منها، ومراقبة، و 2 LB. اكتبهم في الـ README تحت "الخطوة الجاية". الاعتراف باللي ناقص بيفرق في الـ Interview.
+commands:
+  - c: ansible-playbook -i inventory.yaml site.yaml
+    d: يظبط كل السيرفرات من الملف المتولد.
+  - c: terraform apply -replace
+    ex: terraform apply -replace='docker_container.node["app1"]'
+    d: يمسح سيرفر ويعمله من جديد.
+  - c: ansible-playbook --limit
+    ex: ansible-playbook site.yaml --limit 'app1,lb1'
+    d: يظبط اللي اتعمل من جديد بس.
+  - c: ansible-pull
+    d: السيرفر يسحب من Git ويظبط نفسه.
+lab:
+  title: 4 سيرفرات، و Roles، وتحديث، وكارثة
+  goal: "Terraform هيعمل 4 سيرفرات و Inventory، و Ansible هيبني التطبيق، وهتحدثه تحت الضغط، وتمسح سيرفر وترجعه."
+  tools: [WSL Ubuntu, Docker, Terraform, Ansible]
+  needs: ["`~/ansible/lab` من iac-09", "Terraform من iac-01"]
+  minutes: 75
+  steps:
+    - do: السيرفرات بـ Terraform.
+      cmd: |
+        . ~/ansible/.venv/bin/activate; export PATH="$HOME/.local/bin:$PATH"; mkdir -p ~/ansible/project/{infra,group_vars/all} && cd ~/ansible/project
+        docker image inspect ansible-node >/dev/null 2>&1 || ../lab/up.sh
+        cat > infra/main.tf <<'EOF'
+        terraform {
+          required_providers {
+            docker = { source = "kreuzwerker/docker", version = "~> 4.0" }
+            local  = { source = "hashicorp/local", version = "~> 2.5" }
+          }
+        }
+        locals {
+          nodes = {
+            lb1  = { role = "lb", ssh = 2231 }
+            app1 = { role = "app", ssh = 2232 }
+            app2 = { role = "app", ssh = 2233 }
+            db1  = { role = "db", ssh = 2234 }
+          }
+        }
+        resource "docker_network" "net" { name = "auto-lab" }
+        resource "docker_container" "node" {
+          for_each = local.nodes
+          name     = "auto-${each.key}"
+          hostname = each.key
+          image    = "ansible-node"
+          networks_advanced {
+            name    = docker_network.net.name
+            aliases = [each.key]
+          }
+          ports {
+            internal = 22
+            external = each.value.ssh
+            ip       = "127.0.0.1"
+          }
+          dynamic "ports" {
+            for_each = each.value.role == "lb" ? [8090] : []
+            content {
+              internal = 80
+              external = ports.value
+              ip       = "127.0.0.1"
+            }
+          }
+        }
+        resource "local_file" "inventory" {
+          filename        = "${path.module}/../inventory.yaml"
+          file_permission = "0644"
+          content = yamlencode({
+            for role in distinct(values(local.nodes)[*].role) : role => {
+              hosts = { for name, n in local.nodes : name => { ansible_port = n.ssh } if n.role == role }
+            }
+          })
+        }
+        EOF
+        terraform -chdir=infra init >/dev/null; terraform -chdir=infra apply -auto-approve | tail -1; cat inventory.yaml
+      explain: "على AWS نفس الشكل: ‏`aws_instance` و `private_ip` في الملف. السيرفر الجديد بيظهر في الـ Inventory لوحده."
+      expect: "`6 added` و Inventory بـ 3 مجموعات."
+    - do: الإعدادات والأسرار.
+      cmd: |
+        cat > group_vars/all/main.yaml <<'EOF'
+        ansible_host: 127.0.0.1
+        ansible_user: ops
+        ansible_ssh_private_key_file: "{{ playbook_dir }}/../lab/key"
+        ansible_ssh_common_args: "-o UserKnownHostsFile={{ playbook_dir }}/known_hosts"
+        app_port: 8000
+        app_version: "1.0"
+        db_name: visits
+        db_password: "{{ vault_db_password }}"
+        EOF
+        [ -f ~/ansible/vault-pass ] || (umask 077; head -c 24 /dev/urandom | base64 > ~/ansible/vault-pass); export ANSIBLE_VAULT_PASSWORD_FILE=~/ansible/vault-pass
+        echo "vault_db_password: $(head -c 32 /dev/urandom | sha256sum | cut -c1-24)" > group_vars/all/vault.yaml; ansible-vault encrypt group_vars/all/vault.yaml 2>/dev/null
+        printf '[defaults]\ninventory = inventory.yaml\ninterpreter_python = auto_silent\nroles_path = roles\n[ssh_connection]\npipelining = true\n' > ansible.cfg
+        printf '#!/usr/bin/env bash\n# record the host keys of the lab servers\n: > known_hosts; for p in 2231 2232 2233 2234; do ssh-keyscan -p $p 127.0.0.1 >> known_hosts 2>/dev/null; done\n' > scan.sh
+        chmod +x scan.sh; sleep 1; ./scan.sh; ansible all -m ping -o 2>/dev/null | cut -d' ' -f1-3 | sort
+      explain: "`scan.sh` للمعمل بس. على الحقيقي البصمات بتيجي من الـ Cloud console أو SSH CA."
+      expect: "4 مرات SUCCESS."
+    - do: الـ Roles الأربعة.
+      cmd: |
+        mkdir -p roles/{base,db,app,lb}/{tasks,handlers,templates}
+        cat > roles/base/tasks/main.yaml <<'EOF'
+        - name: Only keys can log in over SSH
+          ansible.builtin.copy:
+            dest: /etc/ssh/sshd_config.d/10-hardening.conf
+            content: "PasswordAuthentication no\nPermitRootLogin no\nX11Forwarding no\n"
+            mode: "0600"
+            validate: /usr/sbin/sshd -t -f %s
+          notify: Reload ssh
+        - name: Package list is fresh
+          ansible.builtin.apt:
+            update_cache: true
+            cache_valid_time: 3600
+        EOF
+        printf -- '- name: Reload ssh\n  ansible.builtin.service:\n    name: ssh\n    state: reloaded\n' > roles/base/handlers/main.yaml
+        cat > roles/db/tasks/main.yaml <<'EOF'
+        - name: PostgreSQL is installed
+          ansible.builtin.apt:
+            name: [postgresql, python3-psycopg2, acl]
+        - name: PostgreSQL is running
+          ansible.builtin.service:
+            name: postgresql
+            state: started
+            enabled: true
+        - name: It listens on the network
+          become_user: postgres
+          community.postgresql.postgresql_alter_system:
+            param: listen_addresses
+            value: "*"
+          notify: Restart postgres
+        - name: Application user
+          become_user: postgres
+          community.postgresql.postgresql_user:
+            name: app
+            password: "{{ db_password }}"
+          environment:
+            PGOPTIONS: "-c password_encryption=scram-sha-256"
+          no_log: true
+        - name: Database
+          become_user: postgres
+          community.postgresql.postgresql_db:
+            name: "{{ db_name }}"
+            owner: app
+        - name: Only the app servers may connect
+          community.postgresql.postgresql_pg_hba:
+            dest: /etc/postgresql/16/main/pg_hba.conf
+            contype: host
+            databases: "{{ db_name }}"
+            users: app
+            source: samenet
+            method: scram-sha-256
+          notify: Restart postgres
+        EOF
+        printf -- '- name: Restart postgres\n  ansible.builtin.service:\n    name: postgresql\n    state: restarted\n' > roles/db/handlers/main.yaml
+        cat > roles/app/tasks/main.yaml <<'EOF'
+        - name: Runtime is installed
+          ansible.builtin.apt:
+            name: [supervisor, python3-psycopg2]
+        - name: Service user
+          ansible.builtin.user:
+            name: shop
+            system: true
+            shell: /usr/sbin/nologin
+        - name: Code
+          ansible.builtin.template:
+            src: app.py.j2
+            dest: /opt/app.py
+            mode: "0644"
+          notify: Restart app
+        - name: Service with its secret
+          ansible.builtin.template:
+            src: app.conf.j2
+            dest: /etc/supervisor/conf.d/app.conf
+            mode: "0600"
+          no_log: true
+          notify: Restart app
+        - name: Supervisor is running
+          ansible.builtin.service:
+            name: supervisor
+            state: started
+            enabled: true
+        - name: Apply now
+          ansible.builtin.meta: flush_handlers
+        - name: App is healthy
+          ansible.builtin.uri:
+            url: "http://localhost:{{ app_port }}/health"
+          register: health
+          until: health.status == 200
+          retries: 10
+          delay: 1
+        EOF
+        printf -- '- name: Restart app\n  ansible.builtin.shell: supervisorctl update app && supervisorctl restart app\n  changed_when: true\n' > roles/app/handlers/main.yaml
+        printf '[program:app]\ncommand=/usr/bin/python3 /opt/app.py\nuser=shop\nenvironment=DB_PASSWORD="{{ db_password }}"\nautorestart=true\n' > roles/app/templates/app.conf.j2
+        cat > roles/app/templates/app.py.j2 <<'EOF'
+        # managed by Ansible
+        import os, socket
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        import psycopg2
+
+        def db():
+            return psycopg2.connect(host="{{ groups['db'][0] }}", dbname="{{ db_name }}", user="app",
+                                    password=os.environ["DB_PASSWORD"], connect_timeout=2)
+
+        class H(BaseHTTPRequestHandler):
+            def do_GET(self):
+                try:
+                    with db() as c, c.cursor() as q:
+                        if self.path == "/health":
+                            q.execute("select 1"); body = "ok"
+                        else:
+                            q.execute("insert into visit default values returning id")
+                            body = f"visit {q.fetchone()[0]} on {socket.gethostname()} v{{ app_version }}"
+                    code = 200
+                except psycopg2.Error:
+                    code, body = 503, "database is not ready"
+                self.send_response(code); self.end_headers(); self.wfile.write((body + "\n").encode())
+            def log_message(self, *a): pass
+
+        with db() as c, c.cursor() as q:
+            q.execute("select pg_advisory_xact_lock(1); create table if not exists visit (id bigserial primary key)")
+        ThreadingHTTPServer(("0.0.0.0", {{ app_port }}), H).serve_forever()
+        EOF
+        cat > roles/lb/tasks/main.yaml <<'EOF'
+        - name: Nginx is installed
+          ansible.builtin.apt:
+            name: nginx
+        - name: Load balancer config
+          ansible.builtin.template:
+            src: lb.conf.j2
+            dest: /etc/nginx/sites-enabled/default
+            mode: "0644"
+          notify: Reload nginx
+        - name: Nginx is running
+          ansible.builtin.service:
+            name: nginx
+            state: started
+            enabled: true
+        EOF
+        printf -- '- name: Reload nginx\n  ansible.builtin.service:\n    name: nginx\n    state: reloaded\n' > roles/lb/handlers/main.yaml
+        printf "upstream app {\n    zone app 64k;\n{%% for h in groups['app'] %%}\n    server {{ h }}:{{ app_port }};\n{%% endfor %%}\n}\nserver {\n    listen 80;\n    location / { proxy_pass http://app; }\n}\n" > roles/lb/templates/lb.conf.j2
+        cat > site.yaml <<'EOF'
+        - name: Every server
+          hosts: all
+          become: true
+          roles: [base]
+
+        - name: Database
+          hosts: db
+          become: true
+          roles: [db]
+
+        - name: Application, one server at a time
+          hosts: app
+          become: true
+          serial: 1
+          pre_tasks:
+            - name: Take it out of the load balancer
+              ansible.builtin.include_tasks: { file: pool.yaml, apply: { delegate_to: "{{ groups['lb'][0] }}" } }
+              vars: { pool_suffix: " down" }
+          roles: [app]
+          post_tasks:
+            - name: Put it back
+              ansible.builtin.include_tasks: { file: pool.yaml, apply: { delegate_to: "{{ groups['lb'][0] }}" } }
+              vars: { pool_suffix: "" }
+
+        - name: Load balancer
+          hosts: lb
+          become: true
+          roles: [lb]
+        EOF
+        cat > pool.yaml <<'EOF'
+        - name: Is there a load balancer yet
+          ansible.builtin.stat:
+            path: /usr/sbin/nginx
+          register: nginx_bin
+        - name: Edit the pool
+          ansible.builtin.replace:
+            path: /etc/nginx/sites-enabled/default
+            regexp: "server {{ inventory_hostname }}:{{ app_port }}.*;"
+            replace: "server {{ inventory_hostname }}:{{ app_port }}{{ pool_suffix }};"
+          when: nginx_bin.stat.exists
+          register: pool
+        - name: Reload the pool
+          ansible.builtin.service:
+            name: nginx
+            state: reloaded
+          when: pool is changed
+        EOF
+        ansible-playbook site.yaml --syntax-check 2>/dev/null
+      explain: "كل Role بيعمل حاجة واحدة. والقاعدة بتقبل من شبكتها بس، وبمستخدم مش أدمن."
+      expect: "اسم الـ Playbook من غير أخطاء."
+    - do: ابنيه.
+      cmd: |
+        time ansible-playbook site.yaml > run.log 2>&1; grep -E "changed=|fatal" run.log
+        for i in 1 2 3 4; do curl -s localhost:8090; done
+      explain: "من 4 سيرفرات فاضية لتطبيق كامل."
+      expect: "`failed=0` للكل، وزيارات بالتبادل بين app1 و app2."
+    - do: حدثه والناس عليه.
+      cmd: |
+        (while [ ! -f stop ]; do curl -s -m 3 -w '%{http_code}\n' localhost:8090 | tr '\n' ' ' | awk '{print $NF, $(NF-1)}'; done > hits.log) & w=$!
+        ansible-playbook site.yaml --limit app,lb -e app_version=1.1 > run.log 2>&1; grep -E "changed=|fatal" run.log
+        touch stop; wait $w; rm stop; sort hits.log | uniq -c
+      explain: "الإصدارين اشتغلوا مع بعض شوية، وولا طلب وقع. على الحقيقي غير الرقم في `group_vars` بـ PR، مش بـ `-e`."
+      expect: "كله 200، جزء v1.0 وجزء v1.1."
+    - do: سيرفر اتحرق.
+      cmd: |
+        docker rm -f auto-app1 >/dev/null; curl -s -m 5 localhost:8090
+        time { terraform -chdir=infra apply -auto-approve | tail -1; until ssh-keyscan -p 2232 127.0.0.1 2>/dev/null | grep -q ed25519; do sleep 0.5; done; ./scan.sh
+          ansible-playbook site.yaml --limit app1,lb -e app_version=1.1 > run.log 2>&1; ansible lb -b -m service -a "name=nginx state=reloaded" >/dev/null 2>&1; }
+        grep -E "changed=|fatal" run.log; for i in 1 2 3 4; do curl -s localhost:8090; done
+      explain: "الموقع فضل شغال على app2، والعداد كمل لأن البيانات في db1. الـ reload عشان Nginx حافظ الـ IP القديم."
+      expect: "رد من app2، وبعدها أقل من دقيقتين، و app1 رجع والأرقام مكملة."
+    - do: اثبت إنه ثابت، وامسحه.
+      cmd: |
+        ansible-playbook site.yaml -e app_version=1.1 2>/dev/null | grep changed=
+        terraform -chdir=infra destroy -auto-approve | tail -1; docker ps -aq --filter name=auto- | wc -l
+      explain: "changed الوحيد هو إخراج ورجوع كل سيرفر من الـ LB. باقي المهام كلها ok."
+      expect: "changed=0 لـ db1 و lb1، وفي الآخر `0`."
+  verify: "ضيف `app3` بسطر واحد في infra/main.tf، وشغل الأمرين، واتأكد إنه بياخد طلبات."
+  troubleshooting:
+    - p: "`REMOTE HOST IDENTIFICATION HAS CHANGED`"
+      s: "السيرفر اتعمل من جديد. ‏`./scan.sh`."
+    - p: "التطبيق مش healthy."
+      s: "`docker exec auto-app1 supervisorctl tail app stderr`. غالبًا القاعدة أو الباسورد."
+  extra: "ضيف Role للباك أب بـ cron و `pg_dump`، و Role لـ node_exporter. هتحتاجه في مرحلة المراقبة."
+  cleanup: |
+    ارفعه على GitHub (vault.yaml المشفر آه، و vault-pass لأ)، وبعدها:
+
+    ```Ubuntu
+    docker rm -f an-web1 an-web2 an-db1; docker network rm ansible-lab
+    ```
+mistakes:
+  - m: "Ansible من `local-exec` جوه Terraform."
+    fix: "خطوتين منفصلتين في الـ Pipeline."
+  - m: "`-e version=` في الإنتاج."
+    fix: "الرقم في Git. التشغيل الجاي هيرجع القديم من غير ما تحس."
+  - m: "مجربتش تعيد البناء من الصفر."
+    fix: "كل شهر امسح بيئة التجربة وابنيها."
+summary:
+  - Terraform يبني، و Ansible يظبط.
+  - الـ Inventory متولد مش مكتوب.
+  - تحديث سيرفر سيرفر مع فحص.
+  - الاختبار الحقيقي إنك تمسح وترجع.
+terms:
+  - { t: Provisioning, ar: "عمل الموارد نفسها." }
+  - { t: Configuration Management, ar: "ظبط اللي جوه السيرفر." }
+  - { t: delegate_to, ar: "تنفذ المهمة على سيرفر تاني." }
+  - { t: Golden Image, ar: "صورة سيرفر جاهزة بكل حاجة." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: مين يعمل السيرفر ومين يثبت عليه؟
+    options: [Terraform يعمل و Ansible يثبت, العكس, الاتنين نفس الشغل, Docker]
+    explain: كل أداة في مكانها.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: السيرفرات بتزيد وتقل كل ساعة. أحسن ربط؟
+    options: [Golden image أو Dynamic inventory, ملف بتعدله, "SSH بإيدك", "provisioner"]
+    explain: السيرفر الجديد لازم يبقى جاهز بسرعة.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: "`delegate_to: lb1` بتعمل إيه؟"
+    options: [تنفذ المهمة على lb1 عشان السيرفر الحالي, تنقل السيرفر, تلغي المهمة, تكرر على الكل]
+    explain: عشان تشيله من الـ pool.
+  - kind: order
+    level: 2
+    ref: 2
+    q: رتب تحديث سيرفر واحد.
+    items: [اطلعه من الـ LB, حدث الكود, أعد تشغيل, افحص health, رجعه للـ LB]
+    explain: الفحص قبل الرجوع.
+  - kind: scenario
+    level: 3
+    ref: 2
+    q: "`serial: 1`، والفحص فشل على app1. الناس؟"
+    options: [شغالة على app2 بالقديم, الموقع واقع, نص الطلبات بتفشل, الاتنين على الجديد]
+    explain: app1 لسه خارج الـ LB.
+  - kind: tf
+    level: 2
+    ref: 1
+    q: الأفضل تشغل Ansible من provisioner جوه Terraform.
+    answer: false
+    explain: HashiCorp نفسها بتقول آخر حل.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: "بيسألوك في الـ Interview: إيه نقطة الضعف في المشروع؟"
+    options: ["قاعدة واحدة و LB واحد، وعندي خطة ليهم", "مفيش", "Ansible بطيء", "الاسم"]
+    explain: معرفة حدود تصميمك علامة خبرة.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: ليه العداد كمل بعد ما app1 اتمسح؟
+    options: [البيانات في db1 مش في التطبيق, الـ LB حافظها, Terraform رجعها, صدفة]
+    explain: التطبيق Stateless.
+exercise:
+  q: "اكتب Role صغير لباك أب يومي للقاعدة بيحتفظ بـ 7 نسخ."
+  answer: |
+    ```yaml
+    - name: Backup folder
+      ansible.builtin.file: { path: /var/backups/pg, state: directory, owner: postgres, mode: "0700" }
+
+    - name: Backup script
+      ansible.builtin.copy:
+        dest: /usr/local/bin/pg-backup
+        mode: "0755"
+        content: |
+          #!/usr/bin/env bash
+          set -euo pipefail
+          f=/var/backups/pg/{{ db_name }}-$(date +%F).dump
+          pg_dump -Fc {{ db_name }} > "$f.part" && mv "$f.part" "$f"
+          find /var/backups/pg -name '*.dump' -mtime +7 -delete
+
+    - name: Every night at 02:30
+      ansible.builtin.cron: { name: pg backup, user: postgres, hour: "2", minute: "30", job: /usr/local/bin/pg-backup }
+    ```
+
+    وبعدها نسخة بره السيرفر، واختبار استرجاع كل شهر.
+sources:
+  - { t: "Ansible best practices", url: "https://docs.ansible.com/projects/ansible/latest/tips_tricks/index.html" }
+  - { t: "Provisioners", url: "https://developer.hashicorp.com/terraform/language/provisioners" }

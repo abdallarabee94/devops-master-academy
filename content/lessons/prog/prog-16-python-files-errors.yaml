@@ -1,0 +1,309 @@
+id: prog-16
+course: python
+title: الملفات والأخطاء في Python
+en: Working with files and exception handling
+level: intermediate
+minutes: 25
+topics: [Working with Files, Exception Handling]
+prereqs: [prog-15]
+objectives:
+  - تقرا وتكتب ملفات بـ pathlib و with
+  - تعالج ملفات كبيرة من غير ما تحملها في الذاكرة
+  - تمسك الأخطاء اللي تعرف تتصرف فيها بس
+  - تكتب Log بدل print
+simple: |
+  `with` زي باب بيقفل لوحده وراك. و `try` زي ما تمد إيدك للكوباية وأنت عارف إنها ممكن تكون سخنة: مجهز تتصرف، مش مغمض عينك.
+why: |
+  الـ Disk هيتملي، والملف هيتنقل، والصلاحية هتتشال. البرنامج الكويس بيقول "مقدرتش أقرا /etc/x: مفيش صلاحية" ويكمل، والوحش بيرمي 30 سطر أو بيسكت.
+where: |
+  - قراية Logs وإعدادات.
+  - كتابة تقارير.
+  - أدوات بتشتغل من غير حد يراقبها.
+example: |
+  سكريبت تنضيف كان فيه `except: pass`. اشتغل 5 شهور "بنجاح"، وهو أصلًا مفيش عنده صلاحية ومبيمسحش حاجة. أول حد لاحظ كان الـ Disk.
+sections:
+  - h: pathlib
+    md: |
+      ```python
+      from pathlib import Path
+
+      p = Path("/var/log") / "app" / "web.log"
+      p.exists(); p.name; p.suffix; p.parent
+      p.stat().st_size
+      for f in Path("logs").rglob("*.log"): ...
+      p.parent.mkdir(parents=True, exist_ok=True)
+      ```
+
+      أأمن من تجميع نصوص، وبيشتغل على Windows كمان.
+  - h: قراية وكتابة
+    md: |
+      ```python
+      text = Path("a.txt").read_text(encoding="utf-8")     # small files
+      Path("b.txt").write_text("done\n", encoding="utf-8")
+
+      with open("big.log", encoding="utf-8", errors="replace") as f:
+          for line in f:                                   # any size
+              ...
+      ```
+
+      - `with` بيقفل الملف حتى لو حصل خطأ.
+      - `"w"` بيمسح القديم، و `"a"` بيضيف في الآخر.
+      - اكتب `encoding` دايمًا، وإلا العربي ممكن يتكسر على جهاز تاني.
+  - h: try و except
+    md: |
+      ```python
+      try:
+          config = path.read_text()
+      except FileNotFoundError:
+          config = DEFAULTS              # we know what to do
+      except PermissionError as e:
+          sys.exit(f"cannot read {path}: {e.strerror}")
+      else:
+          log.info("config loaded")      # only when nothing failed
+      finally:
+          ...                            # always
+      ```
+
+      امسك النوع اللي عندك ليه تصرف. والباقي سيبه يقع، لأن الـ Traceback بيقولك المشكلة فين.
+    diagram:
+      type: flow
+      title: لما يحصل خطأ
+      items:
+        - { t: raise, s: "الخطأ طلع" }
+        - { t: "except مناسب؟", s: "في الـ Function دي" }
+        - { t: "لأ، اطلع فوق", s: "للي نادى عليها" }
+        - { t: "محدش مسكه", s: "Traceback و exit 1" }
+  - h: ارمي خطأ واضح
+    md: |
+      ```python
+      if port not in range(1, 65536):
+          raise ValueError(f"port must be 1-65535, got {port}")
+      ```
+
+      وتقدر تحافظ على السبب الأصلي: `raise ConfigError("bad file") from e`.
+  - h: logging بدل print
+    md: |
+      ```python
+      import logging
+      logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+      log = logging.getLogger("rotate")
+      log.info("removed %s", name)
+      log.exception("could not read %s", name)   # inside except, adds the traceback
+      ```
+
+      المستويات: DEBUG و INFO و WARNING و ERROR. وبيكتب على stderr، فالنتيجة على stdout تفضل نضيفة.
+commands:
+  - c: Path.rglob
+    ex: "list(Path('/etc').rglob('*.conf'))"
+    d: "بحث في كل الفولدرات اللي جوه."
+  - c: shutil
+    ex: "shutil.disk_usage('/').free"
+    d: نسخ ونقل وضغط وحجم الـ Disk.
+  - c: tempfile
+    ex: "with tempfile.TemporaryDirectory() as d: ..."
+    d: فولدر مؤقت بيتمسح لوحده.
+  - c: python3 -X dev
+    ex: python3 -X dev tool.py
+    d: بيحذرك من حاجات زي ملف مفتوح متقفلش.
+lab:
+  title: محلل Logs بيستحمل
+  goal: "هتكتب برنامج بيلخص فولدر Logs فيه ملف سليم وملف مضغوط وملف ممنوع وسطور بايظة، ومايقعش ولا يسكت."
+  tools: [WSL Ubuntu, Python 3]
+  minutes: 25
+  steps:
+    - do: جهز فولدر فيه مشاكل.
+      cmd: |
+        mkdir -p ~/py/logs/data && cd ~/py/logs
+        printf '10:00 INFO start\n10:01 ERROR db timeout\nbroken line\n10:02 ERROR db timeout\n' > data/app.log
+        printf '09:00 WARN disk 85%%\n09:30 ERROR payment failed\n' > data/old.log && gzip -f data/old.log
+        echo "x" > data/secret.log && chmod 000 data/secret.log
+        printf '11:00 ERROR \xff\xfe bad bytes\n' > data/binary.log
+        ls -l data
+      explain: كل ملف بيمثل حاجة بتحصل فعلًا على السيرفرات.
+      expect: "4 ملفات، منهم واحد صلاحياته `----------`."
+    - do: اكتب المحلل.
+      cmd: |
+        cat > summary.py <<'EOF'
+        #!/usr/bin/env python3
+        """Summarise ERROR lines in a folder of logs."""
+        import gzip
+        import logging
+        import sys
+        from collections import Counter
+        from pathlib import Path
+
+        log = logging.getLogger("summary")
+
+
+        def read_lines(path: Path):
+            """Yield lines one by one, from plain or .gz files."""
+            opener = gzip.open if path.suffix == ".gz" else open
+            with opener(path, "rt", encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    yield line.rstrip("\n")
+
+
+        def parse(line: str) -> tuple[str, str]:
+            try:
+                _, level, message = line.split(" ", 2)
+            except ValueError:
+                raise ValueError(f"not a log line: {line!r}") from None
+            return level, message
+
+
+        def main(folder: str) -> int:
+            root = Path(folder)
+            if not root.is_dir():
+                log.error("%s is not a folder", root)
+                return 2
+            errors, skipped = Counter(), 0
+            for path in sorted(root.glob("*.log*")):
+                try:
+                    for number, line in enumerate(read_lines(path), start=1):
+                        try:
+                            level, message = parse(line)
+                        except ValueError as e:
+                            log.warning("%s:%d %s", path.name, number, e)
+                            continue
+                        if level == "ERROR":
+                            errors[message] += 1
+                except OSError as e:
+                    log.error("skipped %s: %s", path.name, e.strerror)
+                    skipped += 1
+            for message, n in errors.most_common():
+                print(f"{n:>3}  {message}")
+            return 1 if skipped else 0
+
+
+        if __name__ == "__main__":
+            logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+            sys.exit(main(sys.argv[1] if len(sys.argv) > 1 else "."))
+        EOF
+        python3 summary.py data; echo "exit $?"
+      explain: "`yield` بيطلع سطر سطر، فملف 10 جيجا هياخد نفس الذاكرة. والسطر البايظ بيتسجل ونكمل، والملف الممنوع بيتسجل والبرنامج يخرج بـ 1."
+      expect: "`2  db timeout` فوق، و WARNING للسطر البايظ، و `ERROR skipped secret.log: Permission denied` و `exit 1`."
+    - do: افصل النتيجة عن الـ Logs.
+      cmd: |
+        python3 summary.py data 2>/dev/null
+        python3 summary.py nowhere; echo "exit $?"
+      explain: النتيجة على stdout تدخل على أي أداة تانية.
+      expect: "السطور النضيفة بس، وبعدها `nowhere is not a folder` و `exit 2`."
+    - do: جرب ملف كبير وراقب الذاكرة.
+      cmd: |
+        mkdir -p big && python3 -c '
+        with open("big/app.log", "w") as f:
+            for i in range(1_500_000):
+                level = "ERROR" if i % 1000 == 0 else "INFO"
+                f.write(f"10:00 {level} request {i % 5000}\n")'
+        ls -lh big/app.log | awk '{print $5}'
+        python3 -c '
+        import resource, summary, logging
+        summary.main("big")
+        print("peak memory MB:", resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024)'
+        python3 -c '
+        import resource
+        text = open("big/app.log").read().splitlines()
+        print("read all at once MB:", resource.getrusage(resource.RUSAGE_SELF).ru_maxrss // 1024)'
+      explain: نفس الملف بطريقتين.
+      expect: "سطر سطر حوالي 10 إلى 20 ميجا، ومرة واحدة أضعافهم."
+  verify: "شيل `errors=\"replace\"` وشغل. إيه الخطأ؟ وليه كان لازم تحدده بدل ما تمسك `Exception`؟"
+  troubleshooting:
+    - p: "`UnicodeDecodeError`"
+      s: "الملف مش UTF-8. `errors=\"replace\"` للـ Logs، وللبيانات المهمة اعرف الـ Encoding الصح."
+    - p: "الملف طلع فاضي بعد البرنامج ما وقع."
+      s: "فتحته بـ `\"w\"` وبعدها وقع. اكتب في ملف مؤقت واستخدم `Path.replace`."
+  extra: "ضيف `--since 09:30` يفلتر بالوقت."
+  cleanup: |
+    ```Ubuntu
+    rm -rf ~/py/logs
+    ```
+mistakes:
+  - m: "`except: pass`"
+    fix: "بتخبي كل حاجة حتى Ctrl+C. امسك نوع محدد وسجله على الأقل."
+  - m: "`f.read()` على ملف مجهول الحجم."
+    fix: "لف على الملف سطر سطر."
+summary:
+  - "`Path` للمسارات، و `with` للفتح، و `encoding` دايمًا."
+  - امسك الخطأ اللي تعرف تتصرف فيه.
+  - "`yield` بيخلي الذاكرة ثابتة."
+  - "logging على stderr، والنتيجة على stdout."
+terms:
+  - { t: Exception, ar: "خطأ وقت التشغيل ليه نوع ورسالة." }
+  - { t: Context Manager, ar: "اللي بيشتغل مع with ويقفل لوحده." }
+  - { t: Generator, ar: "Function بتطلع القيم واحدة واحدة بـ yield." }
+  - { t: Encoding, ar: "طريقة تحويل الحروف لبايتات، والافتراضي UTF-8." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: "ليه `with open(...)`؟"
+    options: [بيقفل الملف حتى لو حصل خطأ, أسرع, بيقرا الكل, بيشفر]
+    explain: الملف المفتوح بيستهلك من حد النظام.
+  - kind: bug
+    level: 2
+    ref: 2
+    q: الأداة بتقول done ومفيش حاجة اتمسحت. ليه؟
+    code: |
+      for f in files:
+          try:
+              f.unlink()
+          except:
+              pass
+      print("done")
+    options: [الأخطاء مستخبية, unlink مش بتمسح, files لازم set, print غلط]
+    explain: "على الأقل `except OSError as e: log.error(...)`."
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: ملف 8 جيجا على سيرفر ذاكرته 2 جيجا. تقراه إزاي؟
+    options: ["`for line in f`", "`f.read()`", "`f.readlines()`", مينفعش]
+    explain: سطر واحد في الذاكرة.
+  - kind: tf
+    level: 1
+    ref: 1
+    q: "`open(p, \"w\")` بيحافظ على المحتوى القديم."
+    answer: false
+    explain: "بيفضيه فورًا. الإضافة بـ `\"a\"`."
+  - kind: code
+    level: 2
+    ref: 0
+    q: النتيجة؟
+    code: |
+      Path("/var/log/nginx/access.log.gz").suffix
+    options: [".gz", ".log.gz", "access", ".log"]
+    explain: آخر امتداد بس.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: بلوك `finally` بيتنفذ امتى؟
+    options: [دايمًا, لما مفيش خطأ, لما يحصل خطأ بس, لما يتمسك الخطأ]
+    explain: "و `else` هو بتاع مفيش خطأ."
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: "الأداة نتيجتها JSON وبتدخل على jq، و jq بيقول parse error بسبب سطور معلومات. الحل؟"
+    options: [الرسايل بـ logging على stderr, تشيل كل الرسايل, تغير jq, تطبع مرتين]
+    explain: stdout للنتيجة بس.
+  - kind: fill
+    level: 2
+    ref: 3
+    q: "الكلمة اللي بترمي خطأ بنفسك؟"
+    accept: ["raise"]
+    explain: "`raise ValueError(\"...\")`"
+exercise:
+  q: "اكتب `tail(path, n)` بترجع آخر n سطر من ملف كبير بذاكرة قليلة."
+  hint: "`collections.deque(maxlen=n)`"
+  answer: |
+    ```python
+    from collections import deque
+
+    def tail(path, n=10):
+        with open(path, encoding="utf-8", errors="replace") as f:
+            return [line.rstrip("\n") for line in deque(f, maxlen=n)]
+    ```
+
+    الـ deque بيرمي الأقدم لوحده كل ما ييجي سطر جديد.
+sources:
+  - { t: "pathlib", url: "https://docs.python.org/3/library/pathlib.html" }
+  - { t: "Errors and Exceptions", url: "https://docs.python.org/3/tutorial/errors.html" }
+  - { t: "Logging HOWTO", url: "https://docs.python.org/3/howto/logging.html" }

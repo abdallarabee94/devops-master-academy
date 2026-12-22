@@ -1,0 +1,229 @@
+id: git-08
+title: الـ Pull Request، شغلك قدام عين تانية
+en: Pull requests and collaboration
+level: beginner
+minutes: 25
+topics: [Pull Requests, GitHub Collaboration]
+prereqs: [git-07]
+objectives:
+  - تفتح Pull Request واضح وسهل المراجعة
+  - تراجع كود غيرك بشكل مفيد ومحترم
+  - تختار بين Merge و Squash و Rebase
+  - تحمي main بقواعد
+simple: |
+  كتبت مقال ومش هتنشره على طول. بتديه لصاحبك يقراه، يقولك "السطر ده مش واضح"، تصلح، وبعدها يتنشر.
+
+  الـ **Pull Request** هو الطلب ده: "عندي تعديلات في الفرع ده، راجعوها ودخلوها".
+why: |
+  معظم الـ Bugs بتتمسك في المراجعة قبل ما تكلف حاجة. وكمان هي أسرع طريقة تتعلم من ناس أشطر منك، وتاريخ مكتوب ليه كل قرار اتاخد. وعلى GitHub بتاعك، أي حد هيقابلك هيبص على الـ PRs.
+where: |
+  - أي تعديل في فريق.
+  - المساهمة في مشاريع مفتوحة.
+  - مراجعة تعديلات البنية التحتية قبل التطبيق.
+example: |
+  PR فيه 1,900 سطر اتوافق عليه بكلمة `LGTM`. بعد يومين اتكشف إن فيه Token مكتوب في سطر 1,200. نفس المراجع كان بيطلع 5 ملاحظات على أي PR من 80 سطر. الحجم هو اللي عماه.
+sections:
+  - h: رحلة الـ PR
+    md: |
+      كل الخطوات على الموقع، بس الشغل كله في فرعك.
+    diagram:
+      type: flow
+      title: من الفرع لـ main
+      items:
+        - { t: فرع, s: "شغل و push" }
+        - { t: "فتح PR", s: "وصف وسبب" }
+        - { t: "CI ومراجعة", s: "اختبارات وملاحظات" }
+        - { t: تعديل, s: "Commits على نفس الفرع" }
+        - { t: دمج, s: "والفرع يتمسح" }
+  - h: PR يتقري في 5 دقايق
+    md: |
+      - **صغير:** أقل من 300 سطر لو تقدر. فكرة واحدة.
+      - **عنوان** بيقول النتيجة: `Limit login attempts to 5 per minute`.
+      - **الوصف:** إيه المشكلة؟ إيه الحل؟ اتجرب إزاي؟ وصورة لو فيه شكل.
+      - `Closes #12` في الوصف بيقفل الـ Issue لوحده بعد الدمج.
+      - راجعه أنت الأول من تاب Files changed قبل ما تطلب حد.
+
+      لسه مخلصش وعاوز رأي بدري؟ افتحه **Draft**.
+  - h: لما تكون أنت المراجع
+    md: |
+      دور بالترتيب ده: بيعمل المطلوب؟ فيه حالة هتكسره؟ آمن؟ حد هيفهمه بعد سنة؟
+
+      - علق على الكود مش الشخص: "الدالة دي ممكن ترجع null هنا" مش "أنت نسيت".
+      - اسأل لو مش فاهم. السؤال مراجعة برضه.
+      - فرق بين اللازم والذوق. اكتب `nit:` قدام التفاصيل الصغيرة.
+      - سيب التنسيق للأدوات الأوتوماتيك.
+
+      واقتراح التعديل ممكن يبقى جاهز: زر Suggestion بيخلي صاحب الـ PR يقبله بضغطة.
+  - h: 3 أزرار دمج
+    md: |
+      اختاروا واحد للفريق والتزموا بيه.
+    diagram:
+      type: table
+      title: أنهي زر؟
+      head: [الزر, النتيجة على main, امتى]
+      rows:
+        - [Create a merge commit, "كل الـ Commits ومعاهم Merge Commit", عاوز التاريخ كامل]
+        - [Squash and merge, "Commit واحد للـ PR كله", "الأشهر، تاريخ نضيف"]
+        - [Rebase and merge, "الـ Commits على خط واحد", "Commits متنضفة وليها معنى"]
+  - h: احمي main
+    md: |
+      من Settings وبعدها Rules (أو Branches):
+
+      - ممنوع push مباشر، لازم PR.
+      - موافقة واحدة على الأقل.
+      - اختبارات الـ CI لازم تنجح.
+      - ممنوع force push ومسح الفرع.
+
+      ملف اسمه `CODEOWNERS` بيحدد مين لازم يراجع أنهي ملفات. زي إن أي تعديل في `terraform/` يروح لفريق البنية التحتية.
+
+      بعض قواعد الحماية على Repositories خاصة محتاجة خطة مدفوعة. على Public كلها متاحة.
+commands:
+  - c: gh pr create
+    ex: gh pr create --title "Add rate limit" --body "Closes #12"
+    d: "بيفتح PR من الـ Terminal. الأداة `gh` بتاعة GitHub نفسها."
+  - c: gh pr checkout
+    ex: gh pr checkout 15
+    d: بينزل فرع PR عندك عشان تجربه.
+  - c: gh pr view
+    ex: gh pr view 15 --web
+    d: بيعرض الـ PR أو يفتحه في المتصفح.
+  - c: git diff main...HEAD
+    d: نفس اللي هيظهر في Files changed، قبل ما تفتح الـ PR.
+lab:
+  title: أول Pull Request ليك من الألف للياء
+  goal: "هتعمل Repository تدريب، وتفتح PR بوصف كويس، وتعدله بعد ملاحظة، وتدمجه، وتحدث جهازك."
+  tools: [WSL Ubuntu, حساب GitHub مجاني, مفتاح SSH من الدرس اللي فات]
+  minutes: 25
+  steps:
+    - do: "على GitHub اعمل Repository اسمه `pr-practice` واختار Add a README. خليه Public عشان قواعد الحماية تبقى متاحة، ومتحطش فيه حاجة خاصة."
+      where: المتصفح
+      explain: الـ README بيدينا فرع main جاهز نبدأ منه.
+    - do: نزله واعمل فرع بتعديل.
+      where: Ubuntu (غير USER)
+      cmd: |
+        cd ~ && git clone git@github.com:USER/pr-practice.git && cd pr-practice
+        git switch -c docs/run-guide
+        printf '\n## Run\n\nInstall Docker, then run `docker compose up`.\n' >> README.md
+        git diff
+        git commit -am "Explain how to run the project"
+        git push -u origin docs/run-guide
+      explain: "راجع الـ diff بعينك قبل الـ commit، دي أول مراجعة."
+      expect: "رسالة فيها لينك `Create a pull request`."
+    - do: "افتح اللينك واكتب عنوان ووصف فيه: المشكلة، والحل، واتجرب إزاي. وافتح الـ PR."
+      where: المتصفح
+      explain: "بص على تاب Files changed. ده اللي المراجع هيشوفه بالظبط."
+      expect: "علامة خضرا `Able to merge` أو `No conflicts with base branch`."
+    - do: "علق أنت على سطر: دوس علامة الزائد جنب السطر واكتب ملاحظة إن بورت الموقع مش مكتوب."
+      where: المتصفح
+      explain: مش هتقدر توافق على PR بتاعك، بس تقدر تعلق عليه.
+    - do: رد على الملاحظة بـ Commit جديد.
+      where: Ubuntu
+      cmd: |
+        printf 'Then open http://localhost:8080.\n' >> README.md
+        git commit -am "Mention the port"
+        git push
+      explain: الـ PR بيتحدث لوحده لأنه مربوط بالفرع.
+      expect: "الـ Commit التاني يظهر في صفحة الـ PR."
+    - do: "ادمج بـ Squash and merge، وامسح الفرع من الزر اللي هيظهر."
+      where: المتصفح
+      explain: الـ 2 Commits هيبقوا واحد على main.
+    - do: حدث جهازك ونضفه.
+      where: Ubuntu
+      cmd: |
+        git switch main && git pull
+        git fetch --prune
+        git branch -D docs/run-guide
+        git log --oneline
+      explain: "محتاجين `-D` لأن الـ Squash عمل Commit جديد، فـ Git مش شايف إن الفرع اتدمج."
+      expect: "Commit واحد جديد وجنبه رقم الـ PR زي `(#1)`."
+  verify: "افتح الـ PR المقفول من اللينك اللي في الـ Commit. تقدر توصل من أي سطر كود لسبب كتابته."
+  troubleshooting:
+    - p: "زر الدمج رمادي و `This branch has conflicts`."
+      s: "حدث فرعك: `git fetch` وبعدها `git rebase origin/main`، حل، و `git push --force-with-lease`."
+    - p: "الـ push راح على main مباشرة."
+      s: "مفيش حماية لسه. فعل قاعدة من Settings وبعدها Rules، وجرب تاني وهيترفض."
+  extra: "دور على مشروع مفتوح عليه Issue بعلامة `good first issue` واقرا ملف CONTRIBUTING بتاعه."
+mistakes:
+  - m: PR فيه 5 مواضيع و 40 ملف.
+    fix: "قسمه. كل PR بيترجع لوحده لو عمل مشكلة."
+  - m: تاخد الملاحظات بشكل شخصي.
+    fix: "الهدف الكود. رد بـ تم، أو اشرح ليه لأ، واقفل النقاش."
+summary:
+  - الـ PR طلب مراجعة ودمج لفرع.
+  - صغير وواضح وبوصف فيه السبب والتجربة.
+  - Squash بيدي تاريخ نضيف.
+  - "main محمي: PR وموافقة و CI."
+terms:
+  - { t: Pull Request, ar: "طلب مراجعة ودمج فرع. في GitLab اسمه Merge Request." }
+  - { t: Review, ar: "مراجعة الكود من زميل." }
+  - { t: Fork, ar: "نسخة من مشروع على حسابك." }
+  - { t: CODEOWNERS, ar: "ملف بيحدد مين لازم يراجع إيه." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: المراجع طلب تعديل. تعمل إيه؟
+    options: [Commit جديد على نفس الفرع و push, تقفل الـ PR وتفتح جديد, تعدل على main, تبعت الملف بالإيميل]
+    explain: الـ PR بيتحدث لوحده.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: عندك PR فيه 2,000 سطر. أحسن تصرف؟
+    options: [تقسمه لـ PRs صغيرة ورا بعض, تكتب LGTM لنفسك, تدمجه يوم الجمعة, تلغي المراجعة]
+    explain: كل ما يكبر، المراجع بيشوف أقل.
+  - kind: mcq
+    level: 1
+    ref: 3
+    q: "عاوز كل PR يبقى Commit واحد على main."
+    options: [Squash and merge, Create a merge commit, Rebase and merge, Force push]
+    explain: وبيسهل الرجوع.
+  - kind: fill
+    level: 1
+    ref: 1
+    q: "اكتب في وصف الـ PR كلمة ورقم تقفل Issue رقم 12 لوحدها بعد الدمج."
+    accept: ["Closes #12", "closes #12", "Fixes #12", "fixes #12", "Resolves #12", "resolves #12", "Close #12", "Fix #12", "Resolve #12"]
+    explain: بيشتغل لما الدمج يبقى في الفرع الافتراضي.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: أنهي تعليق مراجعة أحسن؟
+    options: ["لو القايمة فاضية السطر ده هيقع، نضيف فحص؟", "كود وحش", "أنا كنت هعملها أحسن", "LGTM من غير ما تقرا"]
+    explain: محدد، وعن الكود، ومعاه اقتراح.
+  - kind: tf
+    level: 2
+    ref: 4
+    q: قواعد الحماية بتمنع حتى صاحب المشروع من push مباشر لو فعلتها من غير استثناءات.
+    answer: true
+    explain: وده مقصود. الغلطة العاجلة أخطر.
+  - kind: order
+    level: 1
+    ref: 0
+    q: رتب رحلة الـ PR.
+    items: [push الفرع, افتح PR, راجع وعدل, ادمج, امسح الفرع]
+    explain: وبعدها حدث main عندك.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: "بعد Squash and merge، ليه `git branch -d` بيرفض؟"
+    options: [لأن الـ Commits الأصلية مش موجودة على main, الفرع محمي, مفيش إنترنت, الـ PR لسه مفتوح]
+    explain: "main فيه Commit جديد بنفس المحتوى ورقم مختلف."
+exercise:
+  q: "اكتب قالب Pull Request لفريقك في ملف `.github/pull_request_template.md`، ميزيدش عن 10 سطور."
+  answer: |
+    ```markdown
+    ## Why
+    <!-- The problem, with a link to the issue: Closes # -->
+
+    ## What changed
+
+    ## How I tested it
+
+    - [ ] Tests pass locally
+    - [ ] No secrets in the diff
+    - [ ] Docs updated if behaviour changed
+    ```
+
+    القالب بيظهر لوحده في أي PR جديد. خليه قصير، لأن القوالب الطويلة الناس بتمسحها.
+sources:
+  - { t: "GitHub Docs: About pull requests", url: "https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/proposing-changes-to-your-work-with-pull-requests/about-pull-requests" }
+  - { t: "Google: How to do a code review", url: "https://google.github.io/eng-practices/review/reviewer/" }

@@ -1,0 +1,273 @@
+id: cloud-03
+course: fundamentals
+title: فلوس الـ Cloud، قبل ما تدفع أي حاجة
+en: Cloud cost management
+level: beginner
+minutes: 25
+topics: [Cloud Cost Management]
+prereqs: [cloud-02]
+objectives:
+  - تعرف الفاتورة بتيجي منين
+  - تحسب تكلفة تقريبية قبل البناء
+  - تحط ميزانية وتنبيهات وتلاقي المهدر
+  - تختار طريقة الدفع
+simple: |
+  الـ Cloud تاكسي بالعداد. ممتاز لمشوار، وكارثة لو نزلت ونسيته واقف تحت البيت أسبوع. مفيش عطل ولا إنذار، بس الفاتورة بتيجي.
+why: |
+  أغلب قصص الفواتير المرعبة نوعين: حد نسي حاجة شغالة، أو مفتاح اتسرب. الاتنين بيتمنعوا بنص ساعة إعدادات من أول يوم.
+where: |
+  - قبل أول حساب تفتحه.
+  - مراجعة شهرية.
+  - "وظيفة اسمها FinOps."
+example: |
+  طالب جرب درس على الإنترنت، ونسي NAT Gateway و Load balancer. مفيش سيرفر واحد شغال، وجاتله فاتورة آخر الشهر. كان فاكر إن إيقاف السيرفر بيوقف كل حاجة.
+sections:
+  - h: 4 مصادر للفاتورة
+    md: |
+      1. **Compute:** بالثانية أو الساعة طول ما هو شغال.
+      2. **Storage:** بالجيجا في الشهر، شغال أو واقف.
+      3. **Network:** البيانات اللي **خارجة** للإنترنت، وبين المناطق.
+      4. **خدمات بالساعة حتى وهي فاضية:** Load balancer، و NAT Gateway، و Public IPv4، وقاعدة مُدارة، و Kubernetes control plane.
+
+      رقم 4 هو اللي بيفاجئ المبتدئين.
+  - h: طرق الدفع
+    md: |
+      الخصومات تقريبية وبتتغير. شوف صفحة الأسعار الرسمية:
+    diagram:
+      type: table
+      title: نفس الجهاز بـ 4 أسعار
+      head: [الطريقة, الفكرة, يناسب]
+      rows:
+        - ["On-Demand", "من غير التزام", "تجارب وحمل متغير"]
+        - ["Savings Plan / Reserved", "التزام سنة أو 3، بخصم كبير", "الحد الأدنى الثابت"]
+        - ["Spot", "سعة فاضية بأعلى خصم، وممكن تتسحب", "Batch و CI و Stateless"]
+        - ["Serverless", "بالطلب", "حمل قليل أو متقطع"]
+  - h: الحسابات المجانية (ديسمبر 2026)
+    md: |
+      **AWS:** الحساب الجديد بياخد لحد 200 دولار رصيد (100 عند التسجيل، و 100 لو كملت أنشطة)، و Free plan لحد 6 شهور أو لحد ما الرصيد يخلص. لما ينتهي الحساب **بيتقفل** بدل ما يتحاسب، وعندك 90 يوم ترقيه أو البيانات بتتمسح.
+
+      **Azure:** ‏200 دولار لمدة 30 يوم، وخدمات معينة مجانية 12 شهر، وغيرها دايمًا بحد شهري. ومحتاج كارت للتأكد.
+
+      > الشروط دي بتتغير. راجع الصفحتين الرسميتين في المصادر قبل ما تسجل، ومتعتمدش على فيديو قديم بيقول "سنة مجانًا".
+  - h: 6 حاجات قبل أي مورد
+    md: |
+      1. **Budget** صغير (5 دولار مثلًا) بتنبيه على 50% و 80% و 100%، وعلى **التوقع** كمان.
+      2. MFA على حساب root.
+      3. **Tags** على كل حاجة: `project` و `owner` و `env`.
+      4. احسب الأول في الـ Calculator.
+      5. كل مورد تعمله، اكتب أمر مسحه جنبه.
+      6. راجع الفاتورة تاني يوم، مش آخر الشهر.
+
+      > الـ Budget **بينبه** ومش بيوقف. (في AWS فيه حد صرف اختياري للحسابات المدفوعة الجديدة، راجع صفحته.)
+  - h: تقليل من غير ألم
+    md: |
+      - اقفل بيئات التطوير بالليل والجمعة: 168 ساعة في الأسبوع بيبقوا حوالي 50.
+      - Rightsizing: جهاز الـ CPU بتاعه 5% طول الشهر، صغره.
+      - امسح: Disks مش مربوطة، و Snapshots قديمة، و IPs مش مستخدمة.
+      - Lifecycle للملفات القديمة، ومدة احتفاظ للـ Logs.
+      - ARM غالبًا أرخص لنفس الشغل.
+commands:
+  - c: aws budgets create-budget
+    d: ميزانية من الـ CLI. أول أمر على حساب جديد.
+  - c: aws ce get-cost-and-usage
+    ex: "aws ce get-cost-and-usage --time-period Start=2026-12-01,End=2026-12-22 --granularity DAILY --metrics UnblendedCost --group-by Type=DIMENSION,Key=SERVICE"
+    d: "التكلفة لكل خدمة. انتبه: كل نداء للـ API ده على حساب حقيقي بسنت."
+  - c: aws ec2 describe-volumes
+    ex: "aws ec2 describe-volumes --filters Name=status,Values=available"
+    d: Disks مش مربوطة بحاجة وبتدفع عليها.
+  - c: aws resourcegroupstaggingapi get-resources
+    ex: "aws resourcegroupstaggingapi get-resources --tag-filters Key=project,Values=lab"
+    d: كل اللي عليه Tag معين، عشان تمسحه.
+lab:
+  title: لاقي الفلوس الضايعة
+  goal: "هتكتب حاسبة تكلفة بسيطة، وتعمل Budget، وتلاقي موارد منسية بسكريبت وتمسحها."
+  tools: [WSL Ubuntu, moto, Python 3]
+  needs: ["المعمل من درس cloud-01"]
+  minutes: 30
+  steps:
+    - do: احسب قبل ما تبني.
+      cmd: |
+        source ~/aws-lab/on.sh; mkdir -p ~/cloud/cost && cd ~/cloud/cost
+        cat > estimate.py <<'EOF'
+        # EXAMPLE prices in USD, only to practise. Take today's numbers from calculator.aws
+        PRICES = {"vm_hour": 0.0120, "disk_gb_month": 0.095, "lb_hour": 0.0270, "nat_hour": 0.0520,
+                  "ipv4_hour": 0.0050, "egress_gb": 0.09}
+
+
+        def month(hours_on=730, vms=1, disk=20, lbs=0, nats=0, ips=1, egress=0):
+            parts = {
+                "compute": vms * hours_on * PRICES["vm_hour"],
+                "disks": vms * disk * PRICES["disk_gb_month"],
+                "load balancer": lbs * 730 * PRICES["lb_hour"],
+                "nat gateway": nats * 730 * PRICES["nat_hour"],
+                "public ips": ips * 730 * PRICES["ipv4_hour"],
+                "egress": egress * PRICES["egress_gb"],
+            }
+            return parts, sum(parts.values())
+
+
+        for name, plan in {
+            "small vm, always on": dict(),
+            "same vm, 50h a week": dict(hours_on=217),
+            "vm stopped, all else forgotten": dict(hours_on=0, lbs=1, nats=1),
+            "2 vms behind a balancer": dict(vms=2, lbs=1, nats=1, egress=100),
+        }.items():
+            parts, total = month(**plan)
+            top = max(parts, key=parts.get)
+            print(f"{name:<32}${total:7.2f}   biggest: {top} ${parts[top]:.2f}")
+        EOF
+        python3 estimate.py
+      explain: "بص على السطر التالت: مفيش ولا سيرفر شغال والفاتورة أكبر من الأول بكتير."
+      expect: "\"vm stopped, all else forgotten\" أغلى من السيرفر الشغال، وأكبر بند NAT gateway."
+    - do: اعمل Budget.
+      cmd: |
+        cat > budget.json <<'EOF'
+        {"BudgetName": "learning", "BudgetLimit": {"Amount": "5", "Unit": "USD"}, "TimeUnit": "MONTHLY", "BudgetType": "COST"}
+        EOF
+        cat > alerts.json <<'EOF'
+        [
+          {"Notification": {"NotificationType": "ACTUAL", "ComparisonOperator": "GREATER_THAN", "Threshold": 50}, "Subscribers": [{"SubscriptionType": "EMAIL", "Address": "you@example.com"}]},
+          {"Notification": {"NotificationType": "FORECASTED", "ComparisonOperator": "GREATER_THAN", "Threshold": 100}, "Subscribers": [{"SubscriptionType": "EMAIL", "Address": "you@example.com"}]}
+        ]
+        EOF
+        acc=$(aws sts get-caller-identity --query Account --output text)
+        aws budgets create-budget --account-id "$acc" --budget file://budget.json --notifications-with-subscribers file://alerts.json
+        aws budgets describe-budgets --account-id "$acc" --query 'Budgets[].[BudgetName,BudgetLimit.Amount]' --output text
+      explain: "`FORECASTED` بينبهك يوم 5 في الشهر إنك ماشي تعدي، بدل ما تعرف يوم 30."
+      expect: "`learning 5`"
+    - do: اعمل بيئة فيها موارد منسية.
+      cmd: |
+        ami=$(aws ssm get-parameter --name /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64 --query Parameter.Value --output text)
+        aws ec2 run-instances --image-id "$ami" --instance-type t3.micro --tag-specifications 'ResourceType=instance,Tags=[{Key=project,Value=shop},{Key=owner,Value=sara}]' --query 'Instances[0].InstanceId'
+        old=$(aws ec2 run-instances --image-id "$ami" --instance-type m5.large --query 'Instances[0].InstanceId' --output text)
+        aws ec2 stop-instances --instance-ids "$old" --query 'StoppingInstances[0].CurrentState.Name'
+        for s in 100 500; do aws ec2 create-volume --size $s --availability-zone eu-central-1a --volume-type gp3 --query VolumeId; done
+        aws ec2 allocate-address --query PublicIp
+      explain: "سيرفر واقف، و Disks 600 جيجا، و IP محجوز. ده شكل أي حساب عمره سنة."
+      expect: أرقام الموارد.
+    - do: اكتب سكريبت بيلاقيهم.
+      cmd: |
+        cat > waste.py <<'EOF'
+        import boto3
+
+        ec2 = boto3.client("ec2")
+        names = lambda x: {t["Key"]: t["Value"] for t in x.get("Tags", [])}
+        found = []
+        for v in ec2.describe_volumes(Filters=[{"Name": "status", "Values": ["available"]}])["Volumes"]:
+            found.append(("unattached disk", v["VolumeId"], f"{v['Size']} GB"))
+        for a in ec2.describe_addresses()["Addresses"]:
+            if not a.get("InstanceId") and not a.get("NetworkInterfaceId"):
+                found.append(("idle public ip", a["AllocationId"], a["PublicIp"]))
+        for r in ec2.describe_instances()["Reservations"]:
+            for i in r["Instances"]:
+                if i["State"]["Name"] == "terminated":
+                    continue
+                if i["State"]["Name"] == "stopped":
+                    found.append(("stopped, disks still billed", i["InstanceId"], i["InstanceType"]))
+                if "owner" not in names(i):
+                    found.append(("nobody owns it", i["InstanceId"], i["InstanceType"]))
+        for kind, rid, note in found:
+            print(f"{kind:<30}{rid:<26}{note}")
+        print(len(found), "things to look at")
+        EOF
+        python3 waste.py
+      explain: "بيقرا بس. القرار بالمسح لازم إنسان، لأن Disk مش مربوط ممكن يكون النسخة الوحيدة من حاجة."
+      expect: "5 سطور: 2 disk، و IP، والسيرفر الواقف مرتين."
+    - do: امسح اللي اتأكدت منه.
+      cmd: |
+        aws ec2 describe-volumes --filters Name=status,Values=available --query 'Volumes[].VolumeId' --output text | tr '\t' '\n' | xargs -I{} aws ec2 delete-volume --volume-id {}
+        aws ec2 describe-addresses --query 'Addresses[].AllocationId' --output text | xargs -n1 aws ec2 release-address --allocation-id
+        aws ec2 terminate-instances --instance-ids "$old" --query 'TerminatingInstances[0].CurrentState.Name'
+        python3 waste.py
+      explain: "على حساب حقيقي: Snapshot قبل مسح أي Disk، واستنى أسبوع."
+      expect: "`0 things to look at`"
+  verify: "افتح calculator.aws واحسب: سيرفرين t3.small، و Load balancer، و 100 جيجا خارجة. قارن بـ estimate.py بعد ما تحط الأسعار الحقيقية."
+  troubleshooting:
+    - p: "`ModuleNotFoundError: boto3`"
+      s: "`source ~/aws-lab/on.sh` في النافذة دي الأول."
+    - p: مش عارف الفاتورة جاية منين.
+      s: "Cost Explorer، وجمع بـ Service، وبعدها بـ Usage type، وبعدها بـ Region. حاجات كتير بتبقى في Region تانية ناسيها."
+  extra: "ضيف للسكريبت: Snapshots أقدم من 90 يوم."
+  cost: |
+    الـ Budget نفسه: أول اتنين مجانًا على الحساب الحقيقي وقت كتابة الدرس، راجع صفحة AWS Budgets. و Cost Explorer من الـ Console مجاني، والـ API بفلوس بسيطة لكل طلب.
+mistakes:
+  - m: "تفتكر إن stop يوقف الحساب كله."
+    fix: "الـ Disk والـ IP والـ Load balancer مكملين. `terminate` وامسح الباقي."
+  - m: "مفاتيح AWS في GitHub."
+    fix: "برامج آلية بتلاقيها في دقايق وتشغل أجهزة ضخمة. استخدم Roles، ولو اتسربت عطل المفتاح فورًا."
+  - m: تستنى آخر الشهر.
+    fix: "راجع تاني يوم، وتنبيه على التوقع."
+summary:
+  - Compute و Storage و Egress وخدمات بالساعة.
+  - Budget و MFA و Tags قبل أول مورد.
+  - "stop مش مسح."
+  - الثابت بالتزام، والمتقطع بـ Spot أو Serverless.
+terms:
+  - { t: On-Demand, ar: "دفع بالاستخدام من غير التزام." }
+  - { t: Spot, ar: "سعة فاضية رخيصة ممكن تتسحب منك." }
+  - { t: Rightsizing, ar: "اختيار مقاس على قد الاستخدام." }
+  - { t: Tag, ar: "ملصق اسم وقيمة على المورد." }
+  - { t: FinOps, ar: "إدارة تكلفة الـ Cloud كشغل مستمر بين الفرق." }
+quiz:
+  - kind: scenario
+    level: 1
+    ref: 0
+    q: عملت stop لكل السيرفرات ولسه فيه فاتورة. ليه؟
+    options: [Disks و IPs و Load balancers بيتحاسبوا, خطأ من AWS, stop بيتحاسب ضعف, الـ Budget]
+    explain: امسح اللي مش محتاجه.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: "CI بيشغل اختبارات ينفع تتعاد. أرخص طريقة مناسبة؟"
+    options: [Spot, Reserved 3 سنين, On-Demand كبير, سيرفر دايم]
+    explain: لو اتسحب، الشغلانة تتعاد.
+  - kind: tf
+    level: 1
+    ref: 3
+    q: الـ Budget بيوقف الموارد أوتوماتيك أول ما تعدي الرقم.
+    answer: false
+    explain: بيبعت تنبيه. الإيقاف لازم تعمله أنت أو تبنيه.
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: بيئة تطوير شغالة 24 ساعة وبيستخدموها 10 ساعات 5 أيام. التوفير لو اتقفلت؟
+    options: ["حوالي 70%", "10%", "30%", مفيش]
+    explain: 50 من 168 ساعة.
+  - kind: order
+    level: 1
+    ref: 3
+    q: رتب أول يوم على حساب جديد.
+    items: [MFA على root, Budget وتنبيهات, مستخدم للشغل اليومي, أول مورد, امسحه وراجع الفاتورة]
+    explain: الحماية قبل التجربة.
+  - kind: scenario
+    level: 3
+    ref: 0
+    q: الفاتورة فيها بند كبير اسمه Data Transfer Out. أول فكرة؟
+    options: [CDN وضغط قدام الملفات, جهاز أكبر, قاعدة أكبر, Tags]
+    explain: قلل اللي بيخرج من المصدر.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: "في ديسمبر 2026، الـ Free plan الجديد في AWS مدته؟"
+    options: [لحد 6 شهور أو لحد ما الرصيد يخلص, سنة, للأبد, 30 يوم]
+    explain: والحساب بيتقفل بعدها لو ماترقاش. راجع الصفحة الرسمية.
+  - kind: fill
+    level: 1
+    ref: 3
+    q: "اسم الملصقات اللي بتخليك تعرف كل مورد تبع مين؟"
+    accept: ["tags", "tag"]
+    explain: ومن غيرها محدش هيجرؤ يمسح حاجة.
+exercise:
+  q: "اكتب سياسة من 6 سطور لفريق 5 أشخاص بيتعلموا على حساب واحد."
+  answer: |
+    1. Budget شهري 20 دولار، وتنبيهات على الفريق كله عند 50% وعند توقع 100%.
+    2. كل مورد عليه `owner` و `delete-after`.
+    3. سكريبت يومي بيبعت قايمة اللي عدى تاريخه أو من غير owner.
+    4. Region واحدة مسموحة، وممنوع أجهزة أكبر من small (بـ IAM policy).
+    5. الأجهزة بتتقفل 8 بالليل أوتوماتيك.
+    6. مفيش مفاتيح ثابتة، دخول بـ SSO و MFA.
+sources:
+  - { t: "AWS Free Tier FAQs", url: "https://aws.amazon.com/free/free-tier-faqs/" }
+  - { t: "Azure free account", url: "https://azure.microsoft.com/en-us/pricing/purchase-options/azure-account" }
+  - { t: "AWS Pricing Calculator", url: "https://calculator.aws" }
+  - { t: "FinOps Framework", url: "https://www.finops.org/framework/" }

@@ -1,0 +1,233 @@
+id: git-07
+title: GitHub والـ Remote، شغلك بره جهازك
+en: Remote repositories
+level: beginner
+minutes: 30
+topics: [Remote Repositories]
+prereqs: [git-04, git-05]
+objectives:
+  - تفهم clone و fetch و pull و push
+  - تعمل حساب مفتاح SSH وتوصل GitHub
+  - تحل رفض الـ push من غير force
+  - تفرق بين main و origin/main
+simple: |
+  عندك كشكول في البيت ونسخة في مكتبة الجامعة. كل ما تكتب، تروح تحدث نسخة المكتبة (**push**). ولو زميلك كتب فيها، تاخد الجديد لكشكولك (**pull**).
+
+  المكتبة هي الـ **Remote**. و `origin` مجرد اسم تدلع بيه المكتبة الأساسية.
+why: |
+  لو اللابتوب اتسرق وشغلك مش متبعوت، راح. والـ Remote هو نقطة التقاء الفريق، وهو اللي الـ CI/CD بيراقبه: أول ما push يوصل، الـ Pipeline بتشتغل.
+where: |
+  - رفع مشاريعك على GitHub.
+  - نزول كود أي مشروع مفتوح.
+  - سيرفر بياخد آخر إعدادات من Git.
+example: |
+  مهندس رفض الـ push بتاعه لأن زميله سبقه. كتب `--force` وراح يتغدى. شغل زميله اتمسح من GitHub. رجعوه من جهاز الزميل، بالحظ. لو كان عمل `git pull --rebase` كان خد 10 ثواني.
+sections:
+  - h: 4 أوامر
+    md: |
+      - `git clone URL` أول مرة، بينزل المشروع بالتاريخ كله.
+      - `git fetch` هات أخبار الـ Remote من غير ما تلمس ملفاتي.
+      - `git pull` يعني fetch وبعده دمج في فرعي.
+      - `git push` ابعت Commits بتاعتي.
+    diagram:
+      type: flow
+      title: الاتجاهات
+      items:
+        - { t: ملفاتك, s: "add ثم commit" }
+        - { t: main عندك, s: "push" }
+        - { t: GitHub, s: "origin" }
+  - h: main و origin/main
+    md: |
+      عندك إشارتين:
+
+      - `main` فرعك.
+      - `origin/main` آخر حاجة عرفتها عن فرع GitHub، من آخر fetch. مش لحظي.
+
+      `git status` بعد fetch هيقولك: ahead 2 يعني عندك 2 متبعتوش، و behind 3 يعني فيه 3 محتاج تجيبهم، و diverged يعني الاتنين.
+  - h: الدخول على GitHub
+    md: |
+      الباسورد مش بيشتغل مع Git على GitHub. قدامك:
+
+      **SSH (الأسهل بعد أول مرة):**
+
+      1. `ssh-keygen -t ed25519 -C "you@example.com"` واضغط Enter للمكان الافتراضي، وحط Passphrase.
+      2. `cat ~/.ssh/id_ed25519.pub` وانسخ السطر.
+      3. في GitHub: Settings، وبعدها SSH and GPG keys، وبعدها New SSH key.
+      4. جرب: `ssh -T git@github.com`. أول مرة هيسألك عن بصمة السيرفر، قارنها بالمكتوبة في توثيق GitHub قبل ما تكتب yes.
+
+      **HTTPS:** بـ Token بدل الباسورد، أو عن طريق أداة `gh auth login`.
+
+      > اللي ينتهي بـ `.pub` بس هو اللي بيتنسخ لأي مكان.
+  - h: الـ push اترفض
+    md: |
+      `! [rejected] main -> main (fetch first)` معناها حد سبقك. Git بيحمي شغله.
+
+      الحل: `git pull --rebase` وبعدها `git push`. لو فيه Conflict حله زي الدرس اللي فات.
+  - h: أكتر من Remote
+    md: |
+      لما تعمل **Fork** لمشروع مفتوح، بيبقى عندك:
+
+      - `origin` نسختك على حسابك.
+      - `upstream` المشروع الأصلي.
+
+      `git fetch upstream` وبعدها `git rebase upstream/main` بيخليك محدث معاهم.
+commands:
+  - c: git clone
+    ex: git clone git@github.com:USER/REPO.git
+    d: بينزل نسخة كاملة ويسمي مصدرها origin.
+  - c: git remote -v
+    d: كل الـ Remotes وعناوينها.
+  - c: git remote add
+    ex: git remote add origin git@github.com:USER/REPO.git
+    d: بيربط مشروع محلي بـ Remote.
+  - c: git push -u
+    ex: git push -u origin main
+    d: "أول مرة بس. `-u` بتربط الفرعين، وبعدها `git push` لوحدها تكفي."
+  - c: git fetch
+    ex: git fetch --prune
+    d: بيحدث أخبار الـ Remote، ويشيل فروع اتمسحت هناك.
+lab:
+  title: اتنين مبرمجين و GitHub وهمي على جهازك
+  goal: "هتعمل Remote محلي بدل GitHub، وتمثل اتنين بيشتغلوا مع بعض، وتشوف الرفض وتحله. وفي الآخر تعيدها على GitHub الحقيقي."
+  tools: [WSL Ubuntu, حساب GitHub للخطوة الأخيرة]
+  minutes: 30
+  steps:
+    - do: اعمل "GitHub" على جهازك، وسارة تبدأ المشروع.
+      cmd: |
+        mkdir -p ~/remote && cd ~/remote
+        git init -q --bare hub.git
+        git init -q sara && cd sara && git config user.name Sara
+        echo "# Shop" > README.md && git add . && git commit -qm "Start the shop"
+        git remote add origin ../hub.git
+        git push -u origin main
+        git remote -v
+      explain: "`--bare` يعني Repository من غير ملفات شغل، زي اللي على GitHub. العنوان ممكن يبقى مسار على القرص."
+      expect: "`[new branch] main -> main`، و `branch 'main' set up to track`."
+    - do: عمر ينزل نسخة ويبعت تعديل.
+      cmd: |
+        cd ~/remote && git clone -q hub.git omar && cd omar && git config user.name Omar
+        echo "Open daily" >> README.md && git commit -qam "Add opening hours"
+        git push -q && git log --oneline
+      explain: "الـ clone ظبط origin والربط لوحده، فـ `git push` اشتغلت من غير حاجة."
+      expect: 2 Commits عند عمر.
+    - do: سارة تشتغل من غير ما تعرف، وتحاول تبعت.
+      cmd: |
+        cd ~/remote/sara
+        echo "node_modules/" > .gitignore && git add . && git commit -qm "Ignore node_modules"
+        git push
+      explain: عندها Commit وعند الـ Remote Commit تاني، فالتاريخ اتفرق.
+      expect: "`! [rejected] main -> main (fetch first)`"
+    - do: اعرف الأخبار من غير ما تلمس حاجة.
+      cmd: |
+        git fetch -q
+        git status -sb | head -n 1
+        git log --oneline main..origin/main
+      explain: "اللي في `origin/main` ومش عندي."
+      expect: "`[ahead 1, behind 1]`، وسطر `Add opening hours`."
+    - do: هات شغل عمر وابعت.
+      cmd: |
+        git pull -q --rebase
+        git push -q
+        git log --oneline --graph
+      explain: شغل سارة اتحط فوق شغل عمر، ومحدش خسر حاجة.
+      expect: 3 Commits على خط واحد.
+    - do: "دلوقتي على GitHub الحقيقي. اعمل Repository فاضي من الموقع اسمه `git-practice` وخليه Private، وبعدها شغل الأوامر دي بعد ما تغير USER."
+      where: Ubuntu (بعد إضافة مفتاح SSH)
+      cmd: |
+        cd ~/remote/sara
+        git remote set-url origin git@github.com:USER/git-practice.git
+        git push -u origin main
+      explain: "`set-url` بيغير عنوان الـ Remote. افتح الصفحة على GitHub وهتلاقي الملفات والتاريخ."
+      expect: "رسالة فيها `main -> main`، والملفات على الموقع."
+  verify: "على GitHub بتشوف 3 Commits بأسماء Sara و Omar. وعندك `git status` بيقول `up to date with 'origin/main'`."
+  troubleshooting:
+    - p: "`Permission denied (publickey)`"
+      s: "المفتاح مش مضاف لحسابك، أو اسمه مش الافتراضي. شغل `ssh -vT git@github.com` وشوف أنهي ملف بيتجرب."
+    - p: "`fatal: remote origin already exists`"
+      s: "استخدم `git remote set-url origin ...` بدل add."
+    - p: "`refusing to merge unrelated histories`"
+      s: "الـ Repository على GitHub اتعمل بـ README. اعمله فاضي، أو `git pull --rebase origin main --allow-unrelated-histories`."
+  extra: "امسح فولدر sara كله واعمل clone من جديد. التاريخ كله رجع، ودي فايدة الـ Remote."
+  cleanup: |
+    ```Ubuntu
+    rm -rf ~/remote
+    ```
+    ولو مش محتاج `git-practice` امسحه من Settings في آخر الصفحة على GitHub.
+mistakes:
+  - m: "الـ push اترفض فتكتب `--force`."
+    fix: "`git pull --rebase` وبعدها push. الرفض معناه إنك هتمسح شغل حد."
+  - m: ترفع المفتاح الخاص أو Token في الكود.
+    fix: "الغيه من إعدادات GitHub فورًا واعمل غيره. حتى لو الـ Repository Private."
+summary:
+  - "`clone` مرة، وبعدها `pull` قبل الشغل و `push` بعده."
+  - "`fetch` بيجيب الأخبار من غير ما يغير ملفاتك."
+  - الـ push المرفوض معناه حد سبقك.
+  - "`origin` مجرد اسم، والمفتاح العام بس هو اللي بيطلع."
+terms:
+  - { t: Remote, ar: "نسخة من المشروع في مكان تاني." }
+  - { t: origin, ar: "الاسم المعتاد للـ Remote الأساسي." }
+  - { t: Upstream, ar: "المشروع الأصلي اللي عملت منه Fork، أو الفرع اللي مربوط بيه." }
+  - { t: Bare Repository, ar: "Repository من غير ملفات شغل." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: "الفرق بين fetch و pull؟"
+    options: ["fetch بيجيب الأخبار بس، و pull بيجيب ويدمج", نفس الحاجة, "pull بيبعت", "fetch بيمسح"]
+    explain: fetch آمن في أي وقت.
+  - kind: scenario
+    level: 1
+    ref: 3
+    q: "`rejected (fetch first)`. تعمل إيه؟"
+    options: ["`git pull --rebase` وبعدها `git push`", "`git push --force`", تمسح المشروع, تستنى زميلك]
+    explain: هات الجديد الأول.
+  - kind: tf
+    level: 2
+    ref: 1
+    q: "`origin/main` عندك دايمًا هو اللي على GitHub في اللحظة دي."
+    answer: false
+    explain: آخر حاجة من آخر fetch.
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: أنهي ملف تنسخه لـ GitHub؟
+    options: ["`id_ed25519.pub`", "`id_ed25519`", "`known_hosts`", "`.gitconfig`"]
+    explain: التاني خاص وميطلعش من جهازك.
+  - kind: command
+    level: 1
+    ref: 0
+    q: "اكتب أمر يعرض عناوين الـ Remotes."
+    accept: ["git remote -v", "git remote --verbose"]
+    explain: fetch و push ممكن يبقوا مختلفين.
+  - kind: order
+    level: 1
+    ref: 0
+    q: رتب يوم شغل عادي.
+    items: [git pull, git switch -c feature/x, commits, git push -u origin feature/x]
+    explain: ابدأ من أحدث نسخة، وابعت فرع مش main.
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: "عملت Fork لمشروع مفتوح من شهر، وعاوز آخر تحديثاته."
+    options: ["`git fetch upstream` وبعدها rebase أو merge", "`git push upstream`", تعمل Fork تاني, "`git init`"]
+    explain: origin هنا نسختك أنت مش الأصل.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: "`git status` بيقول `ahead 2`. معناها؟"
+    options: [عندك 2 Commits لسه متبعتوش, محتاج تجيب 2, فيه 2 Conflicts, فيه فرعين]
+    explain: "و `behind` العكس."
+exercise:
+  q: "اكتب بالخطوات إزاي تنقل مشروع بكل فروعه وتاريخه من GitHub لـ GitLab."
+  hint: "`--mirror`"
+  answer: |
+    ```bash
+    git clone --mirror git@github.com:USER/app.git
+    cd app.git
+    git push --mirror git@gitlab.com:USER/app.git
+    ```
+
+    `--mirror` بياخد كل الفروع والـ Tags. اعمل مشروع فاضي على GitLab الأول. واللي مش بيتنقل هو كل حاجة خاصة بـ GitHub: الـ Issues والـ Pull Requests والـ Actions والـ Secrets، ودي محتاجة أداة استيراد أو إعادة عمل.
+sources:
+  - { t: "Pro Git: Working with Remotes", url: "https://git-scm.com/book/en/v2/Git-Basics-Working-with-Remotes" }
+  - { t: "GitHub Docs: Connecting with SSH", url: "https://docs.github.com/en/authentication/connecting-to-github-with-ssh" }

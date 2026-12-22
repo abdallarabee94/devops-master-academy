@@ -1,0 +1,231 @@
+id: lx-12
+title: السجلات و journalctl
+en: Linux logs and journalctl
+level: intermediate
+minutes: 25
+topics: [Linux Logs, journalctl]
+objectives:
+  - تعرف السجل المناسب لكل مشكلة
+  - تفلتر الـ Journal بالخدمة والوقت والخطورة
+  - تتابع سجل حي وتكتب فيه من سكريبتك
+  - تتحكم في حجم السجلات قبل ما تاكل الهارد
+simple: |
+  السيرفر بيكتب يوميات. كل خدمة بتقول عملت إيه وإمتى. فيه مكانين: ملفات نصية في `/var/log`، ودفتر systemd المركزي اسمه **Journal** وبتقراه بـ **journalctl**.
+
+  لما حد يسألك "ليه وقع؟"، الإجابة غالبًا مكتوبة، بس لازم تعرف تفتح الصفحة الصح.
+why: |
+  من غير Logs أنت بتخمن. معاها بتقول: "الساعة 2:14 الخدمة وقفت لأن الذاكرة خلصت". الفرق ده هو الفرق بين 5 دقايق و 5 ساعات.
+where: |
+  - أول خطوة في أي عطل.
+  - التحقيق في محاولات دخول مشبوهة.
+  - تغذية أنظمة زي Loki و ELK في مرحلة المراقبة.
+example: |
+  موظف اشتكى إن السيرفر "عمل Restart لوحده". الأمر `journalctl -b -1 -e` عرض آخر سطور قبل ما يقفل، وفيها تحديث أمان أوتوماتيك طلب إعادة تشغيل الساعة 6 الصبح. مفيش عطل، فيه موعد محتاج يتغير.
+sections:
+  - h: مين بيكتب فين؟
+    md: |
+      في Ubuntu 24.04، systemd-journald بيجمع كل حاجة: مخرج الخدمات ورسايل الـ Kernel. ولو **rsyslog** متسطب، وده الطبيعي على السيرفر، بياخد نسخة ويكتبها في ملفات نصية.
+
+      فيه برامج بتكتب في ملفاتها الخاصة، زي Nginx و PostgreSQL. مش هتلاقي تفاصيلها في الـ Journal.
+    diagram:
+      type: table
+      head: [السجل, فيه إيه]
+      rows:
+        - ["journalctl -u app", مخرج أي خدمة systemd]
+        - ["/var/log/syslog", رسايل النظام العامة]
+        - ["/var/log/auth.log", الدخول و sudo و SSH]
+        - ["/var/log/nginx/", طلبات وأخطاء Nginx]
+        - ["/var/log/apt/", اللي اتسطب واتحدث]
+        - ["journalctl -k أو dmesg", رسايل الـ Kernel والقطع]
+  - h: journalctl بيفلتر بأي حاجة
+    md: |
+      - بالخدمة: `-u nginx`
+      - بالوقت: `--since "1 hour ago"` أو `--since "2026-12-20 14:00" --until "14:30"`
+      - بالخطورة: `-p err` يعني أخطاء وأسوأ منها.
+      - آخر N سطر: `-n 50`
+      - متابعة حية: `-f`
+      - الإقلاع الحالي: `-b`، واللي قبله `-b -1`.
+      - `-e` روح للآخر، و `-x` شرح إضافي لو موجود.
+
+      ادمجهم: `journalctl -u myapp -p warning --since today`.
+
+      > من غير `sudo` ممكن تشوف رسايلك أنت بس. عشان تشوف كل النظام استخدم sudo، أو ضيف نفسك لمجموعة `adm`.
+  - h: مستويات الخطورة
+    md: |
+      من الأخطر للأقل: `emerg` 0، و `alert` 1، و `crit` 2، و `err` 3، و `warning` 4، و `notice` 5، و `info` 6، و `debug` 7.
+
+      `-p warning` بتجيب 4 وكل الأخطر منه. مش كل err كارثة، ومش كل كارثة مكتوب عليها err. اقرا السياق.
+  - h: السجلات بتكبر
+    md: |
+      - **logrotate** بيلف الملفات النصية: `app.log` يبقى `app.log.1` وبعدها `.gz`، ويمسح القديم. الإعدادات في `/etc/logrotate.d/`.
+      - الـ Journal ليه حد أقصى تلقائي. شوف حجمه بـ `journalctl --disk-usage`، وقلله بـ `sudo journalctl --vacuum-time=14d`.
+
+      تطبيقك لو بيكتب في ملف خاص ومفيش logrotate ليه، هيملا الهارد يوم من الأيام. الأسهل إنه يكتب على الشاشة ويسيب systemd يتصرف.
+commands:
+  - c: journalctl -u
+    ex: sudo journalctl -u ssh --since "1 hour ago"
+    d: سجل خدمة معينة في آخر ساعة.
+  - c: journalctl -p
+    ex: sudo journalctl -p err -b
+    d: كل الأخطاء من ساعة ما الجهاز قام.
+  - c: journalctl -f
+    ex: sudo journalctl -u nginx -f
+    d: "متابعة حية. `Ctrl+C` للخروج."
+  - c: logger
+    ex: logger -t backup "backup finished"
+    d: "بيكتب سطر في سجل النظام من أي سكريبت. `-t` اسم مميز تفلتر بيه."
+  - c: journalctl --disk-usage
+    d: الـ Journal واخد مساحة قد إيه.
+lab:
+  title: من عطل مجهول لسبب مكتوب
+  goal: هتعمل خدمة بتقع بطريقة غامضة، وتلاقي السبب من السجل بس من غير ما تفتح الكود.
+  tools: [WSL Ubuntu مع systemd]
+  minutes: 25
+  steps:
+    - do: اعمل خدمة فيها مشكلة مستخبية. متبصش على الكود، ركز في السجل.
+      cmd: |
+        sudo tee /usr/local/bin/shop.sh > /dev/null <<'EOF'
+        #!/bin/bash
+        echo "shop v1.3 starting"
+        echo "loading config from /etc/shop.conf"
+        echo "<4>config key 'timeout' missing, using default 30"
+        sleep 1
+        if [ ! -f /var/lib/shop/data.db ]; then
+          echo "<3>cannot open /var/lib/shop/data.db: no such file" 
+          exit 1
+        fi
+        echo "ready"; sleep infinity
+        EOF
+        sudo chmod +x /usr/local/bin/shop.sh
+        printf '[Service]\nExecStart=/usr/local/bin/shop.sh\n' | sudo tee /etc/systemd/system/shop.service
+        sudo systemctl daemon-reload
+        sudo systemctl start shop
+      explain: "`<3>` و `<4>` في أول السطر بتقول لـ systemd مستوى الخطورة: خطأ وتحذير."
+    - do: الخدمة شغالة؟
+      cmd: |
+        sleep 2
+        systemctl is-active shop
+        systemctl show shop -p Result -p ExecMainStatus
+      explain: "`ExecMainStatus` هو Exit Code بتاع البرنامج."
+      expect: "`failed`، و `Result=exit-code`، و `ExecMainStatus=1`."
+    - do: اقرا السجل كامل للخدمة دي.
+      cmd: sudo journalctl -u shop --no-pager -o cat
+      explain: "`-o cat` بتعرض الرسالة بس من غير وقت واسم."
+      expect: القصة كلها، ومعاها رسايل systemd نفسه.
+    - do: فلتر بالخطورة.
+      cmd: |
+        sudo journalctl -u shop -p err --no-pager -o cat
+        echo ---
+        sudo journalctl -u shop -p warning --no-pager -o cat
+      explain: "الأول أخطاء بس، والتاني أخطاء وتحذيرات. systemd نفسه بيسجل سطر Failed كتحذير."
+      expect: "الأول فيه `cannot open /var/lib/shop/data.db`."
+    - do: صلح السبب وأكد من السجل.
+      cmd: |
+        sudo mkdir -p /var/lib/shop && sudo touch /var/lib/shop/data.db
+        sudo systemctl restart shop
+        sleep 2
+        sudo journalctl -u shop -n 1 --no-pager -o cat
+      explain: "`-n 1` آخر سطر بس."
+      expect: "`ready`"
+    - do: اكتب في السجل بنفسك ودور على سطرك.
+      cmd: |
+        logger -t mytest -p user.err "disk check failed on sdb"
+        sudo journalctl -t mytest --no-pager
+      explain: "`-t` بتفلتر بالاسم المميز. مفيد لسكريبتات الـ Backup."
+      expect: سطر فيه رسالتك والوقت.
+  verify: "وصلت للسبب من غير ما تقرا السكريبت. اكتب الأمر الواحد اللي كنت هتبدأ بيه لو الخدمة اسمها `payments` ووقعت من ربع ساعة."
+  troubleshooting:
+    - p: "`No journal files were found` أو السجل فاضي."
+      s: "استخدم `sudo`، واتأكد إن systemd شغال."
+    - p: "سطور من تجارب قديمة ظاهرة."
+      s: "ضيف `--since \"5 min ago\"`."
+  cleanup: |
+    ```Ubuntu
+    sudo systemctl stop shop
+    sudo rm /etc/systemd/system/shop.service /usr/local/bin/shop.sh
+    sudo rm -r /var/lib/shop
+    sudo systemctl daemon-reload
+    ```
+  extra: "اعرض محاولات استخدام sudo النهاردة: `sudo journalctl _COMM=sudo --since today`. وطلع عدد الأوامر اللي اتنفذت."
+mistakes:
+  - m: تقرا السجل من أوله لآخره.
+    fix: فلتر بالخدمة والوقت الأول، وبعدها بالخطورة.
+  - m: تكتب باسوردات أو بيانات عملاء في الـ Log.
+    fix: السجلات بتتنسخ وبتتبعت لناس كتير. سجل رقم الطلب مش محتواه.
+summary:
+  - "`journalctl -u` للخدمات، و `/var/log/auth.log` للدخول، وملفات Nginx لوحدها."
+  - "`--since` و `-p` و `-n` و `-f` بيغطوا أغلب الاحتياج."
+  - "`-b -1` بيوريك اللي حصل قبل آخر إعادة تشغيل."
+  - "logrotate و `--vacuum` بيمنعوا السجلات تملا الهارد."
+terms:
+  - { t: Journal, ar: "سجل systemd المركزي." }
+  - { t: syslog, ar: "نظام تسجيل الرسايل القياسي في Linux." }
+  - { t: Severity, ar: "مستوى خطورة الرسالة من 0 لـ 7." }
+  - { t: Log Rotation, ar: "تقسيم السجلات وضغطها ومسح القديم." }
+quiz:
+  - kind: command
+    level: 1
+    ref: 1
+    q: "اكتب الأمر اللي يعرض سجل خدمة `nginx` ويتابعه حي."
+    accept: ["journalctl -u nginx -f", "sudo journalctl -u nginx -f", "journalctl -fu nginx", "sudo journalctl -fu nginx", "journalctl -f -u nginx", "sudo journalctl -f -u nginx"]
+    explain: "`-f` من follow."
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: عاوز تشوف محاولات دخول SSH الفاشلة. أنهي ملف؟
+    options: ["`/var/log/auth.log`", "`/var/log/apt/history.log`", "`/etc/ssh/sshd_config`", "`/var/log/nginx/access.log`"]
+    explain: "أو `journalctl -u ssh`."
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: السيرفر أعاد التشغيل لوحده بالليل. تشوف إيه؟
+    options: ["`journalctl -b -1 -e`", "`journalctl -f`", "`df -h`", "`ls /home`"]
+    explain: آخر سطور من الإقلاع السابق قبل ما يقفل.
+  - kind: tf
+    level: 2
+    ref: 2
+    q: "`journalctl -p warning` بيعرض التحذيرات بس من غير الأخطاء."
+    answer: false
+    explain: بيعرض المستوى ده وكل الأخطر منه.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: "`journalctl -u nginx` مفيهوش سبب خطأ 502. تبص فين؟"
+    options: ["`/var/log/nginx/error.log`", "`/var/log/auth.log`", "`/etc/passwd`", "`/boot`"]
+    explain: Nginx بيكتب أخطاء الطلبات في ملفه الخاص.
+  - kind: command
+    level: 2
+    ref: 3
+    q: اكتب الأمر اللي يعرف حجم الـ Journal على الهارد.
+    accept: ["journalctl --disk-usage", "sudo journalctl --disk-usage"]
+    explain: "وبعدها `--vacuum-time` أو `--vacuum-size` للتقليل."
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: ليه الأفضل إن تطبيقك يكتب سجله على الشاشة (stdout) لما يبقى خدمة systemd أو Container؟
+    options:
+      - اللي بيشغله بيجمع السجل ويلفه ويفلتره لوحده
+      - لأن الكتابة في ملف ممنوعة
+      - عشان الـ Log يختفي
+      - عشان يبقى أسرع 10 مرات
+    explain: نفس المبدأ هتلاقيه في Docker و Kubernetes.
+  - kind: code
+    level: 3
+    q: "من السجل ده، ليه الخدمة وقفت؟"
+    code: |
+      kernel: Out of memory: Killed process 2211 (java) total-vm:6291456kB
+      systemd[1]: shop.service: Main process exited, code=killed, status=9/KILL
+      systemd[1]: shop.service: Failed with result 'oom-kill'.
+    options: [الذاكرة خلصت والـ Kernel قتل java, حد عمل systemctl stop, مسار ExecStart غلط, البورت محجوز]
+    explain: السطر الأول من الـ Kernel هو السبب، والباقي نتيجة.
+exercise:
+  q: "اكتب أمر واحد يطلع عدد رسايل الخطأ لكل خدمة من ساعة ما الجهاز قام، من الأكتر للأقل."
+  hint: "`-o json` مع `jq`، أو `-o short` مع awk."
+  answer: |
+    ```bash
+    sudo journalctl -b -p err --no-pager -o json | jq -r '._SYSTEMD_UNIT // "kernel/other"' | sort | uniq -c | sort -rn
+    ```
+
+    الـ JSON بيديك أعمدة منظمة، و jq بياخد اسم الخدمة، وبعده التركيبة الذهبية من درس النصوص.
+sources:
+  - { t: "journalctl (Ubuntu Manpages)", url: "https://manpages.ubuntu.com/manpages/noble/en/man1/journalctl.1.html" }

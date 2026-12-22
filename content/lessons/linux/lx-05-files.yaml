@@ -1,0 +1,206 @@
+id: lx-05
+title: إدارة الملفات من غير خسائر
+en: File management
+level: beginner
+minutes: 25
+topics: [File Management]
+objectives:
+  - تنسخ وتنقل وتمسح بأمان
+  - تقرا أجزاء من ملفات كبيرة
+  - تضغط وتفك ملفات tar
+  - تعدل ملف إعدادات بـ nano و vim
+simple: |
+  عندك 4 حركات: **cp** تنسخ، **mv** تنقل أو تغير الاسم، **rm** تمسح، و **mkdir** تعمل مجلد. مفيش سلة مهملات ومفيش Undo، فالشاطر بيتأكد قبل ما يدوس Enter.
+why: |
+  نص شغل السيرفرات هو ملفات: إعدادات بتتعدل، سجلات بتتقري، نسخ احتياطية بتتضغط وتتنقل. وغلطة واحدة في المسار ممكن تكلف يوم شغل.
+where: |
+  - تعديل إعدادات خدمة بعد أخد نسخة منها.
+  - تجميع Logs وإرسالها لفريق تاني.
+  - رفع نسخة موقع ونقلها لمكانها.
+example: |
+  مهندس عدل ملف Nginx مباشرة والموقع وقع. مكانش فاكر القيمة القديمة. من يومها بيكتب قبل أي تعديل: `cp nginx.conf nginx.conf.$(date +%F)`، ولو حاجة باظت الرجوع بياخد 3 ثواني.
+sections:
+  - h: نسخ ونقل ومسح
+    md: |
+      - `cp a b` نسخة. للمجلدات `cp -r`. و `cp -a` بتحافظ على الصلاحيات والتواريخ.
+      - `mv a b` تغيير اسم، أو نقل لو `b` مجلد.
+      - `rm a` مسح ملف، و `rm -r dir` مجلد بكل اللي جواه.
+      - `rmdir` بتمسح مجلد فاضي بس، فهي أأمن.
+
+      الخيار `-i` بيسأل قبل أي حاجة، و `-v` بيحكيلك بيعمل إيه. و `cp` و `mv` بيكتبوا فوق الملف الموجود من غير سؤال، إلا لو حطيت `-i` أو `-n`.
+
+      > `rm -rf` معناها امسح بكل اللي جوه ومتسألنيش ومتشتكيش. متكتبهاش مع متغير أو `*` من غير ما تطبعهم الأول بـ `echo`.
+  - h: قراية ملفات كبيرة
+    md: |
+      - `less file` تتحرك بالأسهم، و `/كلمة` بحث، و `G` لآخر الملف، و `q` خروج. بيفتح ملف 10 جيجا في لحظة لأنه مبيقراش كله.
+      - `head -n 20` أول 20 سطر، و `tail -n 20` آخر 20.
+      - `tail -f` يتابع الملف وهو بيكبر.
+      - `wc -l` عدد السطور.
+  - h: الأرشفة والضغط
+    md: |
+      `tar` بيجمع ملفات كتير في ملف واحد، و `gzip` بيضغط. بنستخدمهم مع بعض:
+
+      - عمل: `tar -czf backup.tar.gz folder/`
+      - عرض المحتوى: `tar -tzf backup.tar.gz`
+      - فك: `tar -xzf backup.tar.gz -C /path`
+
+      طريقة تفتكر الحروف: **c** create، و **x** extract، و **t** list، و **z** gzip، و **f** file ولازم بعدها الاسم على طول.
+
+      > اعرض المحتوى بـ `-t` قبل ما تفك أرشيف مش بتاعك، عشان متتفاجئش بـ 500 ملف في مجلدك.
+  - h: التعديل من الـ Terminal
+    md: |
+      **nano** الأسهل: اكتب عادي، `Ctrl+O` وبعدها Enter للحفظ، و `Ctrl+X` للخروج.
+
+      **vim** موجود على أي سيرفر تقريبًا، فلازم تعرف تنجو منه. ليه وضعين: وضع أوامر ووضع كتابة.
+
+      1. `i` تبدأ تكتب.
+      2. `Esc` ترجع لوضع الأوامر.
+      3. `:wq` ثم Enter حفظ وخروج، و `:q!` خروج من غير حفظ.
+commands:
+  - c: cp -a
+    ex: cp -a /etc/hosts ~/hosts.bak
+    d: "نسخ مع الحفاظ على الصلاحيات والتواريخ والروابط."
+  - c: mv
+    ex: mv -i old.txt new.txt
+    d: "نقل أو تغيير اسم. `-i` بيسأل لو الاسم الجديد موجود."
+  - c: rm -ri
+    ex: rm -ri old-folder
+    d: "مسح مجلد مع سؤال على كل ملف. بطيء بس مطمئن."
+  - c: less
+    ex: less +G /var/log/syslog
+    d: "بيفتح الملف للقراية. `+G` يفتحه من الآخر."
+  - c: tar -czf
+    ex: tar -czf logs-$(date +%F).tar.gz logs/
+    d: "أرشيف مضغوط واسمه فيه تاريخ النهاردة."
+  - c: tar -xzf
+    ex: tar -xzf site.tar.gz -C /tmp/site
+    d: "فك في مجلد محدد. المجلد لازم يكون موجود."
+lab:
+  title: نسخة احتياطية وتعديل ورجوع
+  goal: هتعمل دورة كاملة لتعديل آمن، من النسخة للتعديل للمقارنة للرجوع، وتأرشف مشروع وتفكه.
+  tools: [WSL Ubuntu]
+  minutes: 25
+  steps:
+    - do: اعمل مشروع صغير فيه إعدادات و Logs.
+      cmd: |
+        mkdir -p ~/files-lab/app/{conf,logs} && cd ~/files-lab
+        printf 'port=8080\ndebug=false\nworkers=4\n' > app/conf/app.conf
+        for i in $(seq 1 300); do echo "line $i"; done > app/logs/app.log
+      explain: "`printf` بتكتب نص و `\\n` سطر جديد. و `> file` بعد `done` بتجمع مخرج الحلقة كله في ملف."
+    - do: خد نسخة بتاريخ النهاردة قبل ما تعدل.
+      cmd: cp -a app/conf/app.conf app/conf/app.conf.$(date +%F)
+      explain: "`$(date +%F)` بتتحول لتاريخ زي 2026-12-22."
+    - do: عدل البورت من غير ما تفتح محرر.
+      cmd: |
+        sed -i 's/^port=.*/port=9090/' app/conf/app.conf
+        diff app/conf/app.conf.$(date +%F) app/conf/app.conf
+      explain: "`sed -i` بتعدل جوه الملف: السطر اللي بيبدأ بـ `port=` يتحول لـ `port=9090`. و `diff` بتوريك الفرق."
+      expect: "سطر `< port=8080` وسطر `> port=9090`."
+    - do: التعديل طلع غلط. ارجع.
+      cmd: |
+        cp -a app/conf/app.conf.$(date +%F) app/conf/app.conf
+        grep port app/conf/app.conf
+      explain: نفس النسخة رجعت مكانها.
+      expect: "`port=8080`"
+    - do: اقرا أجزاء من الـ Log.
+      cmd: |
+        wc -l app/logs/app.log
+        head -n 2 app/logs/app.log
+        tail -n 2 app/logs/app.log
+        sed -n '150,152p' app/logs/app.log
+      explain: "آخر أمر بيطبع السطور من 150 لـ 152 بس. `-n` متطبعش حاجة، و `p` اطبع اللي حددته."
+      expect: "300، وأول سطرين، وآخر سطرين، و 3 سطور من النص."
+    - do: أرشف المشروع، واعرض محتواه، وفكه في مكان تاني.
+      cmd: |
+        tar -czf app-backup.tar.gz app/
+        tar -tzf app-backup.tar.gz
+        mkdir restore && tar -xzf app-backup.tar.gz -C restore
+        diff -r app restore/app && echo "IDENTICAL"
+      explain: "`diff -r` بتقارن مجلدين كاملين. لو متطابقين بترجع نجاح فتتطبع الكلمة."
+      expect: "`IDENTICAL`"
+  verify: "ظهور `IDENTICAL` معناه إن النسخة الاحتياطية رجعت زي الأصل بالظبط. وتقدر تشرح كل حرف في `-czf`."
+  troubleshooting:
+    - p: "`tar: Cowardly refusing to create an empty archive`"
+      s: "نسيت تكتب المجلد بعد اسم الأرشيف، أو الـ `f` مش آخر حرف."
+    - p: "اتحبست جوه vim."
+      s: "اضغط `Esc` واكتب `:q!` ثم Enter."
+  cleanup: "`rm -r ~/files-lab`"
+  extra: "افتح `app.conf` بـ vim وغير `workers` لـ 8 واحفظ واخرج. وبعدها نفس التعديل بـ sed في سطر واحد. أنهي أنسب لـ 50 سيرفر؟"
+mistakes:
+  - m: "تكتب `tar -cfz backup.tar.gz folder`."
+    fix: "الـ `f` لازم يبقى آخر حرف، لأن اللي بعده على طول هو اسم الملف. هنا هيعمل ملف اسمه `z`."
+  - m: "تنسخ فوق ملف موجود من غير ما تاخد بالك."
+    fix: "استخدم `cp -i` و `mv -i`، أو `-n` عشان ميكتبش فوق حاجة."
+summary:
+  - "نسخة بتاريخ قبل أي تعديل، و `diff` بعده."
+  - "`less` و `head` و `tail` للملفات الكبيرة بدل `cat`."
+  - "`c` عمل، و `x` فك، و `t` عرض، و `f` اسم الملف في الآخر."
+  - "في vim: `Esc` ثم `:wq` أو `:q!`."
+terms:
+  - { t: Archive, ar: "ملف واحد فيه ملفات كتير." }
+  - { t: gzip, ar: "ضغط بيقلل الحجم، امتداده `.gz`." }
+  - { t: diff, ar: "مقارنة بتعرض السطور المختلفة." }
+quiz:
+  - kind: command
+    level: 1
+    ref: 0
+    q: "اكتب الأمر اللي ينسخ مجلد `site` بكل محتواه لمجلد جديد اسمه `site-old`."
+    accept: ["cp -r site site-old", "cp -a site site-old", "cp -R site site-old", "cp -r site/ site-old", "cp -a site/ site-old", "cp --recursive site site-old", "cp -r site/ site-old/", "cp -r site site-old/"]
+    explain: "من غير `-r` أو `-a` هيرفض ينسخ مجلد."
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: "عاوز تشوف محتوى `x.tar.gz` من غير ما تفكه."
+    options: ["`tar -tzf x.tar.gz`", "`tar -xzf x.tar.gz`", "`tar -czf x.tar.gz`", "`cat x.tar.gz`"]
+    explain: "`t` من list."
+  - kind: tf
+    level: 1
+    ref: 0
+    q: "`mv` بين ملفين بيسأل قبل ما يكتب فوق الموجود، افتراضيًا."
+    answer: false
+    explain: "لازم `-i`. بعض التوزيعات بتعمل Alias لوحدها، بس متعتمدش عليها."
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: ملف Log حجمه 8 جيجا وعاوز تدور فيه. الأنسب؟
+    options: [less, cat, nano, "`mv`"]
+    explain: cat هيغرق الشاشة، و nano هيحاول يحمله كله في الـ RAM.
+  - kind: bug
+    level: 2
+    ref: 2
+    q: فين الغلط في أمر الأرشفة؟
+    code: tar -cfz backup.tar.gz /home/me/site
+    options: ["`f` لازم تبقى آخر حرف قبل الاسم", "لازم `-x`", المسار لازم يبقى نسبي, "`tar` مش بيدعم الضغط"]
+    explain: "كده `z` بقت اسم الملف، و `backup.tar.gz` بقى حاجة عاوز يأرشفها."
+  - kind: order
+    level: 2
+    q: رتب خطوات تعديل ملف إعدادات على سيرفر شغال.
+    items: [نسخة احتياطية بتاريخ, تعديل الملف, مراجعة الفرق بـ diff, إعادة تحميل الخدمة, التأكد إنها شغالة]
+    explain: لو آخر خطوة فشلت عندك النسخة.
+  - kind: fill
+    level: 1
+    ref: 3
+    q: "في vim، إيه اللي تكتبه بعد `Esc` عشان تخرج من غير حفظ؟"
+    accept: [":q!", "q!"]
+    explain: علامة التعجب معناها غصب عن التعديلات.
+  - kind: code
+    level: 3
+    q: بعد السطور دي، محتوى `b.txt` إيه؟
+    code: |
+      echo one > a.txt
+      echo two > b.txt
+      cp a.txt b.txt
+      echo three >> b.txt
+    options: [one ثم three, two ثم three, one ثم two ثم three, three بس]
+    explain: "`cp` كتب فوق two، و `>>` ضافت three في الآخر."
+exercise:
+  q: "اكتب سطر واحد يأرشف كل ملفات `.log` اللي أقدم من 7 أيام في `~/logs` في ملف فيه التاريخ. متمسحش حاجة."
+  hint: "`find` تقدر تدي القايمة لـ `tar` باستخدام `-print0` و `--null -T -`."
+  answer: |
+    ```bash
+    find ~/logs -name "*.log" -mtime +7 -print0 | tar -czf old-logs-$(date +%F).tar.gz --null -T -
+    ```
+
+    `-print0` بيفصل الأسماء بحرف خاص عشان المسافات متعملش مشكلة، و `-T -` بتقول لـ tar خد القايمة من اللي جاي من `|`.
+sources:
+  - { t: "tar (Ubuntu Manpages)", url: "https://manpages.ubuntu.com/manpages/noble/en/man1/tar.1.html" }

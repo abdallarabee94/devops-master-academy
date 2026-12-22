@@ -1,0 +1,270 @@
+id: cloud-10
+course: aws
+title: "RDS: قاعدة بيانات حد تاني بيصونها"
+en: AWS RDS
+level: intermediate
+minutes: 25
+topics: [AWS RDS]
+prereqs: [cloud-09, web-11]
+objectives:
+  - تعرف RDS بيشيل عنك إيه ومبيشيلش إيه
+  - تفرق بين Multi-AZ و Read replica
+  - ترجع قاعدة لدقيقة معينة
+  - تكتب تطبيق بيستحمل Failover
+simple: |
+  بدل ما تجيب سباك يعيش معاك، عملت اشتراك صيانة. بيغير القطع ويكشف كل يوم وعنده بديل جاهز. بس لو أنت سديت الحوض بنفسك (استعلام وحش)، دي مش عليهم.
+why: |
+  في درس إدارة القواعد عملت كل حاجة بإيدك: نسخ، ورجوع، و Replica. RDS بيعملها بإعدادات، وأنت بتركز على الهيكل والاستعلامات والتكلفة.
+where: |
+  - أغلب تطبيقات AWS.
+  - نقل قاعدة من سيرفر الشركة.
+  - Azure عنده نفس الفكرة باسم Azure Database.
+example: |
+  فريق مسح RDS تجريبية ونسي إنه مختار "من غير final snapshot". كان عليها شغل أسبوع. الاختيار ده سؤال واحد وقت المسح، وبيتجاوب بسرعة وغلط.
+sections:
+  - h: مين بيعمل إيه؟
+    md: |
+      الجدول ده بيتسأل فيه في المقابلات:
+    diagram:
+      type: table
+      title: RDS وأنت
+      head: [المهمة, مين]
+      rows:
+        - ["الأجهزة والنظام والتسطيب", "AWS"]
+        - ["تحديثات القاعدة الصغيرة", "AWS في الميعاد اللي تختاره"]
+        - ["نسخ يومي و PITR", "AWS، وأنت بتحدد المدة"]
+        - ["الـ Failover مع Multi-AZ", "AWS"]
+        - ["الهيكل و Indexes والاستعلامات", "أنت"]
+        - ["مين يدخل ومن فين", "أنت"]
+        - ["الحجم والتكلفة", "أنت"]
+  - h: Multi-AZ ولا Read replica؟
+    md: |
+      - **Multi-AZ:** نسخة احتياطية في AZ تانية، بتتزامن لحظيًا. للأمان. مش بتقرا منها (في النوع العادي). لو الأساسية وقعت العنوان نفسه بيتحول في حوالي دقيقة أو اتنين.
+      - **Read replica:** نسخة متأخرة شوية، للقراية والتقارير. التحويل لها يدوي.
+
+      واحدة للتوفر والتانية للأداء. ممكن الاتنين.
+  - h: النسخ والرجوع
+    md: |
+      - **Automated backups:** من يوم لـ 35 يوم، ومعاهم الرجوع لأي ثانية تقريبًا (PITR).
+      - **Manual snapshot:** بيفضل لحد ما تمسحه.
+
+      الرجوع **بيعمل قاعدة جديدة** بعنوان جديد. مش بيرجع فوق القديمة. فخطة الطوارئ لازم فيها: إزاي هنحول التطبيق؟ (DNS داخلي CNAME بتاعك بيسهلها).
+  - h: الأمان
+    md: |
+      1. Subnets خاصة (`DB subnet group`)، و `PubliclyAccessible = false`.
+      2. Security group بتقبل من مجموعة التطبيق بس.
+      3. الباسورد في Secrets Manager وبيتغير لوحده.
+      4. تشفير من يوم الإنشاء. مينفعش تضيفه بعدين غير بـ Snapshot ونسخها مشفرة.
+      5. `DeletionProtection`.
+  - h: Aurora و RDS Proxy
+    md: |
+      **Aurora** نسخة AWS المتوافقة مع MySQL و PostgreSQL، تخزينها بيكبر لوحده و Failover أسرع، وسعرها مختلف. و **RDS Proxy** بيجمع الاتصالات، مهم جدًا مع Lambda.
+commands:
+  - c: aws rds describe-db-instances
+    ex: "aws rds describe-db-instances --query 'DBInstances[].[DBInstanceIdentifier,DBInstanceStatus,Endpoint.Address,MultiAZ]' --output text"
+    d: كل القواعد وحالتها.
+  - c: aws rds create-db-snapshot
+    ex: aws rds create-db-snapshot --db-instance-identifier shop --db-snapshot-identifier before-v2
+    d: قبل أي Migration كبير.
+  - c: aws rds restore-db-instance-to-point-in-time
+    ex: "aws rds restore-db-instance-to-point-in-time --source-db-instance-identifier shop --target-db-instance-identifier shop-1042 --restore-time 2026-12-22T10:42:00Z"
+    d: قاعدة جديدة زي ما كانت في الوقت ده.
+  - c: aws rds reboot-db-instance --force-failover
+    ex: aws rds reboot-db-instance --db-instance-identifier shop --force-failover
+    d: تجربة الـ Failover بإيدك. اعملها قبل ما تحتاجها.
+lab:
+  title: قاعدة مُدارة، وتطبيق بيستحمل
+  goal: "هتعمل RDS بإعدادات إنتاج، و Snapshot ورجوع، وتكتب مراجع إعدادات، وتجرب على PostgreSQL محلي تطبيق بيعدي من Failover."
+  tools: [WSL Ubuntu, moto, AWS CLI, PostgreSQL, Python 3]
+  needs: ["المعمل من درس cloud-01"]
+  minutes: 35
+  steps:
+    - do: اعمل قاعدة بإعدادات محترمة، وواحدة وحشة.
+      cmd: |
+        source ~/aws-lab/on.sh; mkdir -p ~/cloud/rds && cd ~/cloud/rds
+        common="--engine postgres --allocated-storage 20 --master-username app"
+        aws rds create-db-instance --db-instance-identifier shop $common --db-instance-class db.m7g.large --manage-master-user-password \
+          --multi-az --storage-encrypted --backup-retention-period 14 --deletion-protection --no-publicly-accessible \
+          --query 'DBInstance.[DBInstanceIdentifier,Endpoint.Address]' --output text
+        aws rds create-db-instance --db-instance-identifier quick-test $common --db-instance-class db.t4g.micro --master-user-password lab-only-pass \
+          --publicly-accessible --backup-retention-period 0 --query 'DBInstance.DBInstanceIdentifier' --output text
+      explain: "التانية هي اللي بتتعمل لما حد مستعجل. وهي اللي بتبقى الإنتاج بعد شهرين."
+      expect: عنوان shop، و quick-test.
+    - do: اكتب مراجع.
+      cmd: |
+        cat > review.py <<'EOF'
+        import boto3
+
+        RULES = [
+            ("public access", lambda d: not d["PubliclyAccessible"]),
+            ("encrypted", lambda d: d["StorageEncrypted"]),
+            ("backups >= 7 days", lambda d: d["BackupRetentionPeriod"] >= 7),
+            ("multi-az", lambda d: d["MultiAZ"]),
+            ("deletion protection", lambda d: d["DeletionProtection"]),
+        ]
+        bad = 0
+        for d in boto3.client("rds").describe_db_instances()["DBInstances"]:
+            failed = [name for name, ok in RULES if not ok(d)]
+            bad += bool(failed)
+            print(f"{d['DBInstanceIdentifier']:<12}{'ok' if not failed else 'FIX: ' + ', '.join(failed)}")
+        raise SystemExit(bad)
+        EOF
+        python3 review.py; echo "exit $?"
+      explain: "شغله في الـ CI يومي. على بيئة تجربة ممكن تتساهل في multi-az، بس مش في public."
+      expect: "`shop ok` وبعدها `quick-test FIX: ...` و `exit 1`."
+    - do: Snapshot، ورجوع، ومحاولة مسح.
+      cmd: |
+        aws rds create-db-snapshot --db-instance-identifier shop --db-snapshot-identifier before-v2 --query 'DBSnapshot.[DBSnapshotIdentifier,Status]' --output text
+        aws rds restore-db-instance-from-db-snapshot --db-instance-identifier shop-restored --db-snapshot-identifier before-v2 --query DBInstance.DBInstanceIdentifier
+        aws rds describe-db-instances --query 'DBInstances[].Endpoint.Address' --output text | tr '\t' '\n'
+        aws rds delete-db-instance --db-instance-identifier shop --skip-final-snapshot
+      explain: "القاعدة الراجعة ليها عنوان تاني، والقديمة لسه موجودة. و Deletion protection وقف المسح."
+      expect: "3 عناوين مختلفة، وبعدها رفض المسح."
+    - do: اكتب تطبيق بيستحمل Failover، وجربه محليًا.
+      cmd: |
+        sudo apt install -y postgresql python3-psycopg2 >/dev/null 2>&1; cd /tmp
+        sudo -u postgres psql -qc "CREATE ROLE app LOGIN PASSWORD 'lab-only-pass'" -c "CREATE DATABASE shop OWNER app" 2>/dev/null; cd ~/cloud/rds
+        cat > writer.py <<'EOF'
+        import random
+        import time
+
+        import psycopg2
+
+        DSN = "host=localhost dbname=shop user=app password=lab-only-pass connect_timeout=2"
+        conn = None
+
+
+        def run(sql, *args, tries=8):
+            """Reconnects and retries, waiting longer each time."""
+            global conn
+            for n in range(tries):
+                try:
+                    if conn is None or conn.closed:
+                        conn = psycopg2.connect(DSN)
+                    with conn, conn.cursor() as cur:
+                        cur.execute(sql, args)
+                        return
+                except (psycopg2.OperationalError, psycopg2.InterfaceError) as e:
+                    conn = None
+                    wait = min(0.2 * 2 ** n, 3) * random.uniform(0.7, 1.3)
+                    print(f"  database away ({type(e).__name__}), retry in {wait:.1f}s", flush=True)
+                    time.sleep(wait)
+            raise SystemExit("gave up")
+
+
+        run("CREATE TABLE IF NOT EXISTS beats (n INT PRIMARY KEY, at TIMESTAMPTZ DEFAULT now())")
+        run("TRUNCATE beats")
+        for n in range(20):
+            run("INSERT INTO beats (n) VALUES (%s) ON CONFLICT DO NOTHING", n)
+            time.sleep(0.2)
+        with conn.cursor() as cur:
+            cur.execute("SELECT count(*), max(at - lag) FROM (SELECT at, lag(at) OVER (ORDER BY n) lag FROM beats) x")
+            print("rows %s, longest gap %s" % cur.fetchone())
+        EOF
+        /usr/bin/python3 writer.py & w=$!; sleep 1.5
+        echo "-- failover starts"; sudo systemctl stop postgresql; sleep 2; sudo systemctl start postgresql; echo "-- new primary is up"
+        wait $w
+      explain: "الـ 20 صف كلهم وصلوا. و `ON CONFLICT DO NOTHING` بيخلي إعادة المحاولة آمنة، زي الـ Idempotency في الـ API. الرقم العشوائي بيمنع كل السيرفرات ترجع في نفس اللحظة."
+      expect: "كام سطر retry، وبعدها `rows 20` وأطول فجوة ثانيتين أو تلاتة."
+    - do: نضف صح.
+      cmd: |
+        source ~/aws-lab/on.sh >/dev/null
+        aws rds modify-db-instance --db-instance-identifier shop --no-deletion-protection --apply-immediately --query DBInstance.DeletionProtection
+        aws rds delete-db-instance --db-instance-identifier shop --final-db-snapshot-identifier shop-last --query DBInstance.DBInstanceStatus
+        for d in shop-restored quick-test; do aws rds modify-db-instance --db-instance-identifier $d --no-deletion-protection --apply-immediately >/dev/null; aws rds delete-db-instance --db-instance-identifier $d --skip-final-snapshot --query DBInstance.DBInstanceStatus; done
+        aws rds describe-db-snapshots --query 'DBSnapshots[].DBSnapshotIdentifier' --output text
+      explain: "المهمة خرجت بـ final snapshot. والـ Snapshots لسه موجودة وبتتحاسب لحد ما تمسحها."
+      expect: "`false`، و deleting، وقايمة فيها `shop-last`."
+  verify: "اكتب خطة من 6 سطور: حد مسح جدول الساعة 10:42 واكتشفنا 11:00. هترجع إزاي من غير ما تضيع شغل آخر 18 دقيقة؟"
+  troubleshooting:
+    - p: "مش عارف توصل لـ RDS من جهازك."
+      s: "ده الصح لو هي خاصة. ادخل من خلال Session Manager port forwarding، مش بـ public access."
+    - p: "`FATAL: remaining connection slots are reserved`"
+      s: "كل نسخة تطبيق فاتحة Pool كبير. قلله أو حط RDS Proxy."
+  extra: "ضيف للمراجع: الإصدار قديم، والـ Snapshots اليدوية أقدم من 90 يوم."
+  cleanup: |
+    ```Ubuntu
+    pkill -f moto_server; sudo -u postgres dropdb shop; sudo -u postgres dropuser app; rm -r ~/cloud/rds
+    ```
+  cost: |
+    RDS من أكتر الحاجات اللي بتتنسي. بتتحاسب بالساعة طول ما هي شغالة، والتخزين والـ Snapshots لوحدهم، و Multi-AZ تقريبًا الضعف. و `stop` بيوقفها 7 أيام بالكتير وبعدها **بترجع تشتغل لوحدها**.
+
+    للمسح: `aws rds delete-db-instance ... --skip-final-snapshot`، وبعدها `aws rds delete-db-snapshot` لكل نسخة يدوية.
+mistakes:
+  - m: "Read replica كنسخة احتياطية."
+    fix: "الغلط بيوصلها. PITR هو الاحتياطي."
+  - m: "تطبيق بيفتح اتصال مرة وبيفضل عليه."
+    fix: "إعادة اتصال ومحاولة. الـ Failover هيحصل في التحديثات العادية كمان."
+  - m: "PubliclyAccessible عشان تدخل من البيت."
+    fix: "Port forwarding من خلال سيرفر أو SSM."
+summary:
+  - AWS للأجهزة والنسخ، وأنت للهيكل والدخول.
+  - Multi-AZ توفر، و Replica قراية.
+  - الرجوع بيعمل قاعدة جديدة.
+  - التطبيق لازم يعيد الاتصال.
+terms:
+  - { t: Multi-AZ, ar: "نسخة جاهزة في AZ تانية بتاخد مكان الأساسية." }
+  - { t: Read Replica, ar: "نسخة للقراية بتلحق بالأساسية." }
+  - { t: Failover, ar: "التحويل للنسخة الجاهزة لما الأساسية تقع." }
+  - { t: Endpoint, ar: "اسم DNS اللي التطبيق بيتصل بيه." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: التقارير بتبطأ الموقع. الحل؟
+    options: [Read replica للتقارير, Multi-AZ, Snapshot, Security group]
+    explain: Multi-AZ العادي مش بتقرا منه.
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: عاوز القاعدة تستحمل وقوع AZ. تفعل؟
+    options: [Multi-AZ, Read replica في نفس الـ AZ, Backup أطول, جهاز أكبر]
+    explain: التحويل أوتوماتيك وبنفس العنوان.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: عملت PITR للساعة 10:41. القاعدة القديمة حصلها إيه؟
+    options: [لسه موجودة، والراجعة بعنوان جديد, اتبدلت, اتمسحت, اتقفلت]
+    explain: وده في صالحك، تقدر تقارن وتنقل الناقص.
+  - kind: tf
+    level: 2
+    ref: 3
+    q: تقدر تفعل التشفير على RDS شغالة بضغطة.
+    answer: false
+    explain: Snapshot، نسخة مشفرة، ورجوع منها.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: استعلام بطيء على RDS. مين يصلحه؟
+    options: [أنت, دعم AWS, بيتصلح مع التحديث, Multi-AZ]
+    explain: الهيكل والـ Indexes عليك.
+  - kind: mcq
+    level: 2
+    ref: 4
+    q: 500 Lambda بتفتح اتصالات وبتخنق القاعدة. الحل؟
+    options: [RDS Proxy, Multi-AZ, Public access, Snapshot]
+    explain: بيجمعهم على عدد قليل.
+  - kind: bug
+    level: 3
+    ref: 2
+    q: الخطر في الأمر ده على الإنتاج؟
+    code: |
+      aws rds delete-db-instance --db-instance-identifier prod \
+        --skip-final-snapshot --delete-automated-backups
+    options: [مفيش أي طريقة ترجع بيها, الأمر بطيء, ناقص region, مفيش خطر]
+    explain: حتى الـ PITR بيتمسح معاها.
+  - kind: fill
+    level: 1
+    ref: 3
+    q: "الإعداد اللي بيمنع مسح القاعدة بالغلط؟"
+    accept: ["DeletionProtection", "deletion protection", "--deletion-protection"]
+    explain: لازم تشيله الأول، فبتفكر مرتين.
+exercise:
+  q: "تطبيق صغير: قاعدة 10 جيجا، 50 مستخدم، شغال في ساعات العمل بس. اختار إعدادات الإنتاج والتجربة، وليه."
+  answer: |
+    - الإنتاج: ‏`db.t4g.small`، و Multi-AZ لو توقف ساعة بيكلف أكتر من فرق السعر، ونسخ 14 يوم، ومشفرة، وخاصة، و deletion protection.
+    - التجربة: ‏`db.t4g.micro` من غير Multi-AZ، ونسخ يوم واحد، وبتتعمل من snapshot (ببيانات متخفية) وبتتمسح بعد الاستخدام.
+    - وراقب: CPUCreditBalance، و FreeStorageSpace، و DatabaseConnections.
+sources:
+  - { t: "Amazon RDS User Guide", url: "https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/" }
+  - { t: "RDS Multi-AZ deployments", url: "https://aws.amazon.com/rds/features/multi-az/" }

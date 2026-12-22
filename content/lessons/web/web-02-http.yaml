@@ -1,0 +1,290 @@
+id: web-02
+course: main
+title: الطلب والرد في HTTP بالتفصيل
+en: HTTP requests and responses
+level: beginner
+minutes: 25
+topics: [HTTP Requests and Responses]
+prereqs: [web-01]
+objectives:
+  - تقرا طلب ورد كاملين سطر سطر
+  - تستخدم Status Codes في التشخيص
+  - تفهم أهم الـ Headers والـ Cookies
+  - تتحكم في الـ Caching
+simple: |
+  جواب بالبريد. الظرف عليه العنوان والتعليمات (الـ Headers)، وجواه الورقة (الـ Body). والرد أول سطر فيه رقم بيقولك حصل إيه قبل ما تقرا الباقي.
+why: |
+  كل حاجة هتشغلها، من Nginx لـ Kubernetes Ingress، بتتكلم HTTP. اللي بيقرا الـ Headers بيحل في دقيقتين مشاكل غيره بيقعد فيها يوم.
+where: |
+  - تشخيص 502 و 504.
+  - إعدادات Cache و CDN.
+  - تسجيل الدخول والـ Sessions.
+example: |
+  نزلوا نسخة جديدة والعملاء لسه شايفين القديمة أسبوع كامل. السبب Header على `index.html`: ‏`Cache-Control: max-age=604800`. المتصفح نفذ اللي اتقاله بالظبط.
+sections:
+  - h: شكل الطلب
+    md: |
+      ```text
+      POST /api/login?lang=ar HTTP/1.1
+      Host: shop.example.com
+      Content-Type: application/json
+      Content-Length: 34
+      Cookie: theme=dark
+
+      {"user":"sara","password":"****"}
+      ```
+
+      السطر الأول: الـ Method والمسار. بعده Headers، وبعده سطر فاضي، وبعده الـ Body.
+
+      `Host` هو اللي بيخلي سيرفر واحد يخدم 100 موقع.
+  - h: شكل الرد والأكواد
+    md: |
+      ```text
+      HTTP/1.1 200 OK
+      Content-Type: application/json
+      Set-Cookie: sid=a81f; HttpOnly; Secure; SameSite=Lax
+
+      {"ok":true}
+      ```
+    diagram:
+      type: table
+      title: الأكواد اللي هتشوفها كل يوم
+      head: [الكود, معناه, تبص فين]
+      rows:
+        - ["301 / 302", "روح عنوان تاني", "Header اسمه Location"]
+        - ["304", "النسخة اللي عندك لسه صالحة", "طبيعي"]
+        - ["400", "الطلب نفسه غلط", "الـ Body والـ Headers"]
+        - ["401 / 403", "مين أنت؟ / عارفك وممنوع", "الدخول / الصلاحيات"]
+        - ["404", "مش موجود", "المسار، أو إعداد الـ Web server"]
+        - ["429", "طلبات كتير", "Rate limit"]
+        - ["500", "التطبيق وقع", "Log التطبيق"]
+        - ["502", "الـ Proxy مش عارف يكلم التطبيق", "التطبيق شغال؟ الـ Port صح؟"]
+        - ["503", "مش جاهز أو صيانة", "الـ Health checks"]
+        - ["504", "التطبيق اتأخر عن الـ Proxy", "الاستعلامات البطيئة"]
+  - h: Headers مهمة
+    md: |
+      - `Content-Type` نوع المحتوى. لو غلط، المتصفح ينزل الملف بدل ما يعرضه.
+      - `Location` العنوان الجديد في التحويل.
+      - `X-Forwarded-For` الـ IP الحقيقي للمستخدم لما فيه Proxy في النص.
+      - `Strict-Transport-Security` افتحني HTTPS بس.
+  - h: Cookies
+    md: |
+      HTTP نفسه مش بيفتكر. السيرفر بيبعت `Set-Cookie`، والمتصفح بيرجعها مع كل طلب بعد كده.
+
+      كوكي الدخول لازم يبقى فيها:
+
+      - `HttpOnly` عشان JavaScript ميقراهاش.
+      - `Secure` عشان HTTPS بس.
+      - `SameSite` عشان مواقع تانية متبعتهاش باسمك.
+  - h: Caching
+    md: |
+      - `Cache-Control: no-cache` خزن، بس اسألني كل مرة.
+      - `no-store` متخزنش أصلًا. للبيانات الحساسة.
+      - `max-age=31536000, immutable` سنة. للملفات اللي اسمها بيتغير مع المحتوى، زي `app.3f9c.js`.
+
+      القاعدة: **HTML بـ `no-cache`، والملفات اللي فيها Hash بسنة.**
+
+      و `ETag` بصمة للمحتوى. المتصفح بيبعتها، ولو متغيرتش السيرفر يرد 304 من غير Body.
+commands:
+  - c: curl -i
+    ex: curl -i localhost:8000/
+    d: "الرد كامل بالـ Headers. و `-I` للـ Headers بس."
+  - c: curl -v
+    ex: curl -v https://example.com
+    d: "الطلب اللي اتبعت (`>`) والرد (`<`)."
+  - c: curl -L
+    ex: curl -sIL http://github.com
+    d: بيمشي ورا التحويلات.
+  - c: curl -H / -d
+    ex: "curl -H 'Content-Type: application/json' -d '{\"a\":1}' localhost:8000/x"
+    d: "Header وبيانات. و `-d` بتخليه POST."
+  - c: curl -c / -b
+    ex: curl -c jar -b jar localhost:8000/me
+    d: بيحفظ الـ Cookies ويرجعها، زي المتصفح.
+lab:
+  title: معمل HTTP
+  goal: "هتشغل سيرفر صغير بيوري كل الحالات، وتجربها بـ curl: تحويل، Cookies، Cache، وأكواد الأخطاء."
+  tools: [WSL Ubuntu, curl, Python 3]
+  minutes: 25
+  steps:
+    - do: شغل سيرفر المعمل.
+      cmd: |
+        mkdir -p ~/web/http && cd ~/web/http
+        cat > lab.py <<'EOF'
+        import hashlib
+        import json
+        import secrets
+        from http.cookies import SimpleCookie
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+        SESSIONS = {}
+        PAGE = b"<h1>version 1</h1>"
+
+
+        class Lab(BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def reply(self, code, body=b"", **headers):
+                self.send_response(code)
+                for k, v in headers.items():
+                    self.send_header(k.replace("_", "-"), v)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):
+                if self.path == "/old":
+                    return self.reply(301, Location="/new")
+                if self.path == "/new":
+                    return self.reply(200, b"you arrived\n")
+                if self.path == "/page":
+                    tag = '"' + hashlib.sha1(PAGE).hexdigest()[:8] + '"'
+                    if self.headers.get("If-None-Match") == tag:
+                        return self.reply(304, ETag=tag)
+                    return self.reply(200, PAGE, ETag=tag, Cache_Control="no-cache", Content_Type="text/html")
+                if self.path == "/me":
+                    sid = SimpleCookie(self.headers.get("Cookie", "")).get("sid")
+                    user = SESSIONS.get(sid.value) if sid else None
+                    return self.reply(200, f"hello {user}\n".encode()) if user else self.reply(401, b"log in first\n")
+                self.reply(404, b"no such page\n")
+
+            def do_POST(self):
+                raw = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+                try:
+                    user = json.loads(raw)["user"]
+                except (ValueError, KeyError):
+                    return self.reply(400, b'send {"user": "..."}\n')
+                sid = secrets.token_hex(8)
+                SESSIONS[sid] = user
+                self.reply(200, b"welcome\n", Set_Cookie=f"sid={sid}; HttpOnly; SameSite=Lax")
+
+            def log_message(self, *a):
+                pass
+
+
+        ThreadingHTTPServer(("127.0.0.1", 8000), Lab).serve_forever()
+        EOF
+        python3 lab.py & sleep 1
+        curl -v localhost:8000/new 2>&1 | grep -E '^[<>]'
+      explain: "السطور اللي بـ `>` طلبك، واللي بـ `<` الرد."
+      expect: "`> GET /new HTTP/1.1` و `> Host: localhost:8000` و `< HTTP/1.1 200 OK`"
+    - do: التحويل.
+      cmd: |
+        curl -si localhost:8000/old | grep -E "HTTP|Location"
+        curl -sL localhost:8000/old
+      explain: "من غير `-L` بتاخد الـ 301 نفسه. والمتصفح بيمشي وراه لوحده."
+      expect: "`Location: /new` وبعدها `you arrived`."
+    - do: الدخول بـ Cookie.
+      cmd: |
+        curl -s -w '%{http_code}\n' localhost:8000/me
+        curl -s -w '%{http_code}\n' -d 'oops' localhost:8000/login
+        curl -si -c jar -d '{"user":"sara"}' localhost:8000/login | grep -E "Set-Cookie|welcome"
+        curl -s -b jar localhost:8000/me
+        cat jar | tail -1 | awk '{print $6}'
+      explain: "الـ Cookie هي هويتك. اللي ياخدها بقى أنت، وعشان كده HttpOnly و Secure."
+      expect: "`401` و `400` وبعدها `hello sara`."
+    - do: الـ Cache بـ ETag.
+      cmd: |
+        tag=$(curl -si localhost:8000/page | tr -d '\r' | awk '/ETag/ {print $2}'); echo "tag $tag"
+        curl -s -o /dev/null -w '%{http_code} %{size_download} bytes\n' localhost:8000/page
+        curl -s -o /dev/null -w '%{http_code} %{size_download} bytes\n' -H "If-None-Match: $tag" localhost:8000/page
+        sed -i 's/version 1/version 2/' lab.py; pkill -f lab.py; sleep 0.3; python3 lab.py & sleep 1
+        curl -s -w ' %{http_code}\n' -H "If-None-Match: $tag" localhost:8000/page
+      explain: "المحتوى اتغير، فالبصمة اتغيرت، فالسيرفر بعت الجديد على طول."
+      expect: "`200 18 bytes` وبعدها `304 0 bytes` وبعدها version 2 بـ `200`."
+    - do: وقفه وشوف الفرق.
+      cmd: |
+        curl -s -w '%{http_code}\n' localhost:8000/nope
+        pkill -f lab.py; sleep 0.3; curl -sS localhost:8000/
+      explain: 404 رد من سيرفر شغال. و Connection refused مفيش سيرفر.
+      expect: "`404` وبعدها `Failed to connect` أو `Couldn't connect`."
+  verify: "غطي عمود المعنى في جدول الأكواد وجاوب بنفسك على الـ 10."
+  troubleshooting:
+    - p: "`curl: (52) Empty reply from server`"
+      s: "البرنامج استلم الطلب ووقع قبل ما يرد. بص في الـ Log بتاعه."
+    - p: "الـ Cookie مش بترجع."
+      s: "لو فيها `Secure` وأنت على http، مش هتتبعت."
+  extra: "اعمل `curl -sI` لموقع بتحبه وفسر كل Header فيه."
+  cleanup: |
+    ```Ubuntu
+    pkill -f lab.py; rm -r ~/web/http
+    ```
+mistakes:
+  - m: "ترجع 200 وجواها `{\"error\": ...}`."
+    fix: "المراقبة هتشوف كل حاجة سليمة. استخدم 4xx أو 5xx."
+  - m: "`max-age` كبير على `index.html`."
+    fix: "`no-cache` للـ HTML، والمدة الطويلة للملفات اللي فيها Hash."
+  - m: "تعتبر 502 مشكلة في Nginx."
+    fix: "Nginx هو اللي بلغك. ابدأ بالتطبيق اللي وراه."
+summary:
+  - سطر أول، Headers، سطر فاضي، Body.
+  - "4xx من الطلب، و 5xx من السيرفر."
+  - "502 مش واصل، و 504 اتأخر."
+  - "Cookie الدخول: HttpOnly و Secure و SameSite."
+terms:
+  - { t: Header, ar: "معلومة عن الطلب أو الرد." }
+  - { t: Status Code, ar: "رقم بيلخص النتيجة." }
+  - { t: Cookie, ar: "قيمة صغيرة المتصفح بيرجعها مع كل طلب." }
+  - { t: ETag, ar: "بصمة المحتوى للتأكد إنه متغيرش." }
+quiz:
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: Nginx بيرجع 502. أول خطوة؟
+    options: [أتأكد التطبيق اللي وراه شغال وعلى الـ Port الصح, أعيد تشغيل المتصفح, أغير الشهادة, أمسح الـ Cookies]
+    explain: 502 يعني Proxy مش عارف يوصل.
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: الفرق بين 401 و 403؟
+    options: [401 مش عارفك و 403 عارفك وممنوع, نفس المعنى, 401 مؤقت و 403 دايم, 403 للصور بس]
+    explain: الأول حله دخول، والتاني صلاحية.
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: "إيه اللي بيخلي سيرفر واحد يخدم مواقع كتير على نفس الـ IP؟"
+    options: ["Header الـ Host", "الـ Body", "الـ Cookie", "رقم الـ Port دايمًا"]
+    explain: Nginx بيختار الموقع بيه.
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: بعد النشر ناس لسه شايفة القديم. الإعداد الصح للـ HTML؟
+    options: ["`Cache-Control: no-cache`", "`max-age=31536000`", "`immutable`", مفيش Headers خالص]
+    explain: بيتأكد كل مرة ويرد 304 لو متغيرش.
+  - kind: fill
+    level: 2
+    ref: 3
+    q: "الخاصية اللي بتمنع JavaScript من قراية الـ Cookie؟"
+    accept: ["HttpOnly", "http only"]
+    explain: بتقلل ضرر ثغرات XSS.
+  - kind: command
+    level: 1
+    ref: 2
+    q: "اعرض الـ Headers بس لـ `https://example.com`."
+    accept: ["curl -I https://example.com", "curl -sI https://example.com", "curl --head https://example.com"]
+    explain: الطلب بيبقى HEAD.
+  - kind: tf
+    level: 1
+    ref: 1
+    q: 304 معناها خطأ.
+    answer: false
+    explain: معناها نسختك صالحة، ووفرت تحميلها.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: التقرير الشهري بيرجع 504 بعد 60 ثانية بالظبط. الأقرب؟
+    options: [التطبيق أبطأ من مهلة الـ Proxy, التطبيق مقفول, الـ DNS غلط, المستخدم ممنوع]
+    explain: الرقم الثابت علامة على Timeout. والحل تسريع الاستعلام أو شغل في الخلفية.
+exercise:
+  q: "بـ curl بس، اعرف: `http://github.com` بيعمل كام تحويل، ولفين، وإيه الـ HSTS بتاعه؟"
+  hint: "`curl -sIL`"
+  answer: |
+    ```bash
+    curl -sIL http://github.com | grep -iE '^(HTTP|location|strict-transport)'
+    ```
+
+    تحويل واحد من http لـ https، وبعده 200، ومعاه `strict-transport-security` بمدة سنة.
+sources:
+  - { t: "MDN: HTTP", url: "https://developer.mozilla.org/en-US/docs/Web/HTTP" }
+  - { t: "MDN: HTTP caching", url: "https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/Caching" }
+  - { t: "RFC 9110", url: "https://www.rfc-editor.org/rfc/rfc9110" }

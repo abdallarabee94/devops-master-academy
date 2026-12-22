@@ -1,0 +1,271 @@
+id: cicd-02
+title: "CD: من نسخة سليمة لحد العميل"
+en: Continuous delivery and continuous deployment
+level: intermediate
+minutes: 25
+topics: [Continuous Delivery, Continuous Deployment]
+prereqs: [cicd-01, dk-11]
+objectives:
+  - تختار بين Delivery و Deployment لفريقك
+  - تبني مرة واحدة وتنقل نفس النسخة
+  - تعمل بوابات بين البيئات
+  - تفصل النشر عن الإطلاق بـ Feature flag
+simple: |
+  مصنع عصير. الـ CI بيدوق ويعبي الإزازة. الـ Delivery بيحطها على الرف جاهزة، والمدير يقول "نزل". الـ Deployment مفيش مدير: أي إزازة عدت الاختبارات بتروح للمحل على طول. في الحالتين **نفس الإزازة** اللي اتداقت، محدش بيعبي واحدة جديدة قدام الزبون.
+why: |
+  النشر الكبير كل 3 شهور مرعب لأن فيه 300 تغيير. النشر الصغير كل يوم ممل، لأن فيه 3. والممل ده هو المطلوب.
+where: |
+  - Deployment: مواقع وخدمات ويب باختبارات قوية.
+  - Delivery: بنوك، وتطبيقات موبايل، وأي حاجة محتاجة ميعاد أو موافقة.
+example: |
+  فريق اختبر Image على Staging، ونجحت. وبعدها الـ Pipeline عمل `docker build` تاني للإنتاج. في النص ساعة دي مكتبة نزل لها تحديث. اللي اتختبر مش اللي نزل، والإنتاج وقع.
+sections:
+  - h: ابني مرة واحدة
+    md: |
+      القاعدة الأهم في الدرس: **Build once, deploy many**.
+
+      - الـ Image بتتبني مرة، واسمها رقم الـ commit.
+      - نفس الـ **Digest** (‏`sha256:...`) بيعدي dev ثم staging ثم production.
+      - اللي بيتغير الإعدادات بس، من بره.
+  - h: البوابات
+    md: |
+      بين كل بيئة والتانية سؤال لازم يتجاوب:
+    diagram:
+      type: flow
+      title: الترقية
+      items:
+        - { t: Build, s: "CI أخضر" }
+        - { t: Dev, s: "Smoke test" }
+        - { t: Staging, s: "اختبار كامل وأداء" }
+        - { t: "بوابة", s: "إنسان أو أرقام" }
+        - { t: Production, s: "تدريجي ومراقبة" }
+  - h: أنهي واحد لينا؟
+    md: |
+      تقدر تروح لـ Deployment لو عندك الأربعة دول. ناقص واحد؟ خليك Delivery:
+
+      1. اختبارات بتثق فيها فعلًا.
+      2. مراقبة بتقول في دقايق إن فيه مشكلة.
+      3. رجوع أوتوماتيك أو في دقيقة.
+      4. نشر تدريجي.
+  - h: النشر مش الإطلاق
+    md: |
+      **Feature flag:** الكود الجديد ينزل مقفول، وبعدها تفتحه لـ 5% من الناس من غير نشر. فصلت القرار التقني عن قرار المنتج.
+
+      بس كل Flag دين. حط ليه تاريخ مسح.
+  - h: أرقام DORA
+    md: |
+      4 أرقام بيقيسوا أي فريق نشر:
+
+      - **Deployment frequency:** كل قد إيه بتنزلوا؟
+      - **Lead time:** من الـ commit للإنتاج كام؟
+      - **Change failure rate:** كام في المية بيبوظ؟
+      - **Time to restore:** بترجعوا في قد إيه؟
+
+      المفاجأة: الفرق الأسرع هي كمان الأقل أعطال. الصغير أأمن.
+commands:
+  - c: docker buildx imagetools create
+    ex: "docker buildx imagetools create -t registry/app:production registry/app@sha256:..."
+    d: "اسم جديد لنفس الـ Image من غير بناء ولا تنزيل."
+  - c: docker inspect --format
+    ex: "docker inspect --format '{{index .RepoDigests 0}}' app:1.2"
+    d: "الـ Digest الحقيقي."
+  - c: git log --format
+    ex: "git log --format='%h %cI %s' v1.4..v1.5"
+    d: كل اللي هينزل في النسخة دي.
+lab:
+  title: Pipeline ترقية
+  goal: "هتبني Image مرة، وتنقلها من dev لـ staging لـ production ببوابات، وتمنع أي حد يتخطى بيئة، وتحسب أرقام DORA."
+  tools: [WSL Ubuntu, Docker, Bash, Python 3]
+  minutes: 35
+  steps:
+    - do: جهز تطبيق و Registry.
+      cmd: |
+        mkdir -p ~/cicd/cd && cd ~/cicd/cd; docker run -d --name reg -p 127.0.0.1:5002:5000 registry:3 >/dev/null
+        cat > app.py <<'EOF'
+        import http.server
+        import json
+        import os
+
+        VERSION = open("/version").read().strip()
+
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                body = {"version": VERSION, "env": os.environ["APP_ENV"], "new_checkout": os.environ.get("FLAG_NEW_CHECKOUT") == "on"}
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(json.dumps(body).encode())
+
+            def log_message(self, *a):
+                pass
+
+
+        http.server.ThreadingHTTPServer(("", 8000), H).serve_forever()
+        EOF
+        printf 'FROM python:3.13-slim\nARG VERSION\nRUN echo "$VERSION" > /version\nCOPY app.py /\nUSER 1000\nCMD ["python3", "-u", "/app.py"]\n' > Dockerfile
+        for v in a1f 9c2; do docker build -q --build-arg VERSION=$v -t localhost:5002/shop:$v . >/dev/null; docker push -q localhost:5002/shop:$v; done
+      explain: "البيئة والـ Flag من بره. مفيش `if env == prod` وقت البناء."
+      expect: صورتين اترفعوا.
+    - do: اكتب سكريبت الترقية.
+      cmd: |
+        cat > promote.sh <<'EOF'
+        #!/usr/bin/env bash
+        # promote.sh <version> <dev|staging|production>
+        set -euo pipefail
+        v=$1 env=$2
+        declare -A port=([dev]=8101 [staging]=8102 [production]=8103) before=([staging]=dev [production]=staging)
+        repo=localhost:5002/shop
+        digest=$(docker buildx imagetools inspect "$repo:$v" --format '{{.Manifest.Digest}}')
+
+        # gate 1: this exact digest must already be running in the environment before
+        if prev=${before[$env]:-}; [[ -n $prev ]]; then
+          grep -q " $prev $digest ok$" history.log 2>/dev/null || { echo "refused: $v never passed $prev"; exit 1; }
+        fi
+        # gate 2: a human for production
+        [[ $env != production || ${APPROVED_BY:-} ]] || { echo "refused: production needs APPROVED_BY"; exit 1; }
+
+        docker rm -f "shop-$env" >/dev/null 2>&1 || true
+        docker run -d --name "shop-$env" -e APP_ENV="$env" -e FLAG_NEW_CHECKOUT="${FLAG:-off}" -p "127.0.0.1:${port[$env]}:8000" "$repo@$digest" >/dev/null
+        # gate 3: smoke test
+        curl -s --retry 15 --retry-connrefused --retry-all-errors --retry-delay 1 "localhost:${port[$env]}" | grep -q "\"version\": \"$v\"" || { echo "smoke test failed"; exit 1; }
+        echo "$(date -u +%FT%TZ) $v $env $digest ok" >> history.log
+        echo "$env runs $v ${digest:7:12} ${APPROVED_BY:+(approved by $APPROVED_BY)}"
+        EOF
+        chmod +x promote.sh; ./promote.sh a1f dev; ./promote.sh a1f production || true; ./promote.sh a1f staging; ./promote.sh a1f production || true
+        APPROVED_BY=sara ./promote.sh a1f production
+      explain: "النشر بالـ Digest مش بالـ Tag. حتى لو حد رفع حاجة تانية بنفس الـ Tag، اللي اتختبر هو اللي هينزل."
+      expect: "رفضين، وبعدها `production runs a1f ... approved by sara`."
+    - do: جرب حد يغش بالـ Tag.
+      cmd: |
+        ./promote.sh 9c2 dev; ./promote.sh 9c2 staging
+        tested=$(docker buildx imagetools inspect localhost:5002/shop:9c2 --format '{{.Manifest.Digest}}')
+        docker build -q --build-arg VERSION=9c2-untested -t localhost:5002/shop:9c2 . >/dev/null; docker push -q localhost:5002/shop:9c2
+        APPROVED_BY=omar ./promote.sh 9c2 production || echo "the gate held"
+        docker buildx imagetools create -t localhost:5002/shop:9c2 "localhost:5002/shop@$tested" 2>&1 | tail -1
+        APPROVED_BY=omar ./promote.sh 9c2 production
+      explain: "الـ Tag بقى بيشاور على حاجة تانية، فالـ Digest اختلف والبوابة رفضت. ورجعنا الاسم للأصل بأمر واحد من غير بناء. في الشركات فعل Immutable tags على الـ Registry."
+      expect: "`refused: 9c2 never passed staging` وبعد ما رجع الأصل نجح."
+    - do: افتح ميزة من غير نشر نسخة.
+      cmd: |
+        for p in 8101 8102 8103; do curl -s localhost:$p; echo; done
+        FLAG=on APPROVED_BY=product ./promote.sh 9c2 production; curl -s localhost:8103; echo
+      explain: "نفس الـ Digest والميزة اتفتحت. في الحقيقة الـ Flag بييجي من خدمة ويتغير من غير إعادة تشغيل."
+      expect: "`new_checkout: true` في الإنتاج، و version زي ما هي."
+    - do: احسب أرقام DORA.
+      cmd: |
+        cat > dora.py <<'EOF'
+        import datetime as dt
+
+        T = dt.datetime.fromisoformat
+        # commit time, production time, broke?, fixed at
+        deploys = [("2026-12-01T10:00", "2026-12-01T15:00", False, None), ("2026-12-02T09:00", "2026-12-04T11:00", True, "2026-12-04T11:40"),
+                   ("2026-12-07T12:00", "2026-12-07T14:30", False, None), ("2026-12-09T10:00", "2026-12-09T13:00", False, None), ("2026-12-14T16:00", "2026-12-15T10:00", False, None)]
+        lead = sorted((T(p) - T(c)).total_seconds() / 3600 for c, p, *_ in deploys)
+        bad = [d for d in deploys if d[2]]
+        days = (T(deploys[-1][1]) - T(deploys[0][1])).days or 1
+        print(f"deploys per week   {len(deploys) / days * 7:.1f}")
+        print(f"lead time (median) {lead[len(lead) // 2]:.1f} h")
+        print(f"failure rate       {len(bad) / len(deploys):.0%}")
+        print(f"restore (mean)     {sum((T(f) - T(p)).total_seconds() / 60 for _, p, _, f in bad) / len(bad):.0f} min")
+        EOF
+        python3 dora.py; cut -d' ' -f1-3,5 history.log
+      explain: "أول خطوة إنك تقيس. و history.log بتاعك فيه كل اللي محتاجه."
+      expect: "4 أرقام، وسجل النشر."
+  verify: "ضيف بوابة بتمنع الإنتاج يوم الجمعة إلا بـ `EMERGENCY=1`."
+  troubleshooting:
+    - p: "`unknown flag: --format`"
+      s: "buildx قديم. حدث Docker."
+    - p: "`port is already allocated`"
+      s: "فيه Container قديم. `docker ps` وامسحه."
+  extra: "خلي السكريبت يطبع `git log` بين النسخة اللي شغالة والنسخة اللي نازلة قبل ما يطلب الموافقة."
+  cleanup: |
+    ```Ubuntu
+    docker rm -f reg shop-dev shop-staging shop-production; docker images -q localhost:5002/shop | sort -u | xargs -r docker rmi -f; rm -rf ~/cicd/cd
+    ```
+mistakes:
+  - m: "تبني تاني لكل بيئة."
+    fix: "مرة واحدة، ورقي نفس الـ Digest."
+  - m: "Staging مختلفة عن الإنتاج."
+    fix: "نفس الـ IaC بأحجام أصغر."
+  - m: Flags من 3 سنين.
+    fix: تاريخ انتهاء وتذكرة مسح مع كل واحد.
+summary:
+  - ابني مرة وانقل الـ Digest.
+  - Delivery بضغطة، و Deployment من غيرها.
+  - البوابة سؤال ليه إجابة.
+  - قيس بأرقام DORA.
+terms:
+  - { t: Artifact, ar: "ناتج البناء اللي بيتنقل بين البيئات." }
+  - { t: Digest, ar: "بصمة محتوى الـ Image. مستحيل تتغير." }
+  - { t: Smoke Test, ar: "فحص سريع: قايمة وبترد؟" }
+  - { t: Feature Flag, ar: "مفتاح يفتح أو يقفل ميزة من غير نشر." }
+  - { t: DORA, ar: "4 أرقام لقياس سرعة وسلامة النشر." }
+quiz:
+  - kind: scenario
+    level: 1
+    ref: 0
+    q: نفس الكود اتبنى مرتين، مرة لـ staging ومرة للإنتاج. المشكلة؟
+    options: [اللي اتختبر ممكن يختلف عن اللي نزل, بياخد مساحة, مفيش, أبطأ بس]
+    explain: مكتبة أو Base image اتغيرت في النص.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: تنشر بإيه عشان تضمن إنه نفس المحتوى؟
+    options: [Digest, "latest", اسم الـ Branch, تاريخ اليوم]
+    explain: الـ Tag ممكن يتنقل.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: فريق من غير اختبارات ولا مراقبة، وعاوز Continuous Deployment. تنصحه؟
+    options: [Delivery الأول لحد ما يكمل الأساسيات, ابدأ فورًا, يلغي staging, ينشر يدوي للأبد]
+    explain: من غير مراقبة مش هيعرف إنه وقع.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: الميزة لازم تتفتح يوم الإعلان الساعة 12 بالظبط. الأنسب؟
+    options: [تنزل مقفولة وتفتح بـ Feature flag, تنشر الساعة 12, تسيبها على Branch, تدمج يومها]
+    explain: النشر حصل قبلها بهدوء.
+  - kind: mcq
+    level: 2
+    ref: 4
+    q: من لحظة الـ commit لحد ما وصل الإنتاج. الرقم ده اسمه؟
+    options: [Lead time, Restore time, Uptime, Frequency]
+    explain: واحد من أربعة DORA.
+  - kind: tf
+    level: 1
+    ref: 4
+    q: الفرق اللي بتنشر أكتر عندها أعطال أكتر دايمًا.
+    answer: false
+    explain: التغيير الصغير أسهل يتفهم ويرجع.
+  - kind: order
+    level: 1
+    ref: 1
+    q: رتب رحلة النسخة.
+    items: [Build, Dev, Staging, موافقة, Production, مراقبة]
+    explain: نفس الـ Digest في كل خطوة.
+  - kind: bug
+    level: 3
+    ref: 0
+    q: "إيه الغلط في خطوة الإنتاج؟"
+    code: |
+      deploy-prod:
+        run: |
+          docker build -t app:prod .
+          docker push app:prod
+          kubectl set image deploy/app app=app:prod
+    options: [بناء جديد و Tag ثابت بيتبدل, kubectl غلط, ناقص login, الترتيب]
+    explain: خد الـ Digest من مرحلة الـ Build.
+exercise:
+  q: "اكتب سياسة نشر من 6 سطور لفريق 5 أشخاص عنده متجر: مين يوافق، وامتى، وإيه شروط الرجوع."
+  answer: |
+    مثال:
+
+    1. أي دمج في main بينزل dev و staging لوحده.
+    2. الإنتاج: أي عضو من الفريق غير صاحب التغيير يضغط موافقة.
+    3. من الأحد للأربع، 10 الصبح لـ 4 العصر. بره كده للطوارئ بس وبيتكتب ليه.
+    4. تدريجي: ‏10% لمدة 10 دقايق، وبعدها الكل.
+    5. رجوع أوتوماتيك لو الأخطاء عدت 1% أو وقت الرد p95 عدى ثانية.
+    6. اللي نشر بيفضل موجود ساعة بعدها.
+sources:
+  - { t: "Continuous Delivery", url: "https://continuousdelivery.com/" }
+  - { t: "DORA metrics", url: "https://dora.dev/guides/dora-metrics-four-keys/" }

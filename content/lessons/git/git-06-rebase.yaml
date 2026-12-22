@@ -1,0 +1,218 @@
+id: git-06
+title: الـ Rebase، تاريخ على خط واحد
+en: Rebase
+level: intermediate
+minutes: 25
+topics: [Rebase]
+prereqs: [git-03, git-05]
+objectives:
+  - تشرح الفرق بين merge و rebase بالرسم
+  - تحدث فرعك بآخر main بـ rebase
+  - تنضف Commits قبل المراجعة بـ interactive rebase
+  - تلتزم بالقاعدة الذهبية وتعرف سببها
+simple: |
+  بدأت كتاب من الطبعة الأولى وكتبت 3 فصول. نزلت طبعة تانية معدلة. الـ **Merge** بيلزق الاتنين في بعض بورقة وصل. الـ **Rebase** بيقول: خد فصولك التلاتة واكتبهم من جديد كأنك بدأت من الطبعة التانية.
+
+  النتيجة أنضف، بس فصولك بقت نسخ جديدة مش نفس القديمة.
+why: |
+  تاريخ مليان Merge Commits مالهاش معنى صعب تتبعه. والـ Interactive Rebase بيخليك ترتب شغلك قبل ما حد يشوفه. بس نفس الأداة ممكن تضيع شغل فريق لو اتستخدمت في المكان الغلط.
+where: |
+  - تحديث فرعك قبل Pull Request.
+  - دمج 10 Commits صغيرة في 2 ليهم معنى.
+  - تصليح رسالة قديمة لسه متبعتتش.
+example: |
+  مهندس عمل rebase لفرع `develop` المشترك وبعته بـ `--force`. الصبح 4 زمايل عملوا pull ولقوا كل Commit موجود مرتين و Conflicts في كل ملف. قعدوا نص يوم يرجعوا الشغل من reflog. القاعدة بعدها بقت مكتوبة: الفرع المشترك ميتعملوش rebase.
+sections:
+  - h: Merge و Rebase
+    md: |
+      الاتنين بيوصلوا آخر main لفرعك. الفرق في شكل التاريخ.
+    diagram:
+      type: tree
+      title: قبل وبعد
+      text: |
+        before:   A---B---C          main
+                   \
+                    D---E            feature
+
+        merge:    A---B---C
+                   \       \
+                    D---E---M        feature
+
+        rebase:   A---B---C---D'---E'  feature
+  - h: بيعمل إيه بالظبط؟
+    md: |
+      بيشيل D و E على جنب، ويحط الفرع على C، ويطبقهم واحد واحد من تاني. النتيجة `D'` و `E'`: نفس التعديل بس **أرقام جديدة**، لأن الـ Hash محسوب من المحتوى والأب.
+
+      وده سبب كل المشاكل: اللي عنده D القديم مش هيعرف إن `D'` هو نفسه.
+  - h: القاعدة الذهبية
+    md: |
+      > متعملش rebase لـ Commits ناس تانية بنت عليها شغل.
+
+      فرعك لوحدك؟ براحتك. فرع مشترك؟ merge.
+
+      بعد rebase لفرع مبعوت قبل كده، الـ push العادي هيترفض. استخدم `git push --force-with-lease`، مش `--force`. الأولى بترفض لو حد تاني بعت حاجة من ورا ضهرك.
+  - h: Interactive، رتب قبل ما تعرض
+    md: |
+      `git rebase -i HEAD~4` بيفتح قايمة بآخر 4 Commits، وأنت بتكتب قدام كل واحد:
+
+      - `pick` سيبه.
+      - `reword` غير الرسالة.
+      - `squash` ادمجه في اللي فوقه، وعدل الرسالة.
+      - `fixup` ادمجه وارمي رسالته.
+      - `drop` شيله.
+
+      وتقدر تغير الترتيب بنقل السطور.
+  - h: Conflict في النص
+    md: |
+      لأن كل Commit بيتطبق لوحده، ممكن تحل نفس المكان كذا مرة.
+
+      - حل الملف، و `git add`، و `git rebase --continue`.
+      - `git rebase --skip` يعدي الـ Commit ده.
+      - `git rebase --abort` يرجع كل حاجة لقبل ما تبدأ.
+commands:
+  - c: git rebase
+    ex: git rebase main
+    d: بينقل Commits فرعك فوق آخر main.
+  - c: git rebase -i
+    ex: git rebase -i HEAD~3
+    d: قايمة تعدل فيها وتدمج وترتب.
+  - c: git commit --fixup
+    ex: git commit --fixup a1b2c3d
+    d: "Commit بيتعلم إنه تصليح لواحد قديم، و `git rebase -i --autosquash` يحطه مكانه."
+  - c: git push --force-with-lease
+    d: push بعد rebase من غير ما تمسح شغل حد.
+  - c: git pull --rebase
+    d: بيجيب شغل الفريق ويحط شغلك فوقه من غير Merge Commit.
+lab:
+  title: نضف فرعك قبل ما حد يشوفه
+  goal: هتحدث فرع بـ rebase، وتشوف الأرقام وهي بتتغير، وتجمع Commits، وتحل Conflict.
+  tools: [WSL Ubuntu]
+  minutes: 25
+  steps:
+    - do: اعمل فرع و main بيتحركوا مع بعض.
+      cmd: |
+        mkdir -p ~/rebase && cd ~/rebase && git init -q
+        echo "v1" > app.txt && git add . && git commit -qm "First version"
+        git switch -qc feature/search
+        echo "search box" > search.txt && git add . && git commit -qm "Add search box"
+        echo "wip" >> search.txt && git commit -qam "wip"
+        echo "fix typo" >> search.txt && git commit -qam "fix typo"
+        git switch -q main && echo "security fix" > sec.txt && git add . && git commit -qm "Security fix"
+        git log --oneline --graph --all
+      explain: 3 Commits في الفرع، منهم اتنين ملهمش معنى لوحدهم.
+      expect: خطين طالعين من `First version`.
+    - do: حط الفرع فوق آخر main.
+      cmd: |
+        git switch -q feature/search
+        git log --format=%h -n 1
+        git rebase main
+        git log --format=%h -n 1
+        git log --oneline --graph --all
+      explain: قارن الرقم قبل وبعد. نفس التعديل، رقم جديد.
+      expect: "رقمين مختلفين، و `Successfully rebased`، وخط واحد مستقيم."
+    - do: اجمع الـ 3 في واحد.
+      cmd: |
+        GIT_SEQUENCE_EDITOR="sed -i '2,3s/^pick/fixup/'" git rebase -i HEAD~3
+        git log --oneline
+        cat search.txt
+      explain: "لما تكتبها بنفسك هتفتح قايمة في nano. هنا خلينا `sed` يغير السطر 2 و 3 من pick لـ fixup عشان الأمر يتنسخ."
+      expect: "3 سطور بس، و `Add search box` فيه كل المحتوى."
+    - do: اعمل Conflict أثناء rebase.
+      cmd: |
+        git switch -q main && echo "v2 from main" > app.txt && git commit -qam "Version 2"
+        git switch -q feature/search && echo "v2 from search" > app.txt && git commit -qam "Use search in the app"
+        git rebase main 2>&1 | grep CONFLICT
+        git status | head -n 3
+      explain: "الـ rebase وقف في النص ومستنيك."
+      expect: "`CONFLICT (content): Merge conflict in app.txt` و `interactive rebase in progress`."
+    - do: حله وكمل.
+      cmd: |
+        echo "v2 with search" > app.txt
+        git add app.txt
+        GIT_EDITOR=true git rebase --continue
+        git log --oneline --graph --all; cat app.txt
+      explain: "`GIT_EDITOR=true` بتقبل نفس الرسالة من غير ما تفتح محرر."
+      expect: "`Successfully rebased`، وخط واحد، وفرع البحث فوق main."
+  verify: "شغل `git reflog | head`. فرعك القديم قبل الـ rebase لسه موجود هناك. اكتب الأمر اللي يرجعك ليه لو ندمت."
+  troubleshooting:
+    - p: "فتح محرر ومش عارف تطلع."
+      s: "nano: Ctrl+O و Enter و Ctrl+X. ولو vim: اكتب `:q!` و Enter. وبعدها `git rebase --abort`."
+    - p: "`! [rejected] (non-fast-forward)` بعد rebase."
+      s: "طبيعي لأن الأرقام اتغيرت. لو الفرع بتاعك لوحدك: `git push --force-with-lease`."
+  extra: "اعمل 4 Commits وغير ترتيبهم، وامسح واحد بـ drop."
+  cleanup: |
+    ```Ubuntu
+    rm -rf ~/rebase
+    ```
+mistakes:
+  - m: "Rebase لـ main أو أي فرع مشترك."
+    fix: "على المشترك استخدم merge. ولو حصلت، ارجع بـ reflog قبل ما حد يعمل pull."
+  - m: "`git push --force`."
+    fix: "`--force-with-lease` دايمًا، واحمي main من الـ force push في إعدادات GitHub."
+summary:
+  - الـ Rebase بيعيد تطبيق شغلك فوق أحدث نسخة.
+  - الأرقام بتتغير، فمتستخدمهوش على شغل مشترك.
+  - "`rebase -i` بينضف قبل المراجعة."
+  - "`--abort` و `reflog` بيرجعوك لو اتلخبطت."
+terms:
+  - { t: Rebase, ar: "نقل Commits لأصل جديد." }
+  - { t: Squash, ar: "دمج كذا Commit في واحد." }
+  - { t: Force-with-lease, ar: "push بالإجبار بس لو محدش بعت بعدك." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: الفرق الأساسي بين merge و rebase؟
+    options: ["merge بيجمع الخطين بـ Commit، و rebase بيخليهم خط واحد", "rebase أسرع", "merge للـ Windows", مفيش فرق]
+    explain: والمحتوى النهائي غالبًا واحد.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: "5 أشخاص شغالين على `develop`. تعمله rebase؟"
+    options: [لأ، ده فرع مشترك, أيوه دايمًا, أيوه بـ force, أيوه يوم الجمعة]
+    explain: كل اللي عنده النسخة القديمة هيتلخبط.
+  - kind: tf
+    level: 1
+    ref: 1
+    q: "بعد rebase الـ Commit بياخد Hash جديد حتى لو التعديل هو هو."
+    answer: true
+    explain: لأن الأب اتغير.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: "عاوز تدمج Commit في اللي قبله وترمي رسالته. تكتب إيه في القايمة؟"
+    options: [fixup, squash, drop, reword]
+    explain: squash بيسألك عن الرسالة.
+  - kind: command
+    level: 1
+    ref: 1
+    q: أنت على فرع الميزة. اكتب أمر يحط شغلك فوق آخر main.
+    accept: ["git rebase main", "git rebase origin/main"]
+    explain: "وبعد `git fetch` يبقى `origin/main` أحدث."
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: "بعد rebase لفرعك، الـ push اترفض. الأمر الآمن؟"
+    options: ["`git push --force-with-lease`", "`git push --force`", "`git pull` وبعدها push", تمسح الفرع]
+    explain: الـ pull هنا هيرجع القديم فوق الجديد ويكرر كل حاجة.
+  - kind: mcq
+    level: 2
+    ref: 4
+    q: حليت الـ Conflict وعملت add أثناء rebase. اللي بعده؟
+    options: ["`git rebase --continue`", "`git commit`", "`git merge`", "`git push`"]
+    explain: عشان يكمل باقي الـ Commits.
+  - kind: order
+    level: 2
+    ref: 3
+    q: رتب تجهيز فرع للمراجعة.
+    items: [git fetch, "git rebase origin/main", شغل الاختبارات, "git push --force-with-lease"]
+    explain: الاختبارات بعد الـ rebase لأن الكود اتغير تحتك.
+exercise:
+  q: "فريقك بيسأل: نستخدم merge ولا rebase؟ اكتب سياسة من 4 سطور تنفع لفريق من 6."
+  answer: |
+    1. كل واحد يحدث فرعه الشخصي بـ `git pull --rebase origin main`.
+    2. ينضف بـ `rebase -i` قبل ما يفتح الـ Pull Request، وبعد ما المراجعة تبدأ يضيف Commits عادية عشان المراجع يشوف الجديد.
+    3. الدخول لـ main بـ **Squash and merge** من GitHub، فكل ميزة Commit واحد يترجع بسهولة.
+    4. main محمي: ممنوع push مباشر وممنوع force.
+sources:
+  - { t: "Pro Git: Rebasing", url: "https://git-scm.com/book/en/v2/Git-Branching-Rebasing" }

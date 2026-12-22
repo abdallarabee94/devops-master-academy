@@ -1,0 +1,276 @@
+id: lx-11
+title: الـ Services و systemd
+en: Services and systemd
+level: intermediate
+minutes: 30
+topics: [Services, systemd]
+objectives:
+  - تشغل وتوقف وتفعل أي خدمة
+  - تكتب ملف خدمة لتطبيقك وتخليه يقوم لوحده
+  - تفرق بين enable و start وبين reload و restart
+  - تشخص خدمة مش راضية تقوم
+simple: |
+  **systemd** مدير الوردية في السيرفر. أول ما الجهاز يقوم بيصحي كل موظف في دوره، ولو واحد وقع يقومه تاني، ويكتب في الدفتر كل اللي حصل.
+
+  أنت بتكلمه بأمر واحد: **systemctl**.
+why: |
+  لو شغلت تطبيقك من الـ Terminal هيموت لما تقفلها، ومش هيقوم بعد إعادة التشغيل. لما تعمله خدمة، بيقوم مع الجهاز، ولو وقع الساعة 4 الفجر بيرجع لوحده قبل ما حد يصحيك.
+where: |
+  - أي برنامج دايم على السيرفر: Nginx و Docker و PostgreSQL وتطبيقاتكم.
+  - مهام مجدولة بـ systemd timers.
+example: |
+  تطبيق Python كان بيقع مرة كل كام يوم بسبب خطأ نادر. الفريق حط `Restart=on-failure` في ملف الخدمة، فالوقوع بقى ثانيتين بدل ساعات، وده اداهم وقت يصلحوا الخطأ الأصلي على رواقة.
+sections:
+  - h: الأوامر الأساسية
+    md: |
+      - `systemctl status nginx` الحالة وآخر سطور من السجل.
+      - `sudo systemctl start` أو `stop` دلوقتي.
+      - `sudo systemctl restart` وقف وشغل. فيه انقطاع لحظة.
+      - `sudo systemctl reload` اقرا الإعدادات من غير ما تقف، لو الخدمة بتدعمه.
+      - `sudo systemctl enable` قوم مع الجهاز.
+      - `sudo systemctl enable --now` الاتنين مع بعض.
+
+      > `start` و `enable` حاجتين منفصلتين. خدمة ممكن تبقى شغالة دلوقتي ومش هتقوم بعد الـ Restart، ودي مفاجأة بتحصل في أسوأ وقت.
+  - h: ملف الخدمة
+    md: |
+      ملفات الحزم في `/usr/lib/systemd/system`، وملفاتك أنت في `/etc/systemd/system`.
+
+      ```ini
+      [Unit]
+      Description=My web app
+      After=network.target
+
+      [Service]
+      User=myapp
+      WorkingDirectory=/opt/myapp
+      ExecStart=/usr/bin/python3 -m http.server 9000
+      Restart=on-failure
+      RestartSec=3
+
+      [Install]
+      WantedBy=multi-user.target
+      ```
+
+      - `After` الترتيب: قوم بعد الشبكة.
+      - `User` متشغلوش كـ root.
+      - `ExecStart` لازم **مسار كامل**، ومفيهوش `&` ولا `|` لأنه مش Shell.
+      - `Restart=on-failure` قومه لو وقع بخطأ.
+      - `WantedBy` بيقول `enable` يربطه بأنهي مرحلة إقلاع.
+
+      بعد أي تعديل في الملف لازم `sudo systemctl daemon-reload`.
+  - h: خدمة مش راضية تقوم
+    md: |
+      امشي بالترتيب:
+
+      1. `systemctl status app` اقرا سطر `Main PID` والكود، زي `code=exited, status=203/EXEC`.
+      2. `journalctl -u app -n 50` رسايل البرنامج نفسه.
+      3. جرب أمر `ExecStart` بإيدك وبنفس المستخدم: `sudo -u myapp ...`.
+    diagram:
+      type: table
+      title: أكواد هتقابلها
+      head: [الكود, المعنى الغالب]
+      rows:
+        - [203/EXEC, المسار غلط أو الملف مش قابل للتشغيل]
+        - [217/USER, المستخدم مش موجود]
+        - [200/CHDIR, WorkingDirectory مش موجود]
+        - [1/FAILURE, البرنامج نفسه طلع خطأ فاقرا السجل]
+  - h: تعديل خدمة جاية من حزمة
+    md: |
+      متعدلش الملف الأصلي لأن التحديث هيرجعه. استخدم `sudo systemctl edit nginx`، بيعمل ملف إضافي صغير فيه السطور اللي عاوز تغيرها بس.
+
+      و `systemctl cat nginx` بيعرض الملف الأصلي ومعاه كل التعديلات.
+
+      في systemd فيه أنواع تانية غير `.service`: `.timer` للمواعيد، و `.mount` للتركيب، و `.target` مجموعات زي `multi-user.target`.
+commands:
+  - c: systemctl status
+    ex: systemctl status ssh
+    d: حالة الخدمة وعملياتها وآخر سطور سجلها.
+  - c: systemctl enable --now
+    ex: sudo systemctl enable --now nginx
+    d: شغلها دلوقتي وخليها تقوم مع الجهاز.
+  - c: systemctl daemon-reload
+    ex: sudo systemctl daemon-reload
+    d: خلي systemd يقرا ملفات الخدمات من جديد بعد التعديل.
+  - c: systemctl --failed
+    d: كل الخدمات الواقعة. أول أمر بعد أي إعادة تشغيل.
+  - c: systemctl cat
+    ex: systemctl cat cron
+    d: بيعرض ملف الخدمة الفعلي ومكانه.
+lab:
+  title: حول تطبيقك لخدمة بتقوم لوحدها
+  goal: هتعمل خدمة حقيقية بمستخدم خاص، وتقتلها وتشوفها بترجع، وتكسرها وتشخصها.
+  tools: [WSL Ubuntu مع systemd]
+  minutes: 30
+  steps:
+    - do: جهز المستخدم والملفات.
+      cmd: |
+        sudo useradd --system --no-create-home --shell /usr/sbin/nologin myapp
+        sudo mkdir -p /opt/myapp
+        echo "<h1>Service works</h1>" | sudo tee /opt/myapp/index.html
+        sudo chown -R myapp:myapp /opt/myapp
+      explain: مستخدم مينفعش يدخل، ومجلد ملكه.
+    - do: اكتب ملف الخدمة.
+      cmd: |
+        sudo tee /etc/systemd/system/myapp.service > /dev/null <<'EOF'
+        [Unit]
+        Description=My first service
+        After=network.target
+
+        [Service]
+        User=myapp
+        WorkingDirectory=/opt/myapp
+        ExecStart=/usr/bin/python3 -m http.server 9000
+        Restart=on-failure
+        RestartSec=2
+
+        [Install]
+        WantedBy=multi-user.target
+        EOF
+      explain: "`sudo tee` عشان الكتابة في `/etc`. و `> /dev/null` عشان ميكررش النص على الشاشة."
+    - do: عرف systemd بالملف وشغل الخدمة.
+      cmd: |
+        sudo systemctl daemon-reload
+        sudo systemctl enable --now myapp
+        sleep 1
+        systemctl is-active myapp
+        curl -s http://localhost:9000
+      explain: "`enable --now` بتشغلها وتربطها بالإقلاع."
+      expect: "`active`، وبعدها `<h1>Service works</h1>`."
+    - do: اقتلها بعنف وشوفها بترجع.
+      cmd: |
+        systemctl show -p MainPID myapp
+        sudo systemctl kill -s SIGKILL myapp
+        sleep 4
+        systemctl show -p MainPID -p NRestarts myapp
+      explain: "`show -p` بتعرض خاصية واحدة. NRestarts عدد المرات اللي systemd قومها فيها."
+      expect: رقم PID مختلف و `NRestarts=1`.
+    - do: اكسرها بقصد بمسار غلط.
+      cmd: |
+        sudo sed -i 's|/usr/bin/python3|/usr/bin/python9|' /etc/systemd/system/myapp.service
+        sudo systemctl daemon-reload
+        sudo systemctl restart myapp
+        sleep 1
+        systemctl status myapp --no-pager | head -n 8
+      explain: "`--no-pager` عشان ميفتحش شاشة less."
+      expect: "`status=203/EXEC` أو `activating (auto-restart)`."
+    - do: صلحها واتأكد.
+      cmd: |
+        sudo sed -i 's|/usr/bin/python9|/usr/bin/python3|' /etc/systemd/system/myapp.service
+        sudo systemctl daemon-reload
+        sudo systemctl reset-failed myapp
+        sudo systemctl restart myapp
+        sleep 1
+        systemctl is-active myapp
+      explain: "`reset-failed` بتصفر عداد الفشل، لأن systemd بيبطل يحاول بعد فشل كتير ورا بعض."
+      expect: "`active`"
+  verify: "الخدمة شغالة بمستخدم myapp (شوف `ps -o user,cmd -C python3`)، وبترجع لوحدها. ولو شفت 203/EXEC هتعرف تبص فين."
+  troubleshooting:
+    - p: "`System has not been booted with systemd`"
+      s: "فعل systemd في WSL زي ما شرحنا في درس التسطيب."
+    - p: "`Unit myapp.service not found`"
+      s: "نسيت `daemon-reload`، أو الاسم أو المكان غلط."
+  cleanup: |
+    ```Ubuntu
+    sudo systemctl disable --now myapp
+    sudo rm /etc/systemd/system/myapp.service
+    sudo systemctl daemon-reload
+    sudo rm -r /opt/myapp
+    sudo userdel myapp
+    ```
+  extra: "ضيف في `[Service]` السطر `MemoryMax=50M`، وأعد التشغيل، وشوف الحد في `systemctl status`."
+mistakes:
+  - m: "تعمل `start` وتنسى `enable`."
+    fix: "`enable --now` بتعمل الاتنين. وبعد الصيانة شوف `systemctl is-enabled`."
+  - m: "تعدل ملف الخدمة ومتعملش `daemon-reload`."
+    fix: systemd شغال بالنسخة القديمة لحد ما تقوله يقرا من جديد.
+summary:
+  - "`start` دلوقتي، و `enable` مع الإقلاع."
+  - "ملفاتك في `/etc/systemd/system`، وبعد التعديل `daemon-reload`."
+  - "`Restart=on-failure` بيقوم الخدمة لوحدها."
+  - "التشخيص: `status`، وبعده `journalctl -u`، وبعده تجربة الأمر بإيدك."
+terms:
+  - { t: Unit, ar: "أي حاجة systemd بيديرها، زي خدمة أو مؤقت." }
+  - { t: Target, ar: "مجموعة وحدات بتمثل مرحلة، زي multi-user." }
+  - { t: Reload, ar: "قراية الإعدادات من غير إيقاف الخدمة." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: خدمة شغالة، وبعد Restart للسيرفر مقامتش. ناقصها إيه؟
+    options: ["`systemctl enable`", "`systemctl start`", "`systemctl status`", "`chmod +x`"]
+    explain: start بتشغلها للجلسة دي بس.
+  - kind: command
+    level: 1
+    ref: 0
+    q: "اكتب أمر واحد يشغل `docker` دلوقتي ويخليه يقوم مع الجهاز."
+    accept: ["sudo systemctl enable --now docker", "systemctl enable --now docker", "sudo systemctl enable docker --now", "sudo systemctl enable --now docker.service"]
+    explain: "`--now` بتضيف start."
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: "`status=203/EXEC` معناها غالبًا إيه؟"
+    options: [مسار ExecStart غلط أو مش قابل للتشغيل, الـ RAM خلصت, البورت محجوز, المستخدم معندوش باسورد]
+    explain: systemd مقدرش يشغل الملف أصلًا.
+  - kind: bug
+    level: 2
+    ref: 1
+    q: فين الغلط في السطر ده؟
+    code: ExecStart=python3 app.py > app.log &
+    options:
+      - "محتاج مسار كامل ومن غير `>` ولا `&`"
+      - لازم `sudo` في الأول
+      - "`app.py` لازم يبقى `.sh`"
+      - مفيش غلط
+    explain: "ExecStart مش Shell. الـ Log بيروح للـ Journal لوحده، و systemd هو اللي بيدير الخلفية."
+  - kind: order
+    level: 2
+    ref: 1
+    q: رتب خطوات إضافة خدمة جديدة.
+    items: ["كتابة الملف في `/etc/systemd/system`", "`daemon-reload`", "`enable --now`", "`status` للتأكد"]
+    explain: من غير daemon-reload مش هيشوف الملف.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: عدلت إعدادات Nginx ومش عاوز تقطع الاتصالات الحالية.
+    options: ["`sudo systemctl reload nginx`", "`sudo systemctl restart nginx`", "`sudo reboot`", "`sudo systemctl stop nginx`"]
+    explain: "وقبلها `sudo nginx -t` عشان تتأكد إن الإعدادات سليمة."
+  - kind: tf
+    level: 2
+    ref: 3
+    q: "أحسن طريقة لتغيير خدمة جاية من apt إنك تعدل ملفها في `/usr/lib/systemd/system`."
+    answer: false
+    explain: "التحديث هيمسح تعديلك. استخدم `systemctl edit`."
+  - kind: scenario
+    level: 3
+    ref: 2
+    q: "الخدمة بتقع بـ `1/FAILURE`، ولو شغلت نفس الأمر بإيدك بيشتغل. إيه أول احتمال؟"
+    options:
+      - المستخدم أو المجلد أو متغيرات البيئة مختلفة
+      - systemd فيه عطل
+      - الأمر محتاج نت أسرع
+      - لازم تعيد تسطيب Python
+    explain: "الخدمة بتشتغل بـ User و WorkingDirectory مختلفين ومن غير `.bashrc`. جرب بـ `sudo -u myapp`."
+exercise:
+  q: "اكتب ملف خدمة لسكريبت `/opt/sync/sync.sh` يشتغل بمستخدم `sync-user`، ويرجع بعد 10 ثواني لو وقع، وياخد متغير `API_URL` من ملف `/etc/sync.env`."
+  hint: "الخاصية اسمها `EnvironmentFile`."
+  answer: |
+    ```ini
+    [Unit]
+    Description=Sync job
+    After=network-online.target
+    Wants=network-online.target
+
+    [Service]
+    User=sync-user
+    EnvironmentFile=/etc/sync.env
+    ExecStart=/opt/sync/sync.sh
+    Restart=on-failure
+    RestartSec=10
+
+    [Install]
+    WantedBy=multi-user.target
+    ```
+
+    وملف `/etc/sync.env` صلاحياته 600 لو فيه أسرار.
+sources:
+  - { t: "systemd.service (Ubuntu Manpages)", url: "https://manpages.ubuntu.com/manpages/noble/en/man5/systemd.service.5.html" }

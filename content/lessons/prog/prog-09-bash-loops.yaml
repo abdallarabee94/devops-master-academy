@@ -1,0 +1,262 @@
+id: prog-09
+course: bash
+title: الـ Loops والـ Functions في Bash
+en: Loops and functions in Bash
+level: intermediate
+minutes: 25
+topics: [Loops, Functions]
+prereqs: [prog-08]
+objectives:
+  - تلف على ملفات وسطور من غير ما المسافات توقعك
+  - تكتب Functions بترجع قيمة وحالة
+  - تنظف وراك بـ trap
+  - تشغل شغل على التوازي
+simple: |
+  الـ Loop بتمر على الطابور واحد واحد. والـ Function اسم بتديه لشغلانة عشان متشرحهاش كل مرة. والـ trap زي "وأنت خارج اقفل النور"، بيتنفذ مهما خرجت إزاي.
+why: |
+  أغلب سكريبتات Bash اللي بتبوظ، بتبوظ في Loop على أسماء ملفات. الطريقة الصح مش أصعب، بس محدش قالهالك.
+where: |
+  - المرور على سيرفرات أو Containers أو ملفات.
+  - مكتبة Functions مشتركة بين سكريبتات الفريق.
+  - تنضيف الملفات المؤقتة.
+example: |
+  سكريبت فحص 60 سيرفر واحد ورا التاني، وكل واحد 5 ثواني. 5 دقايق في كل تشغيل. اتغير لـ 10 مع بعض، وبقى نص دقيقة، والتعديل كان في سطر واحد.
+sections:
+  - h: for
+    md: |
+      ```bash
+      for host in web01 web02 db01; do echo "$host"; done
+      for f in /etc/*.conf; do echo "${f##*/}"; done
+      for i in {1..5}; do echo "try $i"; done
+      ```
+
+      لما تلف على ملفات استخدم الـ glob مباشرة `*.log`. **متكتبش** `for f in $(ls)`، لأنها بتقسم على المسافات.
+
+      ولو مفيش ملفات، `*.log` بتفضل نص زي ما هي. الحل `shopt -s nullglob`.
+  - h: قراية ملف سطر سطر
+    md: |
+      ```bash
+      while IFS= read -r line; do
+        echo "[$line]"
+      done < servers.txt
+      ```
+
+      - `IFS=` متقصش المسافات اللي في الأول.
+      - `-r` متلعبش في `\`.
+      - لو سطور الملف أعمدة: `while read -r name ip role; do`.
+
+      > لو جوه الـ Loop فيه `ssh`، هياكل باقي الملف. استخدم `ssh -n`.
+  - h: Arrays
+    md: |
+      ```bash
+      hosts=(web01 "db main")
+      hosts+=(cache01)
+      echo "${hosts[0]} of ${#hosts[@]}"
+      for h in "${hosts[@]}"; do echo "$h"; done
+      ```
+
+      و Associative Array زي dict: `declare -A port=([web]=80 [db]=5432)`.
+  - h: Functions
+    md: |
+      ```bash
+      log()  { echo "$(date +%T) $*" >&2; }
+      size() { local file="$1"; stat -c %s "$file"; }
+
+      bytes=$(size /etc/hosts)
+      ```
+
+      - المدخلات `$1` و `$2` زي السكريبت.
+      - `local` عشان المتغير ميأثرش بره.
+      - القيمة بتطلع بـ `echo` وتتاخد بـ `$( )`. و `return` للحالة بس، رقم من 0 لـ 255.
+      - الرسايل على stderr عشان متختلطش بالقيمة.
+  - h: trap والتوازي
+    md: |
+      ```bash
+      tmp=$(mktemp -d)
+      trap 'rm -rf "$tmp"' EXIT
+      ```
+
+      الفولدر المؤقت هيتمسح لو خلص أو وقع أو عملت Ctrl+C.
+
+      والتوازي: `&` في آخر الأمر بيشغله في الخلفية، و `wait` بتستنى. وللتحكم في العدد: `xargs -P 10`.
+commands:
+  - c: while read -r
+    ex: "while IFS=, read -r name ip; do echo \"$name\"; done < hosts.csv"
+    d: "بيقرا ملف سطر سطر، و `IFS=,` بتقسم على الفاصلة."
+  - c: trap
+    ex: "trap 'echo cleaning' EXIT"
+    d: بينفذ أمر لما السكريبت يخرج أو يستقبل إشارة.
+  - c: mktemp
+    ex: tmp=$(mktemp -d)
+    d: بيعمل ملف أو فولدر مؤقت باسم فريد.
+  - c: xargs -P
+    ex: "cat hosts.txt | xargs -P 10 -I{} ./check.sh {}"
+    d: بيشغل الأمر لكل سطر، وبحد أقصى 10 مع بعض.
+  - c: wait
+    ex: "job1 & job2 & wait"
+    d: بيستنى كل اللي في الخلفية يخلص.
+lab:
+  title: فاحص خدمات سريع
+  goal: هتقرا قايمة خدمات من ملف، وتفحصهم واحد واحد وبعدها على التوازي، وتقارن الوقت.
+  tools: [WSL Ubuntu]
+  minutes: 25
+  steps:
+    - do: شوف الفرق بين اللف الغلط واللف الصح.
+      cmd: |
+        mkdir -p ~/sh/loop && cd ~/sh/loop && touch a.log "b c.log"
+        echo "wrong:"; for f in $(ls *.log); do echo "  [$f]"; done
+        echo "right:"; for f in *.log; do echo "  [$f]"; done
+      explain: ملفين بس، والطريقة الأولى شافتهم 3.
+      expect: "الغلط 3 سطور، والصح 2."
+    - do: اعمل ملف الخدمات وفيه تعليق وسطر فاضي.
+      cmd: |
+        cat > services.txt <<'EOF'
+        # name host port
+        shop 127.0.0.1 8101
+        api 127.0.0.1 8102
+
+        ghost 127.0.0.1 8109
+        EOF
+        for p in 8101 8102; do timeout 40 python3 -m http.server $p >/dev/null 2>&1 & done
+        sleep 1; echo ready
+      explain: خدمتين شغالين لـ 40 ثانية، والتالتة مش موجودة.
+      expect: "`ready`"
+    - do: اكتب الفاحص بـ Functions و trap.
+      cmd: |
+        cat > check.sh <<'EOF'
+        #!/usr/bin/env bash
+        set -euo pipefail
+        file="${1:-services.txt}"
+        tmp=$(mktemp -d)
+        trap 'rm -rf "$tmp"; echo "cleaned up" >&2' EXIT
+
+        log() { echo "$(date +%T) $*" >&2; }
+
+        probe() {                      # probe NAME HOST PORT -> one line on stdout
+          local name="$1" host="$2" port="$3" code
+          sleep 1                      # pretend the network is slow
+          code=$(curl -s -o /dev/null -m 3 -w '%{http_code}' "http://$host:$port/" || true)
+          if [[ "$code" == 200 ]]; then echo "$name ok"; else echo "$name DOWN ($code)"; fi
+        }
+
+        log "checking"
+        while read -r name host port; do
+          [[ -z "$name" || "$name" == \#* ]] && continue
+          probe "$name" "$host" "$port" > "$tmp/$name" &
+          if [[ -n "${SERIAL:-}" ]]; then wait; fi
+        done < "$file"
+        wait
+        cat "$tmp"/*
+        if grep -q DOWN "$tmp"/*; then exit 1; fi
+        EOF
+        chmod +x check.sh && bash -n check.sh && echo ok
+      explain: "كل فحص بيكتب في ملف لوحده عشان المخرجات متتداخلش. و `SERIAL=1` بتخليهم واحد ورا التاني للمقارنة."
+      expect: "`ok`"
+    - do: قارن الوقت.
+      cmd: |
+        time SERIAL=1 ./check.sh || echo "exit $?"
+        time ./check.sh || echo "exit $?"
+      explain: "3 فحوصات كل واحد ثانية."
+      expect: "حوالي 3 ثواني وبعدها حوالي ثانية. و `ghost DOWN (000)` و `exit 1` و `cleaned up`."
+  verify: "ضيف 10 سطور للملف. الوقت زاد قد إيه في الطريقتين؟ واعمل Ctrl+C في نصه واتأكد إن `cleaned up` ظهرت."
+  troubleshooting:
+    - p: "متغير بيتغير جوه `cat f | while read` وبره بيرجع زي ما كان."
+      s: "الـ Pipe بتشغل الـ Loop في Shell تاني. استخدم `done < file`."
+    - p: "`syntax error near unexpected token 'done'`"
+      s: "ناقص `do` أو `;`. شغل shellcheck."
+  extra: "حدد التوازي بـ 5 في نفس الوقت: اعمل الفحص سكريبت لوحده واستخدم `xargs -P 5`."
+  cleanup: |
+    ```Ubuntu
+    rm -rf ~/sh/loop
+    ```
+mistakes:
+  - m: "`for line in $(cat file)`"
+    fix: "بتلف على الكلمات مش السطور. استخدم `while IFS= read -r`."
+  - m: "300 عملية في الخلفية مرة واحدة."
+    fix: "هتخنق الجهاز أو السيرفر. حدد العدد بـ `xargs -P`."
+summary:
+  - "glob للملفات و `while read` للسطور."
+  - "القيمة بـ echo والحالة بـ return."
+  - "`trap ... EXIT` بينضف مهما حصل."
+  - "`&` و `wait` بيقصروا الوقت."
+terms:
+  - { t: Glob, ar: "نمط أسماء ملفات زي *.log." }
+  - { t: IFS, ar: "الحروف اللي Bash بيقسم عندها." }
+  - { t: Subshell, ar: "نسخة Bash فرعية، وتغييراتها مش بترجع." }
+  - { t: trap, ar: "أمر بيتنفذ وقت الخروج أو الإشارة." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: أصح طريقة تلف على ملفات log؟
+    options: ["`for f in *.log`", "`for f in $(ls)`", "`for f in $(cat *.log)`", "`for f in ls *.log`"]
+    explain: الـ glob بيحافظ على المسافات في الأسماء.
+  - kind: bug
+    level: 3
+    ref: 1
+    q: "`count` بتطبع 0. ليه؟"
+    code: |
+      count=0
+      cat hosts.txt | while read -r h; do
+        count=$((count + 1))
+      done
+      echo "$count"
+    options: [الـ Loop في Subshell بسبب الـ Pipe, "`$(( ))` غلط", read محتاجة sudo, الملف فاضي أكيد]
+    explain: "`done < hosts.txt` بتحلها."
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: Function في Bash ترجع نص إزاي؟
+    options: ["تطبعه بـ echo وتاخده بـ `$( )`", "`return \"text\"`", "`exit text`", مينفعش]
+    explain: return لأرقام 0 لـ 255 بس.
+  - kind: tf
+    level: 1
+    ref: 4
+    q: "الـ trap على EXIT بيشتغل حتى لو السكريبت وقع بـ set -e."
+    answer: true
+    explain: وكمان مع Ctrl+C.
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: 200 سيرفر وعاوز تفحصهم بسرعة من غير ما تخنق الجهاز؟
+    options: ["`xargs -P 20`", واحد ورا التاني, 200 بـ & مرة واحدة, sleep بين كل واحد]
+    explain: توازي بحد أقصى.
+  - kind: code
+    level: 2
+    ref: 2
+    q: هيطبع إيه؟
+    code: |
+      a=(x "y z")
+      a+=(w)
+      echo "${#a[@]}"
+    options: ["3", "4", "2", "x"]
+    explain: "\"y z\" عنصر واحد."
+  - kind: fill
+    level: 1
+    ref: 3
+    q: "الكلمة اللي بتخلي المتغير محصور جوه الـ Function؟"
+    accept: ["local"]
+    explain: من غيرها المتغير Global.
+  - kind: scenario
+    level: 3
+    ref: 1
+    q: "Loop بتقرا سيرفرات من ملف وبتعمل ssh، وبتقف بعد أول واحد. ليه؟"
+    options: [ssh قرا باقي الملف من stdin, الملف فيه سطر واحد, ssh بيقفل bash, ناقص sudo]
+    explain: "استخدم `ssh -n`."
+exercise:
+  q: "اكتب `biggest DIR N` بتطبع أكبر N ملف في الفولدر بأحجامهم، والمسافات في الأسماء متوقعهاش."
+  hint: "`find -printf '%s\\t%p\\n'`"
+  answer: |
+    ```bash
+    biggest() {
+      local dir="${1:-.}" n="${2:-5}" size path
+      find "$dir" -type f -printf '%s\t%p\n' | sort -rn | head -n "$n" |
+        while IFS=$'\t' read -r size path; do
+          printf '%8s  %s\n' "$(numfmt --to=iec "$size")" "$path"
+        done
+    }
+    biggest /var/log 5
+    ```
+sources:
+  - { t: "Bash: Looping Constructs", url: "https://www.gnu.org/software/bash/manual/bash.html#Looping-Constructs" }
+  - { t: "BashFAQ/001: reading a file line by line", url: "https://mywiki.wooledge.org/BashFAQ/001" }

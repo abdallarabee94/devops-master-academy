@@ -1,0 +1,250 @@
+id: cloud-04
+course: aws
+title: أساسيات AWS، والحساب الآمن
+en: AWS fundamentals, regions and availability zones
+level: beginner
+minutes: 25
+topics: [AWS Fundamentals, AWS Regions, Availability Zones]
+prereqs: [cloud-03]
+objectives:
+  - تعرف الخدمات اللي بتتكرر في كل مشروع
+  - تختار Region صح
+  - تستخدم الـ CLI بـ profiles و query
+  - تفتح حساب وتأمنه لو قررت
+simple: |
+  AWS مول فيه أكتر من 200 محل. أنت مش محتاج تلف عليهم كلهم. فيه 10 محلات بتشتري منهم 90% من احتياجك، والباقي لما تحتاجه.
+why: |
+  الناس بتتوه من كتر الأسماء. لو عرفت كل اسم بيقابل إيه في اللي أنت عارفه (سيرفر، شبكة، Disk، قاعدة)، AWS بيبقى Linux وشبكات بأسماء جديدة.
+where: |
+  - أكتر Cloud مطلوب في إعلانات الوظايف.
+  - شهادة Cloud Practitioner و Solutions Architect.
+example: |
+  مهندس مسح قاعدة كاملة وهو فاكر نفسه على حساب التجربة. الـ Terminal كان فيه profile بتاع الإنتاج من الصبح. بعدها كل الفريق حط اسم الحساب بلون أحمر في الـ Prompt.
+sections:
+  - h: القاموس
+    md: |
+      كل خدمة واللي تعرفه:
+    diagram:
+      type: table
+      title: AWS بلغتك
+      head: [الاسم, يعني إيه, الدرس]
+      rows:
+        - ["IAM", "مستخدمين وصلاحيات", "5"]
+        - ["VPC", "شبكة خاصة", "6"]
+        - ["EC2 و EBS", "سيرفر و Disk", "7"]
+        - ["S3", "تخزين ملفات", "8"]
+        - ["ELB و Auto Scaling و Route 53", "توزيع وتكبير و DNS", "9"]
+        - ["RDS", "قاعدة بيانات مُدارة", "10"]
+        - ["Lambda", "كود من غير سيرفر", "11"]
+        - ["CloudWatch", "مراقبة و Logs", "12"]
+        - ["CloudFormation", "بنية من ملف", "13"]
+  - h: Region و AZ
+    md: |
+      اسم الـ Region زي `eu-central-1` (فرانكفورت)، والـ AZ حرف بعدها: `eu-central-1a`.
+
+      اختار بالترتيب ده:
+
+      1. القانون: البيانات مسموح تبقى فين؟
+      2. القرب من المستخدمين. من مصر، قيس بنفسك: ميلانو وفرانكفورت والبحرين والإمارات مرشحين معقولين.
+      3. الخدمة موجودة فيها؟ الجديد بينزل في `us-east-1` الأول.
+      4. السعر، بيفرق من واحدة للتانية.
+
+      وفيه خدمات عالمية ملهاش Region: ‏IAM و Route 53 و CloudFront.
+
+      > حرف الـ AZ مش ثابت بين الحسابات. `a` عندك ممكن تبقى `c` عند غيرك. الثابت هو الـ AZ ID زي `euc1-az2`.
+  - h: 3 طرق للتعامل
+    md: |
+      - **Console:** الموقع. ممتاز للاستكشاف.
+      - **CLI و SDK:** للسكريبتات.
+      - **Infrastructure as Code:** ‏CloudFormation أو Terraform. ده اللي بيتشغل بيه الإنتاج.
+
+      لو عملت حاجة بالماوس في الإنتاج، محدش هيعرف يعملها تاني زيها.
+  - h: ARN
+    md: |
+      العنوان الكامل لأي مورد، وهتشوفه في كل Policy:
+
+      ```text
+      arn:aws:s3:::my-bucket/logs/*
+      arn:aws:ec2:eu-central-1:123456789012:instance/i-0abc
+          |   |        |            |            `-- resource
+          |   |        |            `-- account
+          |   |        `-- region (empty for global services)
+          |   `-- service
+          `-- partition
+      ```
+  - h: الحساب الآمن
+    md: |
+      لو قررت تفتح حساب:
+
+      1. إيميل لوحده، وباسورد طويل، و **MFA على root** فورًا.
+      2. root مش بيتستخدم بعدها غير للفواتير والطوارئ. وملوش Access keys أبدًا.
+      3. Budget قبل أي مورد (الدرس اللي فات).
+      4. **IAM Identity Center** لمستخدم للشغل، و `aws configure sso` على جهازك. مفاتيح مؤقتة بدل ثابتة.
+      5. Region واحدة تتعلم فيها، عشان متنساش حاجة في مكان تاني.
+commands:
+  - c: aws configure sso
+    d: بيربط الـ CLI بدخول مؤقت من المتصفح. للحساب الحقيقي.
+  - c: aws --profile
+    ex: aws --profile dev s3 ls
+    d: "حساب معين لأمر واحد. أو `export AWS_PROFILE=dev`."
+  - c: aws configure list
+    d: المفاتيح والـ Region جايين منين دلوقتي.
+  - c: --query
+    ex: "aws ec2 describe-instances --query 'Reservations[].Instances[?State.Name==`running`].InstanceId' --output text"
+    d: "فلترة بلغة JMESPath. المقارنة بين علامتي backtick."
+  - c: --dry-run
+    ex: aws ec2 run-instances --dry-run --image-id ami-1 --instance-type t3.micro
+    d: "أوامر EC2 بس: بتقولك عندك صلاحية ولا لأ من غير تنفيذ."
+lab:
+  title: اتقن الـ CLI
+  goal: "هتتعامل مع Regions و profiles و query، وتعمل حارس بيمنعك تشتغل على الحساب الغلط."
+  tools: [WSL Ubuntu, moto, AWS CLI, jq]
+  needs: ["المعمل من درس cloud-01"]
+  minutes: 25
+  steps:
+    - do: استكشف الـ Regions والـ AZs.
+      cmd: |
+        source ~/aws-lab/on.sh
+        aws ec2 describe-regions --query 'Regions[?starts_with(RegionName, `eu-`) || starts_with(RegionName, `me-`)].RegionName' --output text
+        aws ec2 describe-availability-zones --query 'AvailabilityZones[].[ZoneName,ZoneId]' --output text
+        aws ec2 describe-availability-zones --region me-central-1 --query 'length(AvailabilityZones)'
+      explain: "`--region` لأمر واحد بيغلب المتغير."
+      expect: "قايمة Regions، و 3 AZs ومعاهم الـ ID."
+    - do: قيس القرب الحقيقي من جهازك.
+      cmd: |
+        for r in eu-south-1 eu-central-1 eu-west-1 me-central-1 us-east-1; do
+          printf '%-14s ' $r; curl -s -o /dev/null -m 5 -w '%{time_connect}s\n' https://dynamodb.$r.amazonaws.com/ping
+        done
+      explain: "ده طلب عادي لعنوان عام، من غير حساب. `time_connect` قريب من وقت الـ ping. شغله من النت بتاعك أنت."
+      expect: رقم لكل واحدة. الأقل أقرب لمستخدمين في مكانك.
+    - do: "الموارد مربوطة بالـ Region."
+      cmd: |
+        ami=$(aws ssm get-parameter --name /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64 --query Parameter.Value --output text)
+        aws ec2 run-instances --image-id "$ami" --instance-type t3.micro --query 'Instances[0].Placement.AvailabilityZone'
+        count() { aws ec2 describe-instances --region "$1" --query 'length(Reservations)'; }
+        echo "frankfurt: $(count eu-central-1)"; echo "ireland: $(count eu-west-1)"
+      explain: "أشهر رعب للمبتدئ: \"السيرفر اختفى!\". هو في Region تانية."
+      expect: "`frankfurt: 1` و `ireland: 0`"
+    - do: لاقي المنسي في كل الـ Regions.
+      cmd: |
+        aws ec2 run-instances --region eu-west-3 --image-id ami-12c6146b --instance-type t3.micro --query 'Instances[0].InstanceId' >/dev/null
+        aws ec2 describe-regions --query 'Regions[].RegionName' --output text | tr '\t' '\n' | xargs -P 8 -I{} sh -c 'n=$(aws ec2 describe-instances --region {} --query "length(Reservations)" --output text); [ "$n" -gt 0 ] && echo "{}: $n"' ; true
+      explain: "على حساب حقيقي شغلها مرة في الشهر."
+      expect: "`eu-central-1: 1` و `eu-west-3: 1`"
+    - do: اعمل profiles، وحارس.
+      cmd: |
+        aws configure set region eu-central-1 --profile lab-dev
+        aws configure set region eu-west-1 --profile lab-prod
+        cat > ~/aws-lab/guard.sh <<'EOF'
+        # guard ACCOUNT command...  -> runs only when we are in that account
+        guard() {
+          local want="$1" have; shift
+          have=$(aws sts get-caller-identity --query Account --output text) || return 1
+          if [[ "$have" != "$want" ]]; then echo "STOP: this is $have, not $want" >&2; return 1; fi
+          "$@"
+        }
+        EOF
+        source ~/aws-lab/guard.sh
+        guard 123456789012 aws ec2 describe-vpcs --query 'length(Vpcs)'
+        guard 999999999999 aws ec2 terminate-instances --instance-ids i-1; echo "exit $?"
+        env -u AWS_DEFAULT_REGION aws configure list --profile lab-prod | grep region
+      explain: "حط `guard` في أول أي سكريبت بيمسح. ده اللي كان هينقذ قاعدة المثال."
+      expect: "`1`، وبعدها `STOP: this is 123456789012, not 999999999999` و `exit 1`، و eu-west-1."
+  verify: "فكك الـ ARN ده: `arn:aws:lambda:eu-central-1:123456789012:function:resize`. وليه ARN بتاع S3 مفيهوش Region ولا حساب؟"
+  troubleshooting:
+    - p: "`You must specify a region`"
+      s: "`export AWS_DEFAULT_REGION=...` أو `--region` أو profile."
+    - p: "`ExpiredToken` على حساب حقيقي."
+      s: "الدخول المؤقت خلص: `aws sso login --profile NAME`."
+  extra: "ضيف اسم الـ profile للـ Prompt بتاعك في `~/.bashrc`، وأحمر لو فيه prod."
+  cleanup: |
+    ```Ubuntu
+    pkill -f moto_server
+    ```
+
+    وامسح الـ profiles التجريبية من `~/.aws/config`.
+  cost: |
+    فتح الحساب نفسه مجاني، والاستكشاف بالـ CLI (أوامر describe و list) من غير تكلفة. أول ما تعمل مورد، العداد بيبدأ. الرصيد المجاني وشروطه في درس التكلفة.
+mistakes:
+  - m: "شغل يومي بـ root."
+    fix: "root بـ MFA وفي الدرج. واشتغل بمستخدم محدود."
+  - m: "`aws configure` بمفاتيح ثابتة على اللاب."
+    fix: "`aws configure sso` ومفاتيح مؤقتة."
+  - m: تختار us-east-1 لأن الشرح بيستخدمها.
+    fix: قيس، واختار الأقرب لمستخدمينك.
+summary:
+  - 10 خدمات بتغطي أغلب الشغل.
+  - "قانون، قرب، توفر، سعر."
+  - "`get-caller-identity` قبل أي حاجة خطيرة."
+  - root للطوارئ بس.
+terms:
+  - { t: ARN, ar: "العنوان الكامل لأي مورد في AWS." }
+  - { t: Root User, ar: "صاحب الحساب، وصلاحياته بلا حدود." }
+  - { t: Profile, ar: "إعدادات حساب معين في الـ CLI." }
+  - { t: Console, ar: "موقع إدارة AWS." }
+quiz:
+  - kind: scenario
+    level: 1
+    ref: 1
+    q: عملت سيرفر امبارح والنهاردة مش لاقيه في الـ Console. أول احتمال؟
+    options: [واقف على Region تانية, AWS مسحه, الحساب اتقفل, محتاج Refresh]
+    explain: بص على اسم الـ Region فوق.
+  - kind: mcq
+    level: 1
+    ref: 4
+    q: أول حاجة تعملها على حساب جديد؟
+    options: [MFA على root, تشغل سيرفر, تعمل S3, تاخد شهادة]
+    explain: وبعدها Budget.
+  - kind: code
+    level: 2
+    ref: 3
+    q: "الـ ARN ده لإيه؟"
+    code: |
+      arn:aws:s3:::backups/db/*
+    options: [كل الملفات تحت db في bucket اسمه backups, الـ bucket نفسه, كل الـ buckets, مستخدم اسمه db]
+    explain: الـ bucket نفسه من غير الـ slash.
+  - kind: tf
+    level: 2
+    ref: 1
+    q: "`eu-central-1a` هي نفس المبنى في كل حسابات AWS."
+    answer: false
+    explain: الثابت هو AZ ID.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: بيئة إنتاج لازم تتعاد بنفس الشكل. تبنيها بإيه؟
+    options: [Infrastructure as Code, الـ Console, سكرين شوت, ملاحظات]
+    explain: ملف في Git بيتراجع ويتكرر.
+  - kind: command
+    level: 1
+    ref: 2
+    q: "اعرض الـ S3 buckets باستخدام profile اسمه `dev`."
+    accept: ["aws --profile dev s3 ls", "aws s3 ls --profile dev", "AWS_PROFILE=dev aws s3 ls"]
+    explain: التلاتة نفس النتيجة.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: "تطبيق حكومي البيانات فيه لازم تفضل جوه الاتحاد الأوروبي، والمستخدمين في القاهرة. تختار؟"
+    options: [أقرب Region أوروبية, me-central-1, us-east-1, أي واحدة رخيصة]
+    explain: القانون قبل القرب.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: أنهي خدمة عالمية ملهاش Region؟
+    options: [IAM, EC2, RDS, VPC]
+    explain: المستخدم اللي تعمله شغال في كل مكان.
+exercise:
+  q: "بـ `--query` بس: اطبع لكل instance شغالة الـ ID والنوع وقيمة Tag اسمه Name، في جدول."
+  answer: |
+    ```bash
+    aws ec2 describe-instances \
+      --filters Name=instance-state-name,Values=running \
+      --query 'Reservations[].Instances[].[InstanceId, InstanceType, Tags[?Key==`Name`]|[0].Value]' \
+      --output table
+    ```
+
+    `--filters` بيفلتر عند AWS قبل ما يبعت، و `--query` عندك بعد ما الرد يوصل.
+sources:
+  - { t: "AWS CLI User Guide", url: "https://docs.aws.amazon.com/cli/latest/userguide/" }
+  - { t: "AWS Regions and Availability Zones", url: "https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions-availability-zones.html" }
+  - { t: "Root user best practices", url: "https://docs.aws.amazon.com/IAM/latest/UserGuide/root-user-best-practices.html" }

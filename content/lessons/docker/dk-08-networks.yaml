@@ -1,0 +1,210 @@
+id: dk-08
+title: شبكات Docker، إزاي الـ Containers بتكلم بعض
+en: Docker networks
+level: intermediate
+minutes: 25
+topics: [Docker Networks]
+objectives:
+  - تخلي Container يكلم التاني باسمه
+  - تفرق بين bridge الافتراضي وشبكة بتعملها أنت
+  - تفرق بين localhost جوه وبره
+  - تعزل قاعدة البيانات عن العالم
+simple: |
+  الشبكة في Docker زي جروب واتساب. اللي في نفس الجروب ينادوا بعض بالاسم. واللي بره مش شايفهم. والـ `-p` زي إنك تدي رقم الجروب لحد من الشارع.
+why: |
+  "التطبيق مش لاقي قاعدة البيانات" هي المشكلة رقم 1 لما تبدأ تشغل أكتر من Container. وغالبًا السبب كلمة واحدة: `localhost`.
+where: |
+  - API وقاعدة بيانات و Cache.
+  - Compose بيعمل شبكة لكل مشروع لوحده.
+  - نفس الفكرة في Kubernetes Services: اسم بدل IP.
+example: |
+  مبتدئ كتب `DB_HOST=localhost` لأن ده كان شغال قبل Docker. جوه الـ Container، localhost هو الـ Container نفسه، ومفيهوش قاعدة بيانات. غيرها لاسم الـ Container `db` واشتغل من غير أي IP.
+sections:
+  - h: أنواع الشبكات
+    md: |
+      أغلب شغلك هيبقى في النوع التاني.
+    diagram:
+      type: table
+      head: [النوع, بيعمل إيه, ملاحظة]
+      rows:
+        - [bridge الافتراضي, أي Container من غير شبكة محددة, مفيش بحث بالأسماء]
+        - [bridge بتعمله أنت, شبكة خاصة ليها DNS, ده الاختيار الصح]
+        - [host, نفس شبكة الجهاز من غير عزل, مفيش -p]
+        - [none, من غير شبكة, للمهام المعزولة]
+  - h: الاسم بدل الـ IP
+    md: |
+      ```bash
+      docker network create shop
+      docker run -d --name db  --network shop postgres:18-alpine
+      docker run -d --name api --network shop my-api
+      ```
+
+      جوه api، الاسم `db` بيترجم لـ IP القاعدة عن طريق DNS داخلي في Docker على العنوان 127.0.0.11. لو القاعدة اتعملت من جديد بـ IP تاني، الاسم لسه شغال.
+
+      > الـ IP بتاع الـ Container بيتغير. متكتبوش في أي إعداد.
+  - h: مين بيكلم مين وبأنهي بورت؟
+    md: |
+      - **من Container لـ Container** في نفس الشبكة: `db:5432`. بورت الـ Container الأصلي ومن غير `-p`.
+      - **من جهازك لـ Container:** `localhost:5433` لو كتبت `-p 5433:5432`.
+      - **من Container لجهازك:** على Docker Desktop استخدم `host.docker.internal`. وعلى Engine ضيف `--add-host=host.docker.internal:host-gateway`.
+    diagram:
+      type: flow
+      items:
+        - { t: المتصفح, s: "localhost:8080" }
+        - { t: web, s: "-p 8080:80" }
+        - { t: api, s: "api:8000 بالاسم" }
+        - { t: db, s: "db:5432 من غير -p" }
+  - h: العزل والأمان
+    md: |
+      - متعملش `-p` لقاعدة البيانات في الإنتاج. اللي محتاجها بيوصلها من الشبكة الداخلية.
+      - لو لازم للتجربة: `-p 127.0.0.1:5432:5432` يفتحها لجهازك بس.
+      - شبكتين: web و api في شبكة أمامية، و api و db في شبكة خلفية. فـ web ميقدرش يوصل للقاعدة أصلًا.
+
+      > `-p 5432:5432` على سيرفر بيعدي قواعد ufw، لأن Docker بيكتب قواعده قبلها. ناس كتير اكتشفت قاعدتها مفتوحة للإنترنت رغم إن ufw شغال.
+commands:
+  - c: docker network create
+    ex: docker network create shop
+    d: بيعمل شبكة bridge فيها DNS بالأسماء.
+  - c: docker network ls
+    d: كل الشبكات.
+  - c: docker network inspect
+    ex: docker network inspect shop
+    d: مين متوصل بالشبكة وعنوانه.
+  - c: docker network connect
+    ex: docker network connect shop api
+    d: بيوصل Container شغال بشبكة زيادة.
+  - c: docker port
+    ex: docker port web
+    d: البورتات المنشورة لـ Container.
+lab:
+  title: من مش شايفه لمكلمه بالاسم
+  goal: هتشوف الأسماء بتفشل على الشبكة الافتراضية وتنجح على شبكتك، وتعزل قاعدة عن الـ Web.
+  tools: [Docker]
+  minutes: 25
+  steps:
+    - do: جرب الأسماء على الشبكة الافتراضية.
+      cmd: |
+        docker run -d --name server nginx:1.30-alpine
+        sleep 1
+        docker run --rm alpine:3.23 wget -qO- -T 3 http://server || echo "name not found"
+      explain: "`wget -T 3` استنى 3 ثواني بس."
+      expect: "`bad address 'server'` وبعدها `name not found`."
+    - do: نفس الشيء على شبكة بتاعتك.
+      cmd: |
+        docker network create shop
+        docker network connect shop server
+        docker run --rm --network shop alpine:3.23 wget -qO- http://server | grep "<title>"
+        docker run --rm --network shop alpine:3.23 cat /etc/resolv.conf | grep nameserver
+      explain: وصلنا server بالشبكة وهو شغال. لاحظ إننا مستخدمناش `-p` خالص.
+      expect: "`Welcome to nginx!`، وبعدها `nameserver 127.0.0.11`."
+    - do: أثبت معنى localhost جوه Container.
+      cmd: |
+        docker run --rm --network shop alpine:3.23 wget -qO- -T 3 http://localhost || echo "localhost is me, not server"
+      explain: مفيش Nginx جوه الـ Container المؤقت ده.
+      expect: "`Connection refused` وبعدها الجملة."
+    - do: اعمل شبكتين واعزل القاعدة.
+      cmd: |
+        docker network create front
+        docker network create --internal back
+        docker run -d --name db --network back redis:8-alpine
+        docker run -d --name api --network front alpine:3.23 sleep 600
+        docker network connect back api
+        docker run -d --name web --network front alpine:3.23 sleep 600
+      explain: "`--internal` شبكة مالهاش طريق للإنترنت. و api في الشبكتين زي موظف استقبال."
+    - do: اختبر مين يقدر يوصل للقاعدة.
+      cmd: |
+        docker exec api nc -zv -w 3 db 6379
+        docker exec web nc -zv -w 3 db 6379 || echo "web cannot reach db"
+      explain: web مش في شبكة back، فالاسم نفسه مش معروف عنده.
+      expect: "`open` من api، ورفض من web."
+    - do: شوف مين في الشبكة.
+      cmd: |
+        docker network inspect back --format '{{range .Containers}}{{.Name}} {{.IPv4Address}}{{println}}{{end}}'
+      explain: "`--format` بياخد الجزء اللي محتاجه من الـ JSON."
+      expect: "`db` و `api` بس."
+  verify: "ارسم الشبكتين ومين فيهم. واشرح: لو حد اخترق web، ليه مش هيوصل للقاعدة على طول؟"
+  troubleshooting:
+    - p: "`network ... has active endpoints`"
+      s: امسح أو افصل الـ Containers اللي فيها الأول.
+    - p: الأسماء شغالة بس الاتصال مرفوض.
+      s: "الخدمة جوه بتسمع على 127.0.0.1. لازم 0.0.0.0."
+  cleanup: |
+    ```Ubuntu
+    docker rm -f server db api web
+    docker network rm shop front back
+    ```
+  extra: "شغل Nginx بـ `--network host` وافتح بورت 80 من غير `-p`. إيه اللي هيحصل لو شغلت اتنين؟"
+mistakes:
+  - m: "`DB_HOST=localhost` جوه Container."
+    fix: اسم الـ Container أو الخدمة.
+  - m: "تستخدم البورت المنشور بين الـ Containers، زي `db:5433`."
+    fix: "بين الـ Containers البورت الأصلي `db:5432`."
+summary:
+  - اعمل شبكة، والأسماء هتشتغل لوحدها.
+  - localhost جوه الـ Container هو نفسه.
+  - "`-p` للعالم الخارجي بس."
+  - افصل القاعدة في شبكة داخلية.
+terms:
+  - { t: Bridge Network, ar: "شبكة افتراضية على نفس الجهاز بتوصل الـ Containers." }
+  - { t: Embedded DNS, ar: "DNS داخلي في Docker بيترجم أسماء الـ Containers." }
+  - { t: Internal Network, ar: "شبكة من غير طريق لبره." }
+quiz:
+  - kind: scenario
+    level: 1
+    ref: 2
+    q: "api و db في نفس الشبكة، و db منشورة بـ `-p 5433:5432`. الـ api يكتب إيه؟"
+    options: ["`db:5432`", "`localhost:5433`", "`db:5433`", "`127.0.0.1:5432`"]
+    explain: جوه الشبكة بنستخدم البورت الأصلي.
+  - kind: tf
+    level: 1
+    ref: 0
+    q: الشبكة bridge الافتراضية بتترجم أسماء الـ Containers.
+    answer: false
+    explain: لازم شبكة بتعملها أنت أو Compose.
+  - kind: command
+    level: 1
+    ref: 1
+    q: اكتب أمر يعمل شبكة اسمها `backend`.
+    accept: ["docker network create backend", "docker network create -d bridge backend", "docker network create --driver bridge backend"]
+    explain: النوع الافتراضي bridge.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: "عاوز القاعدة مفتوحة لجهازك بس وقت التطوير."
+    options: ["`-p 127.0.0.1:5432:5432`", "`-p 5432:5432`", "`-p 0.0.0.0:5432:5432`", "`--network host`"]
+    explain: التانيين بيفتحوها لأي حد على الشبكة.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: "على سيرفر عليه ufw قافل كل حاجة، شغلت `-p 5432:5432`. القاعدة مفتوحة للإنترنت؟"
+    options: [ممكن أيوه لأن Docker بيعدي قواعد ufw, لأ ufw بيمنع كله, لأ لازم Restart, أيوه لو مفيش باسورد بس]
+    explain: الأأمن متنشرش البورت من الأساس.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: كتبت IP بتاع db في الإعدادات. بعد إعادة الإنشاء التطبيق مش بيوصل. ليه؟
+    options: [الـ IP اتغير, الـ Volume اتمسح, الاسم اتغير, البورت اتقفل]
+    explain: استخدم الاسم.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: "تطبيق جوه Container محتاج يوصل لخدمة شغالة على جهازك نفسه مع Docker Desktop."
+    options: ["`host.docker.internal`", "`localhost`", "`docker0`", "`127.0.0.11`"]
+    explain: "وعلى Engine ضيف `--add-host`."
+  - kind: order
+    level: 2
+    q: "رتب تشخيص: api مش واصل لـ db."
+    items: [الاتنين شغالين؟, الاتنين في نفس الشبكة؟, الاسم بيتترجم من جوه api؟, البورت بيرد؟, بيانات الدخول صح؟]
+    explain: من تحت لفوق، زي درس شبكات Linux.
+exercise:
+  q: "صمم شبكات لتطبيق فيه: Nginx، و API، و PostgreSQL، و Redis، و Adminer للتطوير. مين في أنهي شبكة ومين ليه `-p`؟"
+  answer: |
+    - **front:** nginx و api.
+    - **back** (internal): api و postgres و redis.
+    - **Adminer:** في back وكمان شبكة front عشان ينشر بورت، و `-p 127.0.0.1:8081:8080`، وفي التطوير بس.
+    - **`-p`:** nginx بس في الإنتاج (80 و 443).
+
+    كده الطريق الوحيد من بره هو Nginx.
+sources:
+  - { t: "Bridge network driver (Docker Docs)", url: "https://docs.docker.com/engine/network/drivers/bridge/" }
+  - { t: "Packet filtering and firewalls (Docker Docs)", url: "https://docs.docker.com/engine/network/packet-filtering-firewalls/" }

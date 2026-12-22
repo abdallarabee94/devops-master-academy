@@ -1,0 +1,233 @@
+id: lx-06
+title: أوامر النصوص والـ Pipes، قوة Linux الحقيقية
+en: Text commands, pipes and redirection
+level: beginner
+minutes: 30
+topics: [Linux Commands]
+prereqs: [lx-05]
+objectives:
+  - تربط أوامر ببعض بـ Pipe وتوجه المخرجات لملفات
+  - تفرق بين stdout و stderr
+  - تستخدم grep و sort و uniq و cut و awk و sed
+  - تطلع إحصائيات من ملف Log بسطر واحد
+simple: |
+  كل أمر في Linux صغير وبيعمل حاجة واحدة كويس. العلامة `|` ماسورة بتوصل مخرج أمر بمدخل اللي بعده. زي خط إنتاج: واحد بيفرز، والتاني بيرتب، والتالت بيعد.
+
+  بـ 5 أدوات صغيرة تقدر تعمل آلاف التركيبات.
+why: |
+  السيرفر بيكلمك بالنصوص: Logs وإعدادات ومخرجات أوامر. اللي عارف Pipes بيجاوب على "مين أكتر IP بيضرب الموقع؟" في 10 ثواني، من غير ما يكتب برنامج.
+where: |
+  - تحليل Logs وقت العطل.
+  - استخراج قيمة من مخرج أمر جوه سكريبت أو Pipeline.
+  - تعديل إعدادات في ملفات كتير مرة واحدة.
+example: |
+  موقع بطيء جدًا. سطر واحد على الـ Access Log ورّى إن IP واحد عمل 40 ألف طلب من 50 ألف في ساعة. اتقفل من الـ Firewall والموقع رجع. السطر هو اللي هتكتبه في الـ Lab ده.
+sections:
+  - h: تلات قنوات لكل أمر
+    md: |
+      - **stdin** رقم 0: المدخل.
+      - **stdout** رقم 1: النتيجة العادية.
+      - **stderr** رقم 2: رسايل الخطأ.
+
+      الاتنين الأخرانيين بيظهروا على نفس الشاشة، بس هما قناتين منفصلين:
+
+      - `cmd > out.txt` النتيجة في ملف، والأخطاء لسه على الشاشة.
+      - `cmd 2> err.txt` الأخطاء في ملف.
+      - `cmd > all.txt 2>&1` الاتنين في نفس الملف. الترتيب مهم: وجه الأول، وبعدها قول 2 روح مكان 1.
+      - `cmd | tee out.txt` يحفظ في ملف ويعرض على الشاشة في نفس الوقت.
+    diagram:
+      type: flow
+      title: خط إنتاج
+      items:
+        - { t: cat access.log, s: كل السطور }
+        - { t: grep 500, s: الأخطاء بس }
+        - { t: "awk '{print $1}'", s: عمود الـ IP }
+        - { t: sort ثم uniq -c, s: عد المكرر }
+  - h: grep، الفلتر
+    md: |
+      - `grep word file` السطور اللي فيها الكلمة.
+      - `-i` تجاهل حالة الحروف، `-v` العكس، `-c` عد، `-n` رقم السطر.
+      - `-r` جوه مجلد كامل.
+      - `-E` أنماط متقدمة: `grep -E "error|fail"`.
+
+      رموز مهمة في الأنماط: `^` أول السطر، `$` آخره، `.` أي حرف. مثلًا `grep "^#" file` السطور اللي بتبدأ بـ `#`، و `grep -v "^#" file` من غير التعليقات.
+  - h: sort و uniq و cut و awk
+    md: |
+      - `sort` ترتيب. `-n` أرقام، `-r` عكسي، `-h` أحجام زي 10M.
+      - `uniq` بيشيل المكرر **المتجاور بس**، فلازم `sort` قبله. و `-c` بيعد.
+      - `cut -d: -f1` بيقص عمود: الفاصل `:` والعمود الأول.
+      - `awk '{print $2}'` عمود بالمسافات، وأذكى: `awk '$3 > 500 {print $1}'` بشرط.
+
+      التركيبة الذهبية اللي هتستخدمها طول عمرك:
+
+      ```bash
+      ... | sort | uniq -c | sort -rn | head
+      ```
+
+      يعني: رتب، عد المكرر، رتب بالعدد من الكبير، واعرض الأوائل.
+  - h: sed، البحث والاستبدال
+    md: |
+      `sed 's/old/new/g' file` بتستبدل كل old بـ new وتطبع النتيجة من غير ما تلمس الملف. لو عجبتك ضيف `-i` عشان تعدل فعلًا، أو `-i.bak` عشان تسيب نسخة.
+
+      > جرب من غير `-i` الأول دايمًا.
+
+      لو النص فيه `/` زي المسارات، غير الفاصل: `sed 's|/var/www|/srv/www|g'`.
+commands:
+  - c: grep -rn
+    ex: grep -rn "listen" /etc/nginx
+    d: بيدور في كل ملفات المجلد ويطبع اسم الملف ورقم السطر.
+  - c: sort | uniq -c
+    ex: sort names.txt | uniq -c | sort -rn | head
+    d: بيعد كل قيمة اتكررت كام مرة ويرتبهم.
+  - c: cut
+    ex: 'cut -d: -f1 /etc/passwd'
+    d: "بيقص عمود من ملف أعمدته ليها فاصل ثابت. هنا أسماء المستخدمين."
+  - c: awk
+    ex: "awk -F: '$3 >= 1000 {print $1}' /etc/passwd"
+    d: "بيعالج الملف سطر سطر بالأعمدة. هنا بيطبع المستخدمين اللي رقمهم 1000 أو أكتر."
+  - c: tee
+    ex: echo "text" | sudo tee -a /etc/file
+    d: "بيكتب في ملف ويعرض على الشاشة. مفيد مع `sudo`، لأن `sudo echo > file` مش بينفع: التوجيه بيعمله الـ Shell بتاعتك مش sudo."
+  - c: xargs
+    ex: find . -name "*.tmp" -print0 | xargs -0 rm
+    d: بيحول المخرج لوسايط لأمر تاني. جربه بـ `echo` بدل `rm` الأول.
+lab:
+  title: حلل Access Log لموقع
+  goal: هتولد Log فيه 3000 طلب، وتجاوب على أسئلة حقيقية، وتكتشف مين بيهاجم الموقع.
+  tools: [WSL Ubuntu]
+  minutes: 30
+  steps:
+    - do: ولد ملف الـ Log. الأرقام ثابتة عشان تقدر تقارن نتيجتك.
+      cmd: |
+        mkdir -p ~/text-lab && cd ~/text-lab
+        awk 'BEGIN{
+          split("/home /login /products /cart",p," ");
+          for(i=1;i<=3000;i++){
+            ip = (i%5<3) ? "203.0.113.9" : "198.51.100." (i%20+1);
+            pg = (i%5<3) ? "/login" : p[i%4+1];
+            st = (i%5<3) ? 401 : (i%50==4 ? 500 : 200);
+            print ip, pg, st, (i%7)*30+20 "ms"
+          }}' > access.log
+        head -n 5 access.log
+      explain: "مش لازم تفهم كود الـ awk دلوقتي. المهم إن كل سطر فيه: IP، صفحة، حالة، ووقت الرد."
+      expect: "سطور زي `203.0.113.9 /login 401 50ms`."
+    - do: كام طلب إجمالي؟
+      cmd: wc -l < access.log
+      explain: "`<` بتدي الملف كمدخل، فبيتطبع الرقم من غير اسم الملف."
+      expect: "`3000`"
+    - do: توزيع أكواد الحالة.
+      cmd: awk '{print $3}' access.log | sort | uniq -c | sort -rn
+      explain: العمود التالت، وبعده التركيبة الذهبية.
+      expect: "`1800 401`، وبعده `1140 200`، وبعده `60 500`."
+    - do: مين أكتر IP بيطلب؟
+      cmd: cut -d' ' -f1 access.log | sort | uniq -c | sort -rn | head -n 3
+      explain: "`-d' '` الفاصل مسافة، و `-f1` أول عمود."
+      expect: "`1800 203.0.113.9` والباقي أقل بكتير."
+    - do: الـ IP ده كان عاوز إيه؟
+      cmd: grep "^203.0.113.9 " access.log | awk '{print $2, $3}' | sort | uniq -c
+      explain: "`^` تضمن إن الـ IP في أول السطر."
+      expect: "`1800 /login 401`. يعني حد بيجرب باسوردات."
+    - do: أنهي صفحات فيها أخطاء 500؟
+      cmd: awk '$3 == 500 {print $2}' access.log | sort | uniq -c
+      explain: "`$3 == 500` شرط على العمود التالت."
+      expect: "`30 /home` و `30 /products`."
+    - do: احفظ تقرير واعرضه في نفس الوقت.
+      cmd: |
+        {
+          echo "Requests: $(wc -l < access.log)"
+          echo "Failed logins: $(grep -c ' 401 ' access.log)"
+          echo "Server errors: $(grep -c ' 500 ' access.log)"
+        } | tee report.txt
+      explain: "الأقواس بتجمع مخرج كذا أمر، و `tee` بتكتبه في ملف وتعرضه."
+      expect: "3000 و 1800 و 60."
+  verify: "أرقامك مطابقة. واكتب جملة واحدة لمديرك: إيه اللي بيحصل للموقع؟"
+  troubleshooting:
+    - p: "أرقام `uniq -c` متكررة لنفس القيمة."
+      s: "نسيت `sort` قبلها. `uniq` بيشوف المتجاور بس."
+    - p: "`grep` بيطابق سطور زيادة."
+      s: "النقطة في الأنماط معناها أي حرف. استخدم `grep -F` لنص حرفي."
+  cleanup: "`rm -r ~/text-lab`"
+  extra: "احسب متوسط وقت الرد للطلبات الناجحة بـ awk. تلميح: `awk '$3==200 {s+=$4; n++} END {print s/n}'`، و awk بيتجاهل كلمة ms لوحده."
+mistakes:
+  - m: "تكتب `uniq -c` من غير `sort`."
+    fix: القيم المتكررة لازم تبقى ورا بعض.
+  - m: "`cat file | sort > file`"
+    fix: "الملف بيتفضى قبل ما يتقري. استخدم `sort -o file file` أو ملف مؤقت."
+  - m: "`cmd 2>&1 > file` وتستغرب إن الأخطاء لسه على الشاشة."
+    fix: "الترتيب الصح `cmd > file 2>&1`."
+summary:
+  - "`|` بتوصل الأوامر، و `>` بتكتب في ملف، و `2>` للأخطاء."
+  - "`sort | uniq -c | sort -rn | head` بتطلع الأكتر تكرارًا."
+  - "`awk` للأعمدة والشروط، و `grep` للفلترة، و `sed` للاستبدال."
+  - "جرب `sed` من غير `-i` الأول."
+terms:
+  - { t: Pipe, ar: "توصيل مخرج أمر بمدخل أمر تاني." }
+  - { t: stdout / stderr, ar: "قناة النتيجة وقناة الأخطاء." }
+  - { t: Redirection, ar: "توجيه المدخل أو المخرج لملف." }
+  - { t: Regular Expression, ar: "نمط بيوصف شكل النص اللي بتدور عليه." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: "عاوز الأخطاء بس تروح لملف `err.txt`."
+    options: ["`cmd 2> err.txt`", "`cmd > err.txt`", "`cmd | err.txt`", "`cmd < err.txt`"]
+    explain: رقم 2 هو قناة الأخطاء.
+  - kind: command
+    level: 1
+    ref: 1
+    q: "اكتب أمر يعرض سطور `app.conf` من غير السطور اللي بتبدأ بـ `#`."
+    accept: ["grep -v \"^#\" app.conf", "grep -v '^#' app.conf", "grep -v ^# app.conf"]
+    explain: "`-v` للعكس، و `^` لأول السطر."
+  - kind: bug
+    level: 2
+    ref: 2
+    q: "المفروض يعد كل IP اتكرر كام مرة، بس نفس الـ IP طالع كذا مرة. ليه؟"
+    code: cut -d' ' -f1 access.log | uniq -c
+    options: ["ناقص `sort` قبل `uniq`", "`cut` غلط", "لازم `grep`", "`uniq` محتاجة `-r`"]
+    explain: uniq بيقارن كل سطر باللي قبله بس.
+  - kind: code
+    level: 2
+    ref: 3
+    q: "الملف `a.txt` فيه كلمة `cat`. بعد الأمر ده فيه إيه؟"
+    code: sed 's/cat/dog/' a.txt
+    options: [لسه cat, dog, فاضي, catdog]
+    explain: "من غير `-i` النتيجة بتتطبع بس والملف متغيرش."
+  - kind: order
+    level: 2
+    ref: 2
+    q: رتب السطر اللي يطلع أكتر 5 صفحات اتطلبت (الصفحة في العمود التاني).
+    items: ["`awk '{print $2}' access.log`", "`sort`", "`uniq -c`", "`sort -rn`", "`head -n 5`"]
+    explain: استخراج، ترتيب، عد، ترتيب بالعدد، وأول 5.
+  - kind: scenario
+    level: 2
+    q: "`sudo echo \"1.2.3.4 test\" >> /etc/hosts` رد `Permission denied`. ليه؟"
+    options:
+      - التوجيه بتعمله الـ Shell بتاعتك مش sudo
+      - الملف مش موجود
+      - "`echo` مش بتشتغل مع sudo"
+      - لازم root يبقى له باسورد
+    explain: "الحل `echo \"...\" | sudo tee -a /etc/hosts`."
+  - kind: tf
+    level: 1
+    ref: 0
+    q: "`tee` بيكتب في الملف ويعرض على الشاشة."
+    answer: true
+    explain: "و `-a` بتخليه يضيف في الآخر."
+  - kind: code
+    level: 3
+    ref: 2
+    q: الأمر ده بيطبع إيه؟
+    code: "awk -F: '$3 >= 1000 {print $1}' /etc/passwd"
+    options: [أسماء المستخدمين اللي رقمهم 1000 أو أكتر, أول 1000 مستخدم, باسوردات المستخدمين, عدد المستخدمين]
+    explain: "الفاصل `:`، والعمود التالت رقم المستخدم، والأول اسمه."
+exercise:
+  q: "من ملف الـ Lab، اكتب سطر واحد يطلع أعلى 3 عناوين IP عملت أخطاء 500."
+  answer: |
+    ```bash
+    awk '$3 == 500 {print $1}' access.log | sort | uniq -c | sort -rn | head -n 3
+    ```
+
+    بدأنا بالفلترة عشان نقلل السطور بدري، وبعدها التركيبة الذهبية.
+sources:
+  - { t: "GNU grep manual", url: "https://www.gnu.org/software/grep/manual/grep.html" }
+  - { t: "GNU awk manual", url: "https://www.gnu.org/software/gawk/manual/gawk.html" }

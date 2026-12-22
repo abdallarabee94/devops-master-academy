@@ -1,0 +1,294 @@
+id: iac-04
+course: terraform
+title: "Variables و Outputs"
+en: Variables and outputs
+level: beginner
+minutes: 25
+topics: [Variables, Outputs]
+prereqs: [iac-03]
+objectives:
+  - تكتب متغير بنوع وشرط
+  - تعرف مين بيكسب لما القيمة تيجي من كذا مكان
+  - تطلع نتايج لسكريبت أو لفريق تاني
+  - تتعامل مع الأسرار من غير ما تتساب
+simple: |
+  فورمة كيك واحدة، ومقادير مختلفة. الـ Variables هي المقادير اللي بتدخل، والـ Outputs هي الكيكة اللي بتطلع: العنوان والمنفذ والاسم.
+why: |
+  من غير متغيرات هتنسخ الفولدر لكل بيئة، وبعد شهر النسختين هيبقوا مختلفين ومحدش عارف ليه.
+where: |
+  - كل مشروع فيه أكتر من بيئة.
+  - ربط Terraform بـ Ansible أو Pipeline.
+example: |
+  مهندس كتب `instance_count = "3 "` بمسافة. من غير نوع، الخطة فشلت برسالة غريبة بعد 5 دقايق. مع `type = number` كانت هتقول فورًا.
+sections:
+  - h: متغير محترم
+    md: |
+      ```hcl
+      variable "env" {
+        description = "Environment name, used in every resource name"
+        type        = string
+        validation {
+          condition     = contains(["dev", "staging", "prod"], var.env)
+          error_message = "env must be dev, staging or prod."
+        }
+      }
+      ```
+
+      نوع، ووصف، وشرط. ومن غير `default` يبقى إجباري.
+  - h: الأنواع
+    md: |
+      `string` و `number` و `bool` و `list(string)` و `map(string)`، وأهمهم:
+
+      ```hcl
+      type = object({
+        size  = string
+        disk  = optional(number, 20)
+      })
+      ```
+
+      `optional` بقيمة افتراضية بيخلي الكود اللي بينادي قصير.
+  - h: مين بيكسب؟
+    md: |
+      من الأضعف للأقوى:
+    diagram:
+      type: table
+      title: أولوية القيم
+      head: [المصدر, الاستخدام]
+      rows:
+        - ["default", "قيمة معقولة للكل"]
+        - ["TF_VAR_name", "أسرار من الـ CI"]
+        - ["terraform.tfvars", "بيتقري لوحده"]
+        - ["*.auto.tfvars", "بيتقري لوحده بالترتيب"]
+        - ["-var-file و -var", "آخر واحد في السطر بيكسب"]
+  - h: Outputs
+    md: |
+      ```hcl
+      output "url" { value = "http://localhost:${var.port}" }
+      ```
+
+      - `terraform output -raw url` لسكريبت.
+      - `terraform output -json` لأداة تانية.
+      - وهي **الطريقة الوحيدة** إن Module يطلع قيمة للي بره.
+  - h: الأسرار
+    md: |
+      - `sensitive = true` بيخبيها من الشاشة، **ومش** من الـ State. الـ State فيه كل حاجة بنص واضح.
+      - الأحسن: متعديش السر على Terraform أصلًا. خليه يعمل السر في Secrets Manager، والتطبيق يقراه.
+      - من Terraform ‏1.10 فيه `ephemeral = true`: قيمة مبتتكتبش في State ولا خطة.
+commands:
+  - c: terraform apply -var-file
+    ex: terraform apply -var-file=prod.tfvars
+    d: قيم بيئة معينة.
+  - c: export TF_VAR_
+    ex: "export TF_VAR_db_password=\"$(cat secret.txt)\""
+    d: متغير من البيئة من غير ما يظهر في السطر.
+  - c: terraform output
+    ex: terraform output -raw url
+    d: "`-raw` من غير علامات تنصيص."
+lab:
+  title: بيئتين من نفس الكود
+  goal: "هتكتب متغيرات بأنواع وشروط، وتشغل dev و prod، وتشوف مين بيكسب، وتوصل المخرجات لسكريبت، وتلاقي السر جوه الـ State."
+  tools: [WSL Ubuntu, Docker, Terraform, jq]
+  needs: ["Terraform من iac-01"]
+  minutes: 35
+  steps:
+    - do: اكتب الكود.
+      cmd: |
+        export PATH="$HOME/.local/bin:$PATH"; mkdir -p ~/tf/vars && cd ~/tf/vars
+        cat > variables.tf <<'EOF'
+        variable "env" {
+          description = "dev or prod"
+          type        = string
+          validation {
+            condition     = contains(["dev", "prod"], var.env)
+            error_message = "env must be dev or prod."
+          }
+        }
+
+        variable "sites" {
+          description = "Containers to run, by name"
+          type = map(object({
+            port   = number
+            memory = optional(number, 64)
+          }))
+          validation {
+            condition     = alltrue([for s in var.sites : s.port >= 1024])
+            error_message = "Ports below 1024 are reserved."
+          }
+          validation {
+            condition     = length(distinct([for s in var.sites : s.port])) == length(var.sites)
+            error_message = "Every site needs its own port."
+          }
+        }
+
+        variable "api_key" {
+          type      = string
+          sensitive = true
+          default   = "none"
+        }
+        EOF
+        cat > main.tf <<'EOF'
+        terraform {
+          required_providers { docker = { source = "kreuzwerker/docker", version = "~> 4.0" } }
+        }
+
+        resource "docker_container" "site" {
+          for_each = var.sites
+          name     = "tfv-${var.env}-${each.key}"
+          image    = "nginx:1.30-alpine"
+          memory   = each.value.memory
+          memory_swap = each.value.memory
+          env      = ["API_KEY=${var.api_key}"]
+          ports {
+            internal = 80
+            external = each.value.port
+            ip       = "127.0.0.1"
+          }
+        }
+
+        output "urls" {
+          description = "Address of every site"
+          value       = { for k, s in var.sites : k => "http://127.0.0.1:${s.port}" }
+        }
+
+        output "key" {
+          value     = var.api_key
+          sensitive = true
+        }
+        EOF
+        printf 'env = "dev"\nsites = {\n  shop = { port = 8410 }\n}\n' > dev.tfvars
+        printf 'env = "prod"\nsites = {\n  shop = { port = 8420, memory = 128 }\n  blog = { port = 8421 }\n}\n' > prod.tfvars
+        terraform init >/dev/null; terraform validate
+      explain: "الفرق بين البيئتين كله في ملفين صغيرين تقدر تحطهم جنب بعض."
+      expect: "`Success!`"
+    - do: ابعت قيم غلط.
+      cmd: |
+        for v in 'env=qa' 'sites={a={port=80}}' 'sites={a={port=9000},b={port=9000}}' 'sites={a={port="abc"}}'; do
+          terraform plan -var-file=dev.tfvars -var "$v" 2>&1 | grep -E "must be|reserved|own port|number is required|required" | head -1
+        done
+      explain: "الأربعة اتمسكوا قبل ما يتعمل أي حاجة، وبرسالة أنت اللي كتبتها."
+      expect: 4 رسايل واضحة.
+    - do: شغل، ومرر النتيجة لسكريبت.
+      cmd: |
+        terraform apply -auto-approve -var-file=prod.tfvars | grep -E "Apply|http"
+        terraform output -json urls | jq -r 'to_entries[] | "\(.key) \(.value)"' | while read -r n u; do echo "$n $(curl -s -o /dev/null -w '%{http_code}' "$u")"; done
+        docker inspect -f '{{.HostConfig.Memory}}' tfv-prod-shop tfv-prod-blog | numfmt --to=iec
+      explain: "blog ماكتبش ذاكرة، فأخد 64 من `optional`."
+      expect: "200 مرتين، و `128M` و `64M`."
+    - do: مين بيكسب؟
+      cmd: |
+        echo 'api_key = "from-tfvars"' > terraform.tfvars
+        ask() { "$@" terraform console -var-file=dev.tfvars <<<'nonsensitive(var.api_key)'; }
+        ask env; ask env TF_VAR_api_key=from-env
+        echo 'nonsensitive(var.api_key)' | terraform console -var-file=dev.tfvars -var api_key=from-flag; rm terraform.tfvars
+        TF_VAR_api_key=from-env terraform console -var-file=dev.tfvars <<<'nonsensitive(var.api_key)'
+      explain: "الملف كسب متغير البيئة، والـ flag كسب الكل. لو قيمة مش زي ما متوقع، دور بالترتيب ده."
+      expect: "from-tfvars مرتين، و from-flag، و from-env."
+    - do: السر فين؟
+      cmd: |
+        TF_VAR_api_key=sk_live_12345 terraform apply -no-color -auto-approve -var-file=prod.tfvars | grep -E "^  ~ key|^Apply|^key"
+        grep -c sk_live_12345 terraform.tfstate; ls -l terraform.tfstate | cut -c1-10
+        TF_VAR_api_key=x terraform destroy -auto-approve -var-file=prod.tfvars | tail -1
+      explain: "على الشاشة `<sensitive>`، وفي الملف بنص واضح كذا مرة. أي حد بيقرا الـ State بيقرا كل الأسرار. الدرس الجاي عن كده."
+      expect: "`(sensitive value)` و `<sensitive>`، ورقم أكبر من صفر."
+  verify: "ضيف شرط: في prod الذاكرة 128 على الأقل. (الشرط يقدر يقرا متغيرين مع بعض من Terraform ‏1.9)"
+  troubleshooting:
+    - p: "بيسألك `var.env Enter a value` في الـ CI ويقف."
+      s: "نسيت var-file. ضيف `-input=false` عشان يفشل بدل ما يستنى."
+    - p: "`Output refers to sensitive values`"
+      s: "حط `sensitive = true` على الـ output كمان."
+  extra: "اعمل `environments/dev` و `environments/prod` كل واحد فيه tfvars و backend، وقارن مع الملفين."
+  cleanup: |
+    ```Ubuntu
+    rm -rf ~/tf/vars
+    ```
+mistakes:
+  - m: "متغير لكل حاجة."
+    fix: "اللي بيختلف بين البيئات بس. الباقي locals."
+  - m: "سر في tfvars على Git."
+    fix: "`TF_VAR_` من الـ CI، أو مخزن أسرار."
+  - m: "من غير description."
+    fix: "هي التوثيق الوحيد اللي الناس هتقراه."
+summary:
+  - نوع ووصف وشرط لكل متغير.
+  - الأمر بيكسب الملف، والملف بيكسب البيئة.
+  - Outputs للناس والسكريبتات.
+  - sensitive بيخبي الشاشة مش الـ State.
+terms:
+  - { t: Input Variable, ar: "قيمة بتدخل من بره." }
+  - { t: Output, ar: "قيمة بتطلع بعد التنفيذ." }
+  - { t: tfvars, ar: "ملف قيم المتغيرات." }
+  - { t: Validation, ar: "شرط على القيمة برسالة منك." }
+quiz:
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: "القيمة في terraform.tfvars و في TF_VAR_x. مين بيكسب؟"
+    options: [terraform.tfvars, TF_VAR_x, default, خطأ]
+    explain: و `-var` بيكسب الاتنين.
+  - kind: tf
+    level: 2
+    ref: 4
+    q: "`sensitive = true` بيشفر القيمة في الـ State."
+    answer: false
+    explain: بيخبيها من الشاشة بس.
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: باسورد القاعدة. أحسن طريقة؟
+    options: [القاعدة تولده وتحفظه في Secrets Manager, tfvars في Git, default في المتغير, output]
+    explain: "زي `manage_master_user_password` في RDS."
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: متغير من غير default يبقى؟
+    options: [إجباري, فاضي, null دايمًا, خطأ]
+    explain: وبيسأل عليه لو مفيش قيمة.
+  - kind: command
+    level: 2
+    ref: 3
+    q: "اطبع output اسمه `ip` من غير علامات تنصيص."
+    accept: ["terraform output -raw ip"]
+    explain: مناسب جوه `$(...)`.
+  - kind: bug
+    level: 2
+    ref: 0
+    q: "ليه القيمة دي عدت وبوظت الخطة بعدين؟"
+    code: |
+      variable "nodes" {
+        default = "three"
+      }
+    options: ["مفيش type ولا validation", "الاسم محجوز", "ناقص output", "default ممنوع"]
+    explain: "`type = number`."
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: object فيه خاصية مش كل الناس بتكتبها. تعملها؟
+    options: ["optional(number, 20)", "null", "متغير تاني", "count"]
+    explain: بقيمة افتراضية.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: Ansible محتاج IPs السيرفرات اللي Terraform عملها. تطلعها إزاي؟
+    options: ["terraform output -json", "تنسخها بإيدك", "من الـ lock", "من fmt"]
+    explain: هنعملها بالظبط في درس الـ Inventory.
+exercise:
+  q: "اكتب متغير `cidr` بيرفض أي حاجة مش CIDR صحيح وأصغر من /16."
+  answer: |
+    ```hcl
+    variable "cidr" {
+      type = string
+      validation {
+        condition     = can(cidrhost(var.cidr, 0))
+        error_message = "Not a valid CIDR, for example 10.0.0.0/16."
+      }
+      validation {
+        condition     = try(tonumber(split("/", var.cidr)[1]) >= 16, false)
+        error_message = "Use a prefix of /16 or longer."
+      }
+    }
+    ```
+
+    `can` بترجع true أو false بدل ما تقع. و "أصغر من /16" يعني رقم أكبر.
+sources:
+  - { t: "Input variables", url: "https://developer.hashicorp.com/terraform/language/values/variables" }
+  - { t: "Sensitive data in state", url: "https://developer.hashicorp.com/terraform/language/state/sensitive-data" }

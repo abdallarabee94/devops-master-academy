@@ -1,0 +1,311 @@
+id: web-12
+course: main
+title: "Redis: السرعة في الذاكرة"
+en: Redis fundamentals
+level: intermediate
+minutes: 25
+topics: [Redis Fundamentals]
+prereqs: [web-11]
+objectives:
+  - تستخدم أهم أنواع البيانات في Redis
+  - تطبق Cache-aside و Rate limit و Queue
+  - تفهم TTL والـ Eviction والحفظ على الـ Disk
+  - تأمنه وتراقبه
+simple: |
+  قاعدة البيانات المخزن الكبير في آخر الشارع. و Redis الرف اللي ورا الكاشير: صغير وسريع، وعليه اللي بيتطلب كتير. لو الرف وقع، البضاعة لسه في المخزن.
+why: |
+  استعلام بياخد 200 ملي ثانية ممكن يبقى أقل من واحدة. وكمان بيحل حاجات القواعد العادية مش مريحة فيها: عدادات، وجلسات، وطوابير.
+where: |
+  - Cache قدام قاعدة البيانات.
+  - Sessions لتطبيق شغال بكذا نسخة.
+  - Rate limiting وطوابير شغل زي Celery و Sidekiq.
+example: |
+  Redis من غير باسورد ومفتوح للإنترنت. في أقل من يوم، برنامج آلي كتب من خلاله مفتاح SSH على السيرفر ودخل. بيانات الـ Cache مكنتش مهمة، السيرفر كله هو اللي راح.
+sections:
+  - h: الأنواع
+    md: |
+      كل حاجة مفتاح وقيمة، والقيمة أنواع. والأسماء العرف فيها `:`، زي `user:42:cart`.
+    diagram:
+      type: table
+      title: النوع واستخدامه
+      head: [النوع, أوامر, بيستخدم في]
+      rows:
+        - ["String", "SET GET INCR", "Cache وعدادات"]
+        - ["Hash", "HSET HGETALL", "كائن زي مستخدم"]
+        - ["List", "LPUSH BRPOP", "طابور شغل"]
+        - ["Set", "SADD SISMEMBER", "عناصر من غير تكرار"]
+        - ["Sorted Set", "ZADD ZREVRANGE", "ترتيب وأعلى 10"]
+  - h: Cache-aside
+    md: |
+      1. دور في Redis.
+      2. لو موجود رجعه (Hit).
+      3. لو لأ (Miss): اقرا من القاعدة، وحطه في Redis بـ TTL، ورجعه.
+      4. لما البيانات تتغير، امسح المفتاح.
+
+      **دايمًا TTL**، حتى لو طويل. ده اللي بينقذك لو نسيت تمسح.
+  - h: لما الذاكرة تتملي
+    md: |
+      `maxmemory` بيحدد السقف، و `maxmemory-policy` بيحدد يعمل إيه:
+
+      - `allkeys-lru` ارمي الأقل استخدامًا. للـ Cache.
+      - `noeviction` ارفض الكتابة. الافتراضي، ومناسب للطوابير والجلسات.
+
+      > متحطش Cache وطابور مهم على نفس الـ Redis بسياسة `allkeys-lru`. ممكن يرمي الشغل.
+  - h: الحفظ على الـ Disk
+    md: |
+      - **RDB:** لقطة كل فترة. صغير وسريع، وممكن تخسر دقايق.
+      - **AOF:** سجل لكل كتابة. بـ `everysec` بتخسر ثانية بالكتير.
+
+      للـ Cache مش محتاج ولا واحد. لغيره الاتنين.
+  - h: الأمان والتشغيل
+    md: |
+      - `bind 127.0.0.1` أو شبكة داخلية، وباسورد أو ACL. ومتفتحوش للإنترنت أبدًا.
+      - Redis بينفذ أمر واحد في المرة. فـ `KEYS *` على ملايين المفاتيح بيوقف الكل. استخدم `SCAN`.
+      - راقب: الذاكرة، ونسبة الـ Hit، و `evicted_keys`، و `SLOWLOG`.
+
+      وهتسمع عن **Valkey**: نسخة مفتوحة المصدر اتفرعت من Redis وبنفس الأوامر.
+commands:
+  - c: redis-cli
+    ex: redis-cli PING
+    d: "العميل. الرد `PONG`."
+  - c: SET ... EX
+    ex: "redis-cli SET product:7 '{\"price\":350}' EX 60"
+    d: قيمة بتختفي بعد 60 ثانية.
+  - c: TTL
+    ex: redis-cli TTL product:7
+    d: "الباقي بالثانية. و `-1` من غير نهاية، و `-2` مش موجود."
+  - c: redis-cli --scan
+    ex: "redis-cli --scan --pattern 'product:*' | head"
+    d: بيدور على مفاتيح من غير ما يوقف السيرفر.
+  - c: INFO
+    ex: "redis-cli INFO stats | grep keyspace"
+    d: كل أرقام السيرفر.
+lab:
+  title: Cache وحماية وطابور
+  goal: هتسرع استعلام بطيء بـ Cache، وتمنع طلبات كتير، وتعمل طابور بعاملين، وتشوف الذاكرة لما تتملي.
+  tools: [WSL Ubuntu, Python 3]
+  minutes: 30
+  steps:
+    - do: سطبه وجرب الأنواع.
+      cmd: |
+        sudo apt install -y redis-server python3-redis >/dev/null 2>&1
+        redis-cli PING; sudo ss -tlnp | awk '/redis/ {print $4}' | head -1
+        redis-cli INCR visits; redis-cli INCRBY visits 9
+        redis-cli HSET user:42 name Sara city Giza; redis-cli HGET user:42 city
+        redis-cli ZADD scores 80 omar 95 sara 60 ali; redis-cli ZREVRANGE scores 0 1 WITHSCORES
+      explain: "`INCR` ذري: 1000 طلب مع بعض مش هيضيع منهم واحد."
+      expect: "`PONG` على 127.0.0.1، و `10`، و `Giza`، و sara الأولى."
+    - do: Cache-aside.
+      cmd: |
+        mkdir -p ~/web/redis && cd ~/web/redis
+        cat > cache.py <<'EOF'
+        import json
+        import time
+
+        import redis
+
+        r = redis.Redis(decode_responses=True)
+
+
+        def slow_query(pid):
+            time.sleep(0.3)                       # a heavy database query
+            return {"id": pid, "price": 350, "read_at": time.time()}
+
+
+        def product(pid):
+            key = f"product:{pid}"
+            hit = r.get(key)
+            if hit:
+                return json.loads(hit), "hit"
+            data = slow_query(pid)
+            r.set(key, json.dumps(data), ex=2)
+            return data, "miss"
+
+
+        def update_price(pid, price):
+            # save to the database here, then drop the old copy
+            r.delete(f"product:{pid}")
+
+
+        for step in ("first", "again", "after update", "after 2 seconds"):
+            if step == "after update":
+                update_price(7, 400)
+            if step.startswith("after 2"):
+                time.sleep(2.1)
+            t = time.perf_counter()
+            _, how = product(7)
+            print(f"{step:<16}{how:<5}{(time.perf_counter() - t) * 1000:7.1f} ms")
+        EOF
+        python3 cache.py
+      explain: "الـ Miss بيدفع التمن، والباقي ببلاش. والتعديل مسح المفتاح بدل ما يستنى الـ TTL."
+      expect: "miss 300 ملي ثانية، و hit أقل من 1، وبعدها miss مرتين."
+    - do: Rate limit.
+      cmd: |
+        cat > limit.py <<'EOF'
+        import time
+
+        import redis
+
+        r = redis.Redis(decode_responses=True)
+
+
+        def allowed(user, limit=5, window=10):
+            key = f"rate:{user}:{int(time.time() // window)}"
+            with r.pipeline() as p:              # both commands or neither
+                p.incr(key)
+                p.expire(key, window * 2)
+                count, _ = p.execute()
+            return count <= limit
+
+
+        time.sleep(10 - time.time() % 10 + 0.1)   # start of a fresh window
+        print(["ok" if allowed("sara") else "429" for _ in range(8)])
+        print("omar", allowed("omar"))
+        EOF
+        python3 limit.py
+      explain: "المفتاح فيه رقم الشباك الزمني، فبيبدأ من الصفر لوحده. والعداد مشترك بين كل نسخ التطبيق، وده اللي ذاكرة التطبيق متعرفش تعمله."
+      expect: "5 مرات ok و 3 مرات 429، و omar مش متأثر."
+    - do: طابور بعاملين.
+      cmd: |
+        cat > worker.py <<'EOF'
+        import sys
+        import time
+
+        import redis
+
+        r = redis.Redis(decode_responses=True)
+        while job := r.brpop("jobs", timeout=2):
+            time.sleep(0.2)
+            print(sys.argv[1], "sent", job[1], flush=True)
+        EOF
+        for i in 1 2 3 4 5 6; do redis-cli LPUSH jobs "email-$i" >/dev/null; done
+        redis-cli LLEN jobs
+        python3 worker.py A & python3 worker.py B & wait
+      explain: "كل شغلانة راحت لعامل واحد. و `BRPOP` بيستنى من غير ما يسأل كل شوية."
+      expect: "`6`، وبعدها A و B قسموا الـ 6."
+    - do: املى الذاكرة.
+      cmd: |
+        redis-cli CONFIG SET maxmemory 3mb >/dev/null
+        python3 -c '
+        import redis
+        r = redis.Redis()
+        def fill():
+            try:
+                for i in range(3000): r.set(f"k{i}", "x" * 1000)
+                return "all written"
+            except redis.ResponseError as e: return str(e)
+        print("noeviction:", fill())
+        r.config_set("maxmemory-policy", "allkeys-lru")
+        print("allkeys-lru:", fill(), "| evicted", r.info("stats")["evicted_keys"], "| kept", r.dbsize())
+        r.config_set("maxmemory", 0); r.config_set("maxmemory-policy", "noeviction"); r.flushdb()'
+      explain: "نفس الامتلاء بسياستين: واحدة رفضت الكتابة، والتانية رمت القديم. اختار حسب البيانات."
+      expect: "`OOM command not allowed` وبعدها `all written` ومعاها عدد اللي اترمى."
+  verify: "شغل cache.py كذا مرة، واحسب نسبة الـ Hit من `redis-cli INFO stats | grep keyspace`."
+  troubleshooting:
+    - p: "`DENIED Redis is running in protected mode`"
+      s: "بتحاول تدخل من جهاز تاني من غير باسورد. اعمل باسورد وحدد `bind`، ومتقفلش الـ protected mode."
+    - p: "`MISCONF Redis is configured to save RDB snapshots, but ... unable to persist`"
+      s: "الـ Disk مليان أو الصلاحيات غلط. صلحها بدل ما تعطل الفحص."
+  extra: "اعمل `redis-cli MONITOR` في نافذة وأنت بتشغل cache.py. وعلى الإنتاج متسيبوش شغال، تقيل."
+  cleanup: |
+    ```Ubuntu
+    rm -r ~/web/redis
+    sudo apt purge -y redis-server redis-tools && sudo apt autoremove -y
+    ```
+mistakes:
+  - m: مفاتيح من غير TTL في الـ Cache.
+    fix: "`EX` في كل SET. الذاكرة هتتملي بهدوء."
+  - m: "`KEYS *` على الإنتاج."
+    fix: "`redis-cli --scan --pattern`."
+  - m: البيانات الأصلية الوحيدة في Redis كـ Cache.
+    fix: الأصل في قاعدة البيانات، أو فعل AOF وتعامل معاه كقاعدة بنسخ احتياطي.
+summary:
+  - "Cache-aside بـ TTL، وامسح عند التعديل."
+  - INCR للعدادات والحدود.
+  - "allkeys-lru للـ Cache، و noeviction للطوابير."
+  - متفتحوش للإنترنت.
+terms:
+  - { t: Cache Hit / Miss, ar: "لقى القيمة في الـ Cache، أو لأ." }
+  - { t: TTL, ar: "عمر المفتاح قبل ما يختفي." }
+  - { t: Eviction, ar: "رمي مفاتيح لما الذاكرة تتملي." }
+  - { t: AOF, ar: "سجل كتابات Redis على الـ Disk." }
+quiz:
+  - kind: order
+    level: 1
+    ref: 1
+    q: رتب Cache-aside لما القيمة مش موجودة.
+    items: [دور في Redis, Miss, اقرا من القاعدة, احفظ بـ TTL, رجع للمستخدم]
+    explain: الطلب الجاي هيبقى Hit.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: السعر اتغير والموقع بيعرض القديم 10 دقايق. أفضل حل؟
+    options: [امسح المفتاح مع كل تعديل, "TTL ثانية واحدة", تشيل Redis, تعمل restart]
+    explain: والـ TTL يفضل شبكة أمان.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: Redis فيه طابور دفع. السياسة المناسبة؟
+    options: [noeviction, allkeys-lru, allkeys-random, أي واحدة]
+    explain: رفض الكتابة أحسن من ضياع شغل، ومعاه تنبيه على الذاكرة.
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: حد شغل أمر والموقع كله علق ثانيتين. الأقرب؟
+    options: ["`KEYS *`", "`GET x`", "`INCR y`", "`TTL z`"]
+    explain: Redis بينفذ أمر واحد في المرة.
+  - kind: tf
+    level: 1
+    ref: 3
+    q: "RDB بيضمن إنك مش هتخسر ولا كتابة."
+    answer: false
+    explain: لقطة كل فترة. AOF أقرب، ومعاه ثانية.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: أعلى 10 لاعبين بالنقط. النوع الأنسب؟
+    options: [Sorted Set, List, String, Hash]
+    explain: ZREVRANGE بيجيبهم مرتبين.
+  - kind: command
+    level: 1
+    ref: 0
+    q: "من الـ Shell: احفظ `token` بقيمة `abc` لمدة 300 ثانية."
+    accept: ["redis-cli SET token abc EX 300", "redis-cli SETEX token 300 abc"]
+    explain: بتختفي لوحدها.
+  - kind: bug
+    level: 3
+    ref: 1
+    q: "تحت ضغط، ساعات مستخدم بيتقفل للأبد. ليه؟"
+    code: |
+      count = r.incr(key)
+      if count == 1:
+          r.expire(key, 60)
+    options: ["لو البرنامج وقع بين السطرين المفتاح مالوش TTL", incr بطيئة, expire بالملي ثانية, key لازم رقم]
+    explain: "نفذهم مع بعض في Pipeline بـ MULTI، زي الـ Lab."
+exercise:
+  q: "1000 طلب جم في نفس اللحظة والمفتاح لسه منتهي، فـ 1000 استعلام راحوا للقاعدة. اسم المشكلة إيه؟ واكتب حل بـ Redis."
+  hint: "`SET key 1 NX EX 5`"
+  answer: |
+    اسمها **Cache stampede**. واحد بس ياخد قفل ويجدد، والباقي يستنى أو ياخد القديم:
+
+    ```python
+    def product(pid):
+        key, lock = f"product:{pid}", f"lock:product:{pid}"
+        while True:
+            if hit := r.get(key):
+                return json.loads(hit)
+            if r.set(lock, 1, nx=True, ex=5):       # only one winner
+                try:
+                    data = slow_query(pid)
+                    r.set(key, json.dumps(data), ex=60)
+                    return data
+                finally:
+                    r.delete(lock)
+            time.sleep(0.05)
+    ```
+
+    وضيف رقم عشوائي صغير للـ TTL عشان المفاتيح متنتهيش كلها مع بعض.
+sources:
+  - { t: "Redis: Data types", url: "https://redis.io/docs/latest/develop/data-types/" }
+  - { t: "Redis: Key eviction", url: "https://redis.io/docs/latest/develop/reference/eviction/" }
+  - { t: "Redis: Security", url: "https://redis.io/docs/latest/operate/oss_and_stack/management/security/" }

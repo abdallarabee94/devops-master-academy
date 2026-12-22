@@ -1,0 +1,237 @@
+id: net-08
+title: TCP و UDP والبورتات
+en: TCP, UDP and ports
+level: beginner
+minutes: 25
+topics: [TCP, UDP, Ports]
+prereqs: [net-02]
+objectives:
+  - تختار بين TCP و UDP وتقول السبب
+  - تشرح الـ 3-way Handshake وتشوفه بعينك
+  - تحفظ البورتات اللي هتقابلها كل يوم
+  - تفرق بين Refused و Timeout وحالات الاتصال
+simple: |
+  **TCP** زي مكالمة تليفون: ألو، ألو سامعك، تمام نبدأ. ولو كلمة ضاعت بتطلب تتعاد.
+
+  **UDP** زي إنك تزعق لصاحبك في الشارع: قلت اللي عندك ومشيت، سمع أو مسمعش.
+
+  والـ **Port** زي رقم الشقة. الـ IP بيوصلك للعمارة، والبورت بيوصلك للبرنامج الصح جواها.
+why: |
+  كل خدمة هتشغلها واقفة على بورت، وكل قاعدة Firewall بتتكتب بالبروتوكول والبورت. لو فتحت TCP 53 ونسيت UDP، الـ DNS هيقف وأنت حالف إن البورت مفتوح.
+where: |
+  - كتابة Security Groups.
+  - خريطة البورتات في Docker، زي `-p 8080:80`.
+  - معرفة ليه خدمة مش راضية تقوم.
+example: |
+  API كان بيقف كل يوم وقت الذروة برسالة `Cannot assign requested address`. التطبيق كان بيفتح اتصال جديد بقاعدة البيانات مع كل طلب ويقفله، فـ 28 ألف بورت مؤقت خلصوا وكلهم في حالة TIME_WAIT. الحل Connection Pool، اتصالات بتتفتح مرة وتتشارك.
+sections:
+  - h: TCP و UDP
+    md: |
+      الاتنين في طبقة 4، والفرق في الضمان.
+    diagram:
+      type: table
+      title: مين لمين؟
+      head: [المقارنة, TCP, UDP]
+      rows:
+        - [فيه اتصال الأول؟, أيوه, لأ]
+        - [لو رسالة ضاعت, بتتبعت تاني, بتضيع]
+        - [الترتيب, مضمون, مش مضمون]
+        - [السرعة, أبطأ شوية, أسرع]
+        - [مثال, "المواقع و SSH وقواعد البيانات", "DNS والمكالمات والألعاب"]
+  - h: السلام بالإيد في 3 خطوات
+    md: |
+      أي اتصال TCP بيبدأ بكده، واسمه **3-way Handshake**.
+    diagram:
+      type: flow
+      title: قبل أي بيانات
+      items:
+        - { t: SYN, s: "العميل: عاوز أتكلم" }
+        - { t: SYN-ACK, s: "السيرفر: تمام، سامعك" }
+        - { t: ACK, s: "العميل: وأنا كمان، نبدأ" }
+        - { t: البيانات, s: "HTTP أو غيره" }
+  - h: Refused ولا Timeout؟
+    md: |
+      بعد ما العميل يبعت SYN، فيه 3 احتمالات:
+
+      - **SYN-ACK:** البورت مفتوح.
+      - **RST:** الجهاز رد وقال مفيش حد هنا. دي **Connection refused**.
+      - **سكوت:** محدش رد. بعد شوية **timed out**. غالبًا Firewall بيرمي الرسالة.
+
+      الفرق ده بيوفر عليك ساعات. Refused يعني راجع الخدمة، و Timeout يعني راجع الـ Firewall والطريق.
+  - h: البورتات اللي لازم تحفظها
+    md: |
+      الأرقام من 0 لـ 65535. أول 1024 محتاجين صلاحية root.
+    diagram:
+      type: table
+      title: أشهرهم
+      head: [البورت, الخدمة]
+      rows:
+        - ["22", SSH]
+        - ["53", "DNS، بـ UDP و TCP"]
+        - ["80 و 443", "HTTP و HTTPS"]
+        - ["3306", MySQL]
+        - ["5432", PostgreSQL]
+        - ["6379", Redis]
+        - ["6443", "Kubernetes API"]
+        - ["9090 و 3000", "Prometheus و Grafana"]
+  - h: البورت اللي عندك أنت
+    md: |
+      السيرفر واقف على 443، طب جهازك؟ بياخد بورت مؤقت عشوائي اسمه **Ephemeral Port**، في Linux من 32768 لـ 60999.
+
+      الاتصال الواحد بيتعرف بـ 4 حاجات: IP وبورت من هنا، و IP وبورت من هناك. عشان كده تقدر تفتح 10 تابات على نفس الموقع.
+  - h: حالات الاتصال
+    md: |
+      في `ss -tan` هتلاقي عمود الحالة:
+
+      - **LISTEN:** برنامج مستني.
+      - **ESTAB:** اتصال شغال.
+      - **TIME-WAIT:** اتقفل ومستني دقيقة احتياطي. كتير منهم عادي، وعشرات الآلاف يعني التطبيق بيفتح ويقفل كتير.
+      - **CLOSE-WAIT:** الطرف التاني قفل والبرنامج بتاعك لسه مقفلش. لو بيزيدوا يبقى فيه Bug في التطبيق.
+      - **SYN-SENT:** بعت ومستني رد. لو واقف عليها يبقى Firewall.
+commands:
+  - c: ss -tan
+    ex: ss -tan state established
+    d: كل اتصالات TCP وحالاتها، وتقدر تفلتر بحالة.
+  - c: ss -uln
+    d: خدمات UDP المستنية.
+  - c: nc -l
+    ex: nc -l 5000
+    d: "بيفتح بورت ويستنى، مفيد للتجربة. ضيف `-u` لـ UDP."
+  - c: nc -zv
+    ex: nc -zv -w 2 127.0.0.1 22
+    d: بيجرب البورت بس. الأدق مع TCP، لأن UDP مبيردش أصلًا.
+lab:
+  title: شوف المكالمة من أول ألو
+  goal: هتعمل محادثة TCP و UDP بإيدك، وتشوف الـ Handshake والـ Refused والـ Timeout.
+  tools: [WSL Ubuntu]
+  minutes: 25
+  steps:
+    - do: سطب الأدوات.
+      cmd: sudo apt install -y tcpdump netcat-openbsd iptables > /dev/null
+      explain: "`nc` بيفتح ويجرب بورتات، و `iptables` هنقفل بيه بورت في الآخر."
+    - do: افتح بورت TCP وابعت له رسالة، وسجل الـ Packets.
+      cmd: |
+        sudo tcpdump -i lo -w /tmp/tcp.pcap port 5001 > /dev/null 2>&1 &
+        sleep 2
+        nc -l 127.0.0.1 5001 > /tmp/got.txt &
+        sleep 0.5
+        echo "salam" | nc -N 127.0.0.1 5001
+        sleep 1; sudo pkill tcpdump; sleep 1; cat /tmp/got.txt
+      explain: "`-N` بتقفل الاتصال بعد ما الرسالة تخلص."
+      expect: "`salam`"
+    - do: اقرا الـ Handshake.
+      cmd: sudo tcpdump -nr /tmp/tcp.pcap 2>/dev/null | cut -d, -f1 | head -n 4
+      explain: "`[S]` يعني SYN، و `[S.]` يعني SYN-ACK، و `[.]` يعني ACK، و `[P.]` يعني بيانات."
+      expect: "4 سطور بالترتيب: `[S]` و `[S.]` و `[.]` و `[P.]`."
+    - do: دلوقتي UDP.
+      cmd: |
+        timeout 3 nc -u -l 127.0.0.1 5002 > /tmp/udp.txt &
+        sleep 0.5
+        echo "yalla" | nc -u -w 1 127.0.0.1 5002
+        cat /tmp/udp.txt
+        echo "to nobody" | nc -u -w 1 127.0.0.1 5999; echo "exit: $?"
+      explain: "آخر سطر بيبعت لبورت محدش عليه. خد بالك إن مفيش أي رسالة خطأ."
+      expect: "`yalla`، وبعدها الأمر الأخير خلص من غير رسالة خطأ."
+    - do: قارن Refused و Timeout.
+      cmd: |
+        nc -zv -w 3 127.0.0.1 5003
+        sudo iptables -I INPUT -p tcp --dport 5004 -j DROP
+        nc -zv -w 3 127.0.0.1 5004
+        sudo iptables -D INPUT -p tcp --dport 5004 -j DROP
+      explain: "بورت 5003 محدش عليه. وبورت 5004 حطينا قاعدة بترمي الرسايل من غير رد."
+      expect: "الأول `refused` فورًا، والتاني `timed out` بعد 3 ثواني."
+    - do: شوف مدى البورتات المؤقتة عندك.
+      cmd: cat /proc/sys/net/ipv4/ip_local_port_range
+      explain: دي البورتات اللي جهازك بيختار منها وهو عميل.
+      expect: "`32768 60999`"
+  verify: "قول من غير ما تبص: لو Security Group قافلة 5432، التطبيق هياخد refused ولا timeout؟ وليه؟"
+  troubleshooting:
+    - p: "`nc: Address already in use`"
+      s: "البورت مشغول من تجربة قديمة. `ss -tlnp | grep 5001` وبعدها اقفل البرنامج."
+    - p: "`tcpdump` مطلعش 4 سطور."
+      s: "التسجيل بدأ متأخر. زود الـ `sleep` اللي بعده وعيد."
+  extra: "افتح أي موقع من جهازك وشغل `ss -tan state established`. هتلاقي بورتك المؤقت وبورت 443 عند الموقع."
+  cleanup: |
+    ```Ubuntu
+    sudo rm -f /tmp/tcp.pcap
+    rm -f /tmp/got.txt /tmp/udp.txt
+    ```
+mistakes:
+  - m: "تفتح TCP 53 بس لسيرفر DNS."
+    fix: "الـ DNS أساسه UDP. افتح الاتنين."
+  - m: تشوف timeout وتروح تعمل restart للخدمة.
+    fix: "Timeout يعني الطلب مش واصل. ابدأ من الـ Firewall والـ Security Group."
+summary:
+  - TCP بيضمن الوصول والترتيب، و UDP أسرع من غير ضمان.
+  - "الاتصال بيبدأ بـ SYN، و SYN-ACK، و ACK."
+  - Refused فيه رد بلأ، و Timeout مفيش رد.
+  - البورت بيوصل للبرنامج، والأقل من 1024 محتاج root.
+terms:
+  - { t: Handshake, ar: "الـ 3 رسايل اللي بتبدأ اتصال TCP." }
+  - { t: RST, ar: "رد معناه الاتصال مرفوض أو اتقطع." }
+  - { t: Ephemeral Port, ar: "بورت مؤقت جهازك بيختاره وهو عميل." }
+  - { t: Socket, ar: "طرف الاتصال، IP وبورت." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: مكالمة فيديو، كلمة ضاعت من ثانيتين. ليه UDP أنسب؟
+    options: [لأن إعادة إرسال القديم ملهاش فايدة وبتأخر, لأنه مشفر, لأنه مجاني, لأنه بيضمن الترتيب]
+    explain: في الصوت والصورة الجديد أهم من القديم.
+  - kind: order
+    level: 1
+    ref: 1
+    q: رتب بداية اتصال TCP.
+    items: [SYN, SYN-ACK, ACK, البيانات]
+    explain: مفيش بيانات بتتبعت قبل ما الاتنين يتأكدوا.
+  - kind: fill
+    level: 1
+    ref: 3
+    q: PostgreSQL بيشتغل افتراضيًا على بورت كام؟
+    accept: ["5432"]
+    explain: و MySQL على 3306.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: "`nc -zv db 5432` رد فورًا بـ `Connection refused`. إيه الأقرب؟"
+    options: [السيرفر واصل بس PostgreSQL مش سامع على العنوان ده, الـ Security Group بترمي الطلبات, مفيش طريق للسيرفر, الـ DNS غلط]
+    explain: الرد السريع بـ RST معناه إن الجهاز نفسه رد.
+  - kind: scenario
+    level: 3
+    ref: 5
+    q: عدد اتصالات CLOSE-WAIT بيزيد كل ساعة لحد ما التطبيق يقف. السبب؟
+    options: [التطبيق مش بيقفل الاتصالات بعد ما يخلص, الـ Firewall, سرعة النت, الـ DNS]
+    explain: الطرف التاني قفل، والكود بتاعك نسي يقفل.
+  - kind: tf
+    level: 1
+    ref: 3
+    q: مستخدم عادي على Linux يقدر يشغل خدمة على بورت 80 من غير أي صلاحيات.
+    answer: false
+    explain: الأقل من 1024 محتاج root أو صلاحية خاصة، بشكل افتراضي.
+  - kind: mcq
+    level: 2
+    ref: 4
+    q: فتحت تابين على نفس الموقع. إزاي الردود مبتتلخبطش؟
+    options: [كل اتصال ليه بورت مؤقت مختلف عندك, كل تاب ليه IP, السيرفر بيستخدم بورتين, المتصفح بيستنى الأول يخلص]
+    explain: الاتصال بيتعرف بالأربع حاجات مع بعض.
+  - kind: command
+    level: 2
+    ref: 5
+    q: اكتب أمر يعرض كل اتصالات TCP بالأرقام وبكل الحالات.
+    accept: ["ss -tan", "ss -nat", "ss -ant", "ss -t -a -n", "netstat -tan", "ss -nta", "ss -tna"]
+    explain: "`-t` للـ TCP، و `-a` كل الحالات، و `-n` أرقام."
+exercise:
+  q: "اكتب جدول Security Group لسيرفرين: Web مفتوح للناس، و Database محدش يوصلها غير الـ Web. حدد البروتوكول والبورت والمصدر لكل قاعدة، والإدارة بـ SSH من مكتبك بس."
+  answer: |
+    **Web Server:**
+    - TCP 80 و 443 من `0.0.0.0/0`.
+    - TCP 22 من IP المكتب بس، زي `203.0.113.10/32`.
+
+    **Database:**
+    - TCP 5432 من الـ Security Group بتاعة الـ Web، أو الـ Subnet بتاعته، مش من `0.0.0.0/0`.
+    - TCP 22 من جهاز الإدارة بس.
+
+    كل اللي مش مكتوب ممنوع. ومكتبناش قواعد للبورتات المؤقتة لأن الـ Security Group بتفتكر الاتصال وبتسمح برده لوحدها.
+sources:
+  - { t: "RFC 9293: TCP", url: "https://www.rfc-editor.org/rfc/rfc9293" }
+  - { t: "ss(8) (Ubuntu Manpages)", url: "https://manpages.ubuntu.com/manpages/noble/en/man8/ss.8.html" }

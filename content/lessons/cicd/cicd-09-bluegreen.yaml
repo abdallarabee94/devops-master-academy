@@ -1,0 +1,245 @@
+id: cicd-09
+title: "Blue-Green: بيئتين ومفتاح"
+en: Blue-green deployment
+level: intermediate
+minutes: 25
+topics: [Blue-Green Deployment]
+prereqs: [cicd-08]
+objectives:
+  - تبني بيئتين وتبدل بينهم من غير توقف
+  - تختبر الجديد في الإنتاج قبل ما حد يشوفه
+  - تعرف المشاكل اللي الرسومات مش بتقولها
+  - تحسب تكلفته
+simple: |
+  مسرح دوار. الجمهور شايف المنظر الأزرق، وورا الستارة العمال بيركبوا الأخضر ويجربوا الإضاءة. جاهز؟ المسرح يلف في ثانية. فيه حاجة غلط؟ يلف تاني.
+why: |
+  أسرع رجوع ممكن: القديم لسه شغال زي ما هو. مفيش "شغل القديم تاني واستناه يقوم".
+where: |
+  - خدمات الرجوع فيها لازم يبقى فوري.
+  - تغييرات كبيرة: إصدار لغة أو نظام تشغيل.
+example: |
+  فريق بدل للأخضر الساعة 2 والكل فرحان. الساعة 2:01 كل الناس اتعملهم Logout. الـ Sessions كانت في ذاكرة الأزرق. التبديل كان سليم، والتطبيق ماكنش جاهز ليه.
+sections:
+  - h: الفكرة
+    md: |
+      قارنها باللي تعرفه:
+    diagram:
+      type: table
+      title: استراتيجيات النشر
+      head: [الاستراتيجية, الرجوع, التكلفة, مين يشوف الغلط]
+      rows:
+        - ["Recreate", "دقايق", "زي ما هي", "الكل، ومعاه توقف"]
+        - ["Rolling", "دقايق", "شوية زيادة", "جزء بيزيد"]
+        - ["Blue-Green", "ثواني", "الضعف وقت النشر", "الكل مرة واحدة"]
+        - ["Canary", "ثواني", "شوية زيادة", "نسبة صغيرة"]
+  - h: التبديل فين؟
+    md: |
+      - **Load balancer:** غير الـ Target group. فوري. الأحسن.
+      - **Service في Kubernetes:** غير الـ selector.
+      - **DNS:** أسهل وأسوأ. ناس هتفضل على القديم لحد الـ TTL وأكتر.
+  - h: اختبر الأخضر الأول
+    md: |
+      الأخضر شغال ومحدش شايفه. افتحله باب خاص: Port تاني، أو Header زي `X-Preview: green`، وشغل عليه Smoke tests من الإنتاج نفسه. وده بيمسك "نسيت أحط المتغير في الإنتاج".
+  - h: اللي بيوجع
+    md: |
+      1. **القاعدة واحدة.** الاتنين بيستخدموها، فـ Expand ثم Contract إجباري.
+      2. **الـ Sessions** في Redis مش في الذاكرة.
+      3. **الشغل الطويل:** سيب الأزرق يخلص الطلبات اللي معاه (Draining).
+      4. **الجداول والعمال:** لو الاتنين بيشغلوا Cron، الإيميل هيتبعت مرتين.
+      5. **Cache بارد:** الأخضر لسه بيسخن. ابعتله طلبات قبل التبديل.
+commands:
+  - c: nginx -s reload
+    d: "يغير الوجهة، والطلبات القديمة تكمل على القديم."
+  - c: aws elbv2 modify-listener
+    ex: "aws elbv2 modify-listener --listener-arn $L --default-actions Type=forward,TargetGroupArn=$GREEN"
+    d: التبديل على AWS.
+  - c: kubectl patch service
+    ex: "kubectl patch service web -p '{\"spec\":{\"selector\":{\"app\":\"web\",\"color\":\"green\"}}}'"
+    d: التبديل في Kubernetes.
+lab:
+  title: لف المسرح
+  goal: "هتشغل أزرق وأخضر ورا Nginx، وتختبر الأخضر من باب خاص، وتبدل تحت حمل من غير ولا خطأ، وتشوف مشكلة الـ Sessions وتحلها."
+  tools: [WSL Ubuntu, Docker]
+  minutes: 35
+  steps:
+    - do: ابني التطبيق.
+      cmd: |
+        mkdir -p ~/cicd/bg/live && cd ~/cicd/bg
+        cat > app.py <<'EOF'
+        import http.server
+        import os
+        import socket
+        import time
+        import uuid
+
+        V, STORE = os.environ["VERSION"], os.environ.get("REDIS")
+        local = {}
+
+
+        def redis(*args):
+            with socket.create_connection((STORE, 6379), 2) as s:
+                s.sendall(f"*{len(args)}\r\n".encode() + b"".join(f"${len(a)}\r\n{a}\r\n".encode() for a in args))
+                parts = s.recv(1024).decode().split("\r\n")
+                return parts[1] if parts[0].startswith("$") and parts[0] != "$-1" else None
+
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                headers, sid = [], (self.headers.get("Cookie") or "").removeprefix("sid=")
+                if self.path == "/slow":
+                    time.sleep(4)
+                if self.path == "/login":
+                    sid = uuid.uuid4().hex
+                    redis("SET", sid, "sara") if STORE else local.update({sid: "sara"})
+                    headers = [("Set-Cookie", f"sid={sid}")]
+                user = (redis("GET", sid) if STORE else local.get(sid)) if sid else None
+                self.send_response(200)
+                for h in headers:
+                    self.send_header(*h)
+                self.end_headers()
+                self.wfile.write(f"{V} user={user or 'nobody'}\n".encode())
+
+            def log_message(self, *a):
+                pass
+
+
+        http.server.ThreadingHTTPServer(("", 8000), H).serve_forever()
+        EOF
+        printf 'FROM python:3.13-slim\nCOPY app.py /\nUSER 1000\nCMD ["python3", "-u", "/app.py"]\n' > Dockerfile; docker build -q -t stage . >/dev/null
+        docker network create bg >/dev/null; docker run -d --name store --network bg redis:8-alpine >/dev/null
+        run() { docker rm -f "$1" >/dev/null 2>&1; docker run -d --name "$1" --network bg -e VERSION="$2" ${3:+-e REDIS=store} stage >/dev/null; }
+        run blue v1; run green v2
+        cat > site.conf <<'EOF'
+        map $http_x_preview $target { default live; green green; blue blue; }
+        upstream blue  { server blue:8000; }
+        upstream green { server green:8000; }
+        include /etc/nginx/live/*.conf;
+        server { listen 80; location / { proxy_pass http://$target; } }
+        EOF
+        echo 'upstream live { server blue:8000; }' > live/live.conf
+        docker run -d --name bgproxy --network bg -p 127.0.0.1:8210:80 -v "$PWD/site.conf:/etc/nginx/conf.d/default.conf:ro" -v "$PWD/live:/etc/nginx/live:ro" nginx:1.30-alpine >/dev/null; sleep 1.5
+        curl -s localhost:8210; curl -s -H 'X-Preview: green' localhost:8210
+      explain: "الناس على v1، وأنت بـ Header تقدر تدخل على v2 في نفس الإنتاج."
+      expect: "`v1` وبعدها `v2`."
+    - do: اكتب التبديل.
+      cmd: |
+        cat > switch.sh <<'EOF'
+        #!/usr/bin/env bash
+        set -euo pipefail
+        to=$1; cd "$(dirname "$0")"
+        for _ in 1 2 3; do curl -sf -m 2 -H "X-Preview: $to" localhost:8210 >/dev/null || { echo "$to is not healthy, staying"; exit 1; }; done   # also warms it up
+        echo "upstream live { server $to:8000; }" > live/live.conf
+        docker exec bgproxy nginx -t 2>/dev/null && docker exec bgproxy nginx -s reload 2>/dev/null
+        ver() { curl -s -m 2 "$@" localhost:8210 | cut -d' ' -f1; }
+        until [[ $(ver) == "$(ver -H "X-Preview: $to")" ]]; do sleep 0.1; done      # reload returns before the new workers are up
+        echo "$(date +%T) live is $to"
+        EOF
+        chmod +x switch.sh
+        (for _ in $(seq 60); do curl -s -m 5 -w ' %{http_code}\n' -o - localhost:8210 | tr '\n' ' '; echo; sleep 0.05; done > hits.txt) & load=$!
+        (curl -s localhost:8210/slow > slow.txt) & slow=$!
+        sleep 1; ./switch.sh green; wait $load $slow
+        awk '{print $1, $NF}' hits.txt | sort | uniq -c; echo "slow request: $(cat slow.txt)"
+      explain: "كله 200. والطلب البطيء اللي بدأ على الأزرق كمل عليه وخلص. ده اسمه Draining و Nginx بيعمله لوحده مع reload."
+      expect: "v1 و v2 بـ 200 بس، و `slow request: v1`."
+    - do: شوف مشكلة الـ Sessions.
+      cmd: |
+        ./switch.sh blue; c=$(curl -s -D- localhost:8210/login | grep -i set-cookie | cut -d' ' -f2 | tr -d '\r')
+        curl -s -b "$c" localhost:8210; ./switch.sh green; curl -s -b "$c" localhost:8210
+        echo "-- sessions in redis"; run blue v1 redis; run green v2 redis; sleep 1; docker exec bgproxy nginx -s reload 2>/dev/null; sleep 0.5; ./switch.sh blue
+        c=$(curl -s -D- localhost:8210/login | grep -i set-cookie | cut -d' ' -f2 | tr -d '\r'); ./switch.sh green; curl -s -b "$c" localhost:8210
+      explain: "الأول المستخدم بقى nobody بعد التبديل. لما الـ Session بره التطبيق، محدش حس بحاجة."
+      expect: "`v1 user=sara` وبعدها `v2 user=nobody`، ومع Redis ‏`v2 user=sara`."
+    - do: ارجع، وامنع تبديل على بيئة ميتة.
+      cmd: |
+        time ./switch.sh blue
+        docker stop -t 1 green >/dev/null; ./switch.sh green || curl -s localhost:8210
+      explain: "الرجوع في جزء من الثانية لأن القديم عمره ما وقف. والحارس منع التبديل على حاجة واقعة."
+      expect: "رجوع سريع، وبعدها `green is not healthy, staying` و v1 لسه شغالة."
+  verify: "احسب: سيرفرين بـ 60 دولار في الشهر للواحد. الـ Blue-Green يفضل ساعة بعد كل نشر، و 20 نشر في الشهر. التكلفة الزيادة كام؟"
+  troubleshooting:
+    - p: "`host not found in upstream \"green\"`"
+      s: "الـ Container واقف و Nginx بيقوم. Nginx محتاج الأسماء كلها وقت التشغيل."
+    - p: بعد إعادة تشغيل Container الرد 502.
+      s: "أخد IP جديد و Nginx حافظ القديم. اعمل reload، زي ما عملنا."
+  extra: "خلي switch.sh يراقب 30 ثانية ويرجع لوحده زي سكريبت الدرس اللي فات."
+  cleanup: |
+    ```Ubuntu
+    docker rm -f blue green bgproxy store; docker network rm bg; docker rmi stage; rm -rf ~/cicd/bg
+    ```
+mistakes:
+  - m: "تطفي الأزرق فورًا."
+    fix: "سيبه ساعة على الأقل. هو خطة الرجوع."
+  - m: "التبديل بـ DNS وتستنى رجوع فوري."
+    fix: "Load balancer."
+  - m: "الأخضر على قاعدة بيانات لوحده."
+    fix: "هتضيع كل اللي اتكتب بعد التبديل لو رجعت. قاعدة واحدة متوافقة."
+summary:
+  - بيئتين ومفتاح واحد.
+  - اختبر الجديد في الإنتاج من باب خاص.
+  - الحالة بره التطبيق.
+  - القديم يفضل شغال شوية.
+terms:
+  - { t: Blue-Green, ar: "بيئتين زي بعض وتبديل فوري." }
+  - { t: Draining, ar: "الطلبات القديمة تخلص قبل ما البيئة تقف." }
+  - { t: Warm-up, ar: "طلبات تجهيز قبل ما الناس تدخل." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: أكبر ميزة في Blue-Green؟
+    options: [رجوع فوري, أرخص, مفيش قاعدة بيانات, أقل أجهزة]
+    explain: القديم لسه شغال.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: بعد التبديل كل المستخدمين خرجوا من حساباتهم. السبب؟
+    options: [Sessions في ذاكرة التطبيق, DNS, الـ TLS, الـ Cache]
+    explain: انقلها Redis.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: بدلت بـ DNS وفيه ناس على القديم بعد ساعتين. ليه؟
+    options: [Cache و TTL عند ناس وبرامج مش بتحترمه, الأخضر واقع, الـ LB, باج]
+    explain: عشان كده الـ LB أحسن.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: الاتنين شغالين وكل عميل وصله الإيميل الليلي مرتين. السبب؟
+    options: [Cron شغال في البيئتين, SMTP, Draining, Header]
+    explain: شغله في واحدة بس، أو بقفل.
+  - kind: tf
+    level: 2
+    ref: 3
+    q: أحسن حاجة إن الأخضر يبقى ليه قاعدة بيانات منفصلة عشان الأمان.
+    answer: false
+    explain: البيانات هتتفرع ومش هتعرف ترجع.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: عاوز غلطة النسخة الجديدة تبان على 5% بس. Blue-Green مناسب؟
+    options: [لأ، ده شغل Canary, آه, آه بـ DNS, آه لو الاتنين كبار]
+    explain: Blue-Green بينقل الكل مرة واحدة.
+  - kind: order
+    level: 1
+    ref: 2
+    q: رتب النشر.
+    items: [شغل الأخضر, Smoke test من باب خاص, سخنه, بدل, راقب, اطفي الأزرق]
+    explain: الأزرق آخر حاجة.
+  - kind: fill
+    level: 2
+    ref: 3
+    q: "إن البيئة القديمة تكمل الطلبات اللي معاها قبل ما تقف، اسمه connection ____؟"
+    accept: ["draining", "drain"]
+    explain: الـ LB بيديله وقت محدد.
+exercise:
+  q: "اكتب أمرين Kubernetes: تعرف الـ Service بتشاور على أنهي لون، وتبدلها."
+  answer: |
+    ```bash
+    kubectl get service web -o jsonpath='{.spec.selector.color}'
+    kubectl patch service web -p '{"spec":{"selector":{"app":"web","color":"green"}}}'
+    ```
+
+    قبلها: `kubectl rollout status deployment/web-green`. هتجربها بإيدك في مرحلة Kubernetes.
+sources:
+  - { t: "Blue-green deployment", url: "https://martinfowler.com/bliki/BlueGreenDeployment.html" }
+  - { t: "Nginx: controlling nginx", url: "https://nginx.org/en/docs/control.html" }
