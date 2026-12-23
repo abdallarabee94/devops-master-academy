@@ -7,9 +7,9 @@ export interface Rules { videoRequired: boolean }
 export type ProgressMap = Map<string, LessonProgress>;
 export const PARTS: Part[] = ['read', 'video', 'lab', 'quiz'];
 
-/** A lesson with no video can't make the video a condition. */
+/** A part that the lesson doesn't have can't be a condition. */
 export const requiredParts = (l: Lesson, r: Rules): Part[] =>
-  PARTS.filter((p) => p !== 'video' || (r.videoRequired && l.videos.length > 0));
+  PARTS.filter((p) => (p === 'video' ? r.videoRequired && l.videos.length > 0 : p === 'lab' ? l.lab.steps.length > 0 : p === 'quiz' ? l.quiz.length > 0 : true));
 
 export const partDone = (p: LessonProgress | undefined, part: Part) => !!p?.[`${part}_at`];
 
@@ -18,7 +18,8 @@ export function lessonPct(l: Lesson, map: ProgressMap, r: Rules): number {
   if (!p) return 0;
   const req = requiredParts(l, r);
   const w = req.includes('video') ? partWeights.withVideo : partWeights.normal;
-  return Math.round(100 * req.reduce((a, x) => a + (partDone(p, x) ? w[x] : 0), 0)) / 100;
+  const all = req.reduce((a, x) => a + w[x], 0);
+  return Math.round((100 * req.reduce((a, x) => a + (partDone(p, x) ? w[x] : 0), 0)) / all) / 100;
 }
 export const lessonDone = (l: Lesson, map: ProgressMap, r: Rules) => requiredParts(l, r).every((x) => partDone(map.get(l.id), x));
 
@@ -32,12 +33,12 @@ const topicLessons = (s: Stage, course: string, topic: string, all: Lesson[]) =>
 
 export function coursePct(s: Stage, courseId: string, all: Lesson[], map: ProgressMap, r: Rules) {
   const c = s.courses.find((x) => x.id === courseId)!;
-  return c.topics.reduce((a, t) => a + topicPct(topicLessons(s, c.id, t, all), map, r), 0) / c.topics.length;
+  return c.topics.length ? c.topics.reduce((a, t) => a + topicPct(topicLessons(s, c.id, t, all), map, r), 0) / c.topics.length : 0;
 }
 /** Stage progress counts every topic in the roadmap, written or not, so it can't look finished early. */
 export function stagePct(s: Stage, all: Lesson[], map: ProgressMap, r: Rules) {
   const n = s.courses.reduce((a, c) => a + c.topics.length, 0);
-  return s.courses.reduce((a, c) => a + coursePct(s, c.id, all, map, r) * c.topics.length, 0) / n;
+  return n ? s.courses.reduce((a, c) => a + coursePct(s, c.id, all, map, r) * c.topics.length, 0) / n : 0;
 }
 export function overallPct(stages: Stage[], all: Lesson[], map: ProgressMap, r: Rules) {
   const size = (s: Stage) => s.courses.reduce((a, c) => a + c.topics.length, 0);
@@ -97,7 +98,7 @@ export function hoursLeft(list: Stage[], all: Lesson[], map: ProgressMap, r: Rul
   let min = 0;
   for (const s of list) {
     for (const l of all.filter((x) => x.stage === s.id)) min += (l.minutes + l.lab.minutes) * (1 - lessonPct(l, map, r));
-    min += (s.hours * 60 * (topicCount(s) - topicsWritten(s, all))) / topicCount(s);
+    if (topicCount(s)) min += (s.hours * 60 * (topicCount(s) - topicsWritten(s, all))) / topicCount(s);
   }
   return min / 60;
 }

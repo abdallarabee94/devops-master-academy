@@ -36,16 +36,17 @@ export interface Lesson {
   mistakes: { m: string; fix: string }[]; summary: string[]; terms: Term[];
   quiz: Question[]; exercise: { q: string; hint?: string; answer: string };
   sources: Source[]; videos: Video[];
+  /** Added by the learner, or a lesson of the app that the learner changed. */ own?: boolean; edited?: boolean;
 }
 export interface Course { id: string; ar: string; en: string; topics: string[] }
 export interface Stage {
   id: string; n: number; ar: string; en: string; tier: 'junior' | 'mid' | 'pro'; hours: number;
-  requires: string[]; area?: string; paid?: boolean; desc: string; courses: Course[];
+  requires: string[]; area?: string; paid?: boolean; desc: string; courses: Course[]; own?: boolean; edited?: boolean;
 }
 export interface PlacementArea { id: string; ar: string; en: string; stage: string; questions: ChoiceQ[] }
 export interface Project {
   id: string; tier: 'beginner' | 'intermediate' | 'advanced'; title: string; en: string; stages: string[]; hours: number; paid?: boolean; repo: string;
-  desc: string; goal: string; needs: string[]; tools: string[]; steps: { do: string; cmd?: string }[]; expect: string[]; rubric: string[]; mistakes: { m: string; fix: string }[];
+  desc: string; goal: string; needs: string[]; tools: string[]; steps: { do: string; cmd?: string }[]; expect: string[]; rubric: string[]; mistakes: { m: string; fix: string }[]; own?: boolean; edited?: boolean;
 }
 export interface CareerLevel { id: 'junior' | 'mid' | 'senior'; ar: string; en: string; about: string; skills: { ar: string; en: string; stages: string[]; w: number }[]; projects: string[] }
 /** One interview question: the model answer is written to be said aloud, and p holds the points it must cover. */

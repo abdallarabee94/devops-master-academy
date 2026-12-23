@@ -1,12 +1,12 @@
 import { count } from '../../ui/count';
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, TextInput, View } from 'react-native';
 import { projectById } from '../../content';
 import { useStudyTimer } from '../../state/study';
 import { useStore } from '../../state/store';
 import { openLink } from '../../native/links';
-import { Btn, Card, Chip, CodeBlock, Empty, H, Icon, Rich, Row, Screen, T } from '../../ui/kit';
+import { Btn, Card, Chip, CodeBlock, Empty, H, Icon, IconBtn, Rich, Row, Screen, T } from '../../ui/kit';
 import { useInputStyle } from '../../ui/lesson/NotesTab';
 import { Photos } from '../../ui/Photos';
 import { tierName } from '../projects';
@@ -29,15 +29,15 @@ export default function ProjectScreen() {
   const save = async () => { const u = cleanUrl(url); if (u === null) { say(t('اللينك مش مظبوط', 'That link is not valid')); return false; } setUrl(u); return act((r) => r.saveProject(p.id, u, notes.trim())); };
   const Li = ({ xs }: { xs: string[] }) => <>{xs.map((x) => <Rich key={x} md={`- ${x}`} size={15} />)}</>;
   return (
-    <Screen title={t(p.title, p.en)}>
+    <Screen title={t(p.title, p.en)} right={<IconBtn n="create-outline" color={c.sub} label={t('عدّل المشروع', 'Edit this project')} onPress={() => router.push({ pathname: '/content/project/[id]', params: { id: p.id } })} />}>
       <Row style={{ flexWrap: 'wrap', gap: 6 }}><Chip title={tierName(p.tier, t)} /><Chip icon="time-outline" title={t(`حوالي ${count(p.hours, 'hour')}`, `about ${p.hours} h`)} />{p.tools.map((x) => <Chip key={x} title={x} />)}</Row>
       {p.paid ? <Card style={{ backgroundColor: c.warnSoft, borderColor: c.warnSoft }}><Row><Icon n="cash" color={c.warn} /><T w="b" style={{ flex: 1 }}>{t('المشروع ده ممكن يكلف فلوس', 'This project can cost money')}</T></Row><T size={14}>{t('فيه خطوات على حساب Cloud بتاعك. اقرا خطوات الميزانية والمسح قبل ما تبدأ، وجرب محليًا الأول.', 'Some steps use your own cloud account. Read the budget and clean-up steps first, and try it locally.')}</T></Card> : null}
-      <Card><Rich md={p.desc} /><T w="b">{t('الهدف', 'Goal')}</T><Rich md={p.goal} size={15} /><T w="b">{t('محتاج إيه الأول', 'Before you start')}</T><Li xs={p.needs} /></Card>
+      <Card>{p.desc ? <Rich md={p.desc} /> : null}{p.goal ? <><T w="b">{t('الهدف', 'Goal')}</T><Rich md={p.goal} size={15} /></> : null}{p.needs.length ? <><T w="b">{t('محتاج إيه الأول', 'Before you start')}</T><Li xs={p.needs} /></> : null}</Card>
       <H icon="list">{t('خطوات التنفيذ', 'Steps')}</H>
       {p.steps.map((s, i) => { const on = steps.has(i); return <Card key={i} style={on ? { borderColor: c.ok } : undefined}><Rich md={`${i + 1}. ${s.do}`} />{s.cmd ? <CodeBlock code={s.cmd} where="Ubuntu" /> : null}
         <Pressable accessibilityRole="checkbox" aria-checked={on} onPress={() => void act((r) => r.setProjectStep(p.id, i, !on))} style={{ flexDirection: 'row', gap: 8, alignItems: 'center', minHeight: 44 }}><Icon n={on ? 'checkbox' : 'square-outline'} color={on ? c.ok : c.sub} /><T w="m" color={on ? c.ok : c.text}>{t('خلصت الخطوة', 'Step done')}</T></Pressable></Card>; })}
-      <Card><T w="b" color={c.ok}>{t('النتايج المتوقعة', 'Expected results')}</T><Li xs={p.expect} /></Card>
-      <Card><T w="b">{t('أخطاء شائعة', 'Common mistakes')}</T>{p.mistakes.map((x) => <View key={x.m} style={{ gap: 4 }}><Rich md={`**الغلط:** ${x.m}`} size={15} /><Rich md={`**الصح:** ${x.fix}`} size={15} /></View>)}</Card>
+      {p.expect.length ? <Card><T w="b" color={c.ok}>{t('النتايج المتوقعة', 'Expected results')}</T><Li xs={p.expect} /></Card> : null}
+      {p.mistakes.length ? <Card><T w="b">{t('أخطاء شائعة', 'Common mistakes')}</T>{p.mistakes.map((x) => <View key={x.m} style={{ gap: 4 }}><Rich md={`**الغلط:** ${x.m}`} size={15} /><Rich md={`**الصح:** ${x.fix}`} size={15} /></View>)}</Card> : null}
       <H icon="briefcase">{t('شغلك', 'Your work')}</H>
       <Card>
         <T size={13} color={c.sub}>{t(`اسم مقترح للـ Repository: ${p.repo}`, `Suggested repository name: ${p.repo}`)}</T>

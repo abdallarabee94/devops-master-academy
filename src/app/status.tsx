@@ -4,9 +4,8 @@ import { useStore } from '../state/store';
 import { Card, H, Icon, Row, Screen, T } from '../ui/kit';
 
 const next: [string, string][] = [
-  ['لوحة إدارة المحتوى جوه التطبيق', 'Content management inside the app'],
   ['ترجمة الدروس للإنجليزي', 'Lessons in English'],
-  ['DevOps AI Tutor والصوت وتوليد المحتوى: محتاجين خدمة خارجية وموافقتك', 'AI Tutor, voice and generated content: need an outside service and your approval'],
+  ['DevOps AI Tutor والصوت: محتاجين خدمة خارجية وموافقتك', 'AI Tutor and voice: need an outside service and your approval'],
   ['المزامنة بين الأجهزة: محتاجة حساب وخدمة سحابية وموافقتك', 'Sync between devices: needs a cloud service and your approval'],
 ];
 export default function Status() {
@@ -23,6 +22,7 @@ export default function Status() {
         <Yes x={t('خطة يومية وتقويم وأيام راحة، والتذكيرات في نسخة الـ APK', 'Daily plan, calendar and days off; reminders in the APK')} />
         <Yes x={t(`${projects.length} مشروع، و Career & Portfolio، ومؤشر جاهزية محسوب من شغلك`, `${projects.length} projects, portfolio and a readiness score from real work`)} />
         <Yes x={t(`${interview.reduce((n, a) => n + a.items.length, 0)} سؤال مقابلات بإجابات نموذجية، ومقابلة تجريبية بتقيم نفسك فيها، وخطة تحضير`, 'Interview questions with model answers, a self-marked mock interview and a preparation plan')} />
+        <Yes x={t('إدارة المحتوى: تضيف وتعدل دروس ومراحل ومشاريع وفيديوهات وأسئلة، وتراجعها قبل النشر، وتستوردها وتصدرها', 'Manage content: add and edit lessons, stages, projects, videos and questions, with review, import and export')} />
         <Yes x={t('نقاط وشارات وتحديات وشهادات إتمام، بتتحفظ PDF', 'Points, badges, challenges and certificates as PDF')} />
         <Yes x={t('صور للملاحظات والـ Labs والمشاريع، وتصدير الملاحظات', 'Pictures for notes, labs and projects, and notes export')} />
         <Yes x={t('نسخة ويب للاب توب بقايمة جانبية واختصارات كيبورد', 'A laptop version in the browser, with a side menu and keyboard shortcuts')} />

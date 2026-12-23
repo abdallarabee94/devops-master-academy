@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useColorScheme } from 'react-native';
-import { lessons, stages } from '../content';
+import { applyContent, lessons, stages } from '../content';
 import { onLostTab, openDb } from '../db/open';
 import { Repo, type Snapshot } from '../db/repo';
 import { defaults } from '../domain/config';
@@ -23,6 +23,13 @@ interface Store {
 }
 const C = createContext<Store | null>(null);
 export const useStore = () => useContext(C)!;
+
+/** For looking at something that isn't published: everything draws as usual, and a tick or a button saves nothing. */
+export function PreviewStore({ children }: { children: ReactNode }) {
+  const s = useStore();
+  const value = useMemo<Store>(() => ({ ...s, act: async () => true, snap: { ...s.snap, progress: new Map(), labSteps: new Map(), userVideos: [] } }), [s]);
+  return <C.Provider value={value}>{children}</C.Provider>;
+}
 
 const num = (v: string | undefined, d: number, min: number, max: number) => { const n = Number(v); return v !== undefined && Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d; };
 const remindOff: Prefs['remind'] = { on: false, time: '20:00', lesson: true, review: true, weekly: true };
@@ -50,14 +57,21 @@ export function StoreProvider({ children, fallback }: { children: ReactNode; fal
   const repo = useRef<Repo | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const system = useColorScheme();
+  // The learner's own content goes in before the screens see the new data.
+  const content = useRef('');
+  const load = useCallback(async () => {
+    const s = await repo.current!.load(), key = s.userContent.filter((r) => !r.id.startsWith('draft:')).map((r) => `${r.id}@${r.updated_at}`).join();
+    if (key !== content.current) { applyContent(s.userContent); content.current = key; }
+    setSnap(s);
+  }, []);
 
   useEffect(() => {
     onLostTab(() => { setSnap(null); setError('other-tab'); });
     (async () => {
       repo.current = new Repo(await openDb());
-      setSnap(await repo.current.load());
+      await load();
     })().catch((e) => setError(String(e?.message ?? e)));
-  }, []);
+  }, [load]);
 
   const say = useCallback((m: string) => {
     setMessage(m);
@@ -67,13 +81,13 @@ export function StoreProvider({ children, fallback }: { children: ReactNode; fal
   const act = useCallback<Store['act']>(async (fn) => {
     try {
       await fn(repo.current!);
-      setSnap(await repo.current!.load());
+      await load();
       return true;
     } catch (e) {
       say('ما قدرتش أحفظ: ' + String((e as Error)?.message ?? e));
       return false;
     }
-  }, [say]);
+  }, [say, load]);
 
   // Settings change rarely and progress often, so what comes from settings keeps its identity.
   const settings = snap ? JSON.stringify(snap.settings) : '';

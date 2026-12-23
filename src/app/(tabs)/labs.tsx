@@ -12,7 +12,7 @@ export default function Labs() {
   const { theme: { c }, t, snap, ctx, say } = useStore();
   const withLabs = stages.filter((s) => lessons.some((l) => l.stage === s.id));
   const [f, setF] = useState<string>('all');
-  const list = lessons.filter((l) => f === 'all' || l.stage === f);
+  const list = lessons.filter((l) => l.lab.steps.length && (f === 'all' || l.stage === f));
   return (
     <Screen title="Labs" back={false} grid>
       <T color={c.sub}>{t('كل الـ Labs بتتنفذ على Ubuntu في WSL على جهازك، ومجانية بالكامل.', 'Every lab runs on Ubuntu in WSL on your computer, for free.')}</T>

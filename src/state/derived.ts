@@ -1,6 +1,6 @@
 import { count } from '../ui/count';
 import { useMemo } from 'react';
-import { lessonById, lessons, questionById, stages } from '../content';
+import { lessonById, lessons, path, questionById, stages } from '../content';
 import type { Part } from '../db/repo';
 import { currentLevel } from '../domain/levels';
 import { hoursLeft, lessonDone, overallPct, pace, partDone, requiredParts, stagePct, streak } from '../domain/progress';
@@ -18,7 +18,7 @@ export function useStats() {
     const pct = new Map(stages.map((s) => [s.id, stagePct(s, lessons, map, rules)]));
     const done = lessons.filter((l) => lessonDone(l, map, rules));
     const tests = snap.attempts.filter((a) => a.kind !== 'placement' && a.kind !== 'interview');
-    const lv = currentLevel(stages, (id) => pct.get(id) ?? 0);
+    const lv = currentLevel(path.stages, (id) => stagePct(path.stages.find((s) => s.id === id)!, path.lessons, map, rules));
     const p = pace(snap.days, today, prefs.dailyMinutes);
     const junior = stages.filter((s) => s.tier === 'junior');
     const weak = new Map<string, number>();

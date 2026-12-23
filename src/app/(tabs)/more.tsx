@@ -19,6 +19,7 @@ export default function More() {
     ['document-text', t('ملاحظاتي', 'My notes'), t('كل ملاحظاتك في مكان واحد', 'All your notes in one place'), '/notes'],
     ['star', t('المفضلة', 'Favourites'), t('الدروس والفيديوهات والأوامر اللي حفظتها', 'Saved lessons, videos and commands'), '/favorites'],
     ['speedometer', t('تحديد المستوى', 'Placement test'), t('التقرير، أو تعيد الاختبار', 'Your report, or take it again'), '/placement'],
+    ['create', t('إدارة المحتوى', 'Manage content'), t('ضيف وعدل دروس ومراحل ومشاريع، ومعاها استيراد وتصدير', 'Add and edit lessons, stages and projects'), '/content'],
     ['settings', t('الإعدادات والنسخة الاحتياطية', 'Settings and backup'), t('الشكل والخط ودرجة النجاح ونقل بياناتك', 'Look, font, pass mark and moving your data'), '/settings'],
     ['construct', t('إيه اللي شغال وإيه اللي جاي', 'What works and what is next'), t('بصراحة وبالتفصيل', 'The honest list'), '/status'],
   ];

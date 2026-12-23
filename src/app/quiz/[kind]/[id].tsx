@@ -23,7 +23,7 @@ export default function QuizScreen() {
   const full = kind === 'full';
   const own = st ? lessonsOf(st.id) : full ? lessons.filter((x) => lessonDone(x, snap.progress, rules)) : [];
   const bank = l ? l.quiz : own.flatMap((x) => x.quiz);
-  const allowed = l ? true : full ? own.length >= fullExamFrom : own.length > 0 && (own.every((x) => lessonDone(x, snap.progress, rules)) || (!!st?.area && placement[st.area]?.level === 'known'));
+  const allowed = l ? true : full ? own.length >= fullExamFrom : own.length > 0 && (own.every((x) => (x.own && !st?.own) || lessonDone(x, snap.progress, rules)) || (!!st?.area && placement[st.area]?.level === 'known'));
   // The questions are fixed for the round, so saving answers doesn't change them under the learner.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const qs = useMemo(() => buildQuiz(bank, l ? quizSize.lesson : full ? quizSize.full : quizSize.stage, snap.qstats), [kind, id, round]);

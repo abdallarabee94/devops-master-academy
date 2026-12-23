@@ -1,6 +1,6 @@
 import { count } from '../ui/count';
 import { useEffect, useMemo, useRef } from 'react';
-import { lessons, projects, stages } from '../content';
+import { lessons, path, projects, stages } from '../content';
 import { dayKey } from '../db/repo';
 import { badges, certificates, challenges, xp, xpLevel } from '../domain/awards';
 import { allCards, dueByDay, queue } from '../domain/cards';
@@ -43,7 +43,7 @@ export function useAwards() {
   return useMemo(() => {
     const today = new Date(), best = bestStreak(snap.days, isOff(store));
     const points = xp(snap, projects, prefs.dailyMinutes);
-    return { points, ...xpLevel(points), best, badges: badges({ s: snap, lessons, stages, rules, bestStreak: best, projects }), ...challenges({ s: snap, today, goalMinutes: prefs.dailyMinutes }), certs: certificates(snap, stages, lessons, rules) };
+    return { points, ...xpLevel(points), best, badges: badges({ s: snap, ...path, rules, bestStreak: best, projects }), ...challenges({ s: snap, today, goalMinutes: prefs.dailyMinutes }), certs: certificates(snap, path.stages, path.lessons, rules) };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [snap, prefs.dailyMinutes, prefs.restDays, rules]);
 }

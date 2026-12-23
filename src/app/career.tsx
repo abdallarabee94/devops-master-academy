@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { View } from 'react-native';
-import { career, interview, lessons, projectById, stages } from '../content';
+import { career, interview, path, projectById } from '../content';
 import { interviewLevel, marks, strength } from '../domain/interview';
 import { readinessWeights as w } from '../domain/config';
 import { showPct } from '../domain/progress';
@@ -16,8 +16,8 @@ export default function Career() {
   const { t, theme: { c }, snap, say, rtl } = useStore();
   const s = useStats(), certs = useAwards().certs.filter((x) => x.ready);
   const [lv, setLv] = useState(career[0].id);
-  const all = useMemo(() => new Map(career.map((x) => [x.id, readiness(x, stages, lessons, snap)])), [snap]);
-  const level = career.find((x) => x.id === lv)!, r = all.get(lv)!;
+  const all = useMemo(() => new Map(career.map((x) => [x.id, readiness({ ...x, projects: x.projects.filter((p) => projectById.has(p)) }, path.stages, path.lessons, snap)])), [snap]);
+  const lvl = career.find((x) => x.id === lv)!, level = { ...lvl, projects: lvl.projects.filter((p) => projectById.has(p)) }, r = all.get(lv)!;
   const done = [...snap.projects.values()].filter((p) => p.done_at && projectById.has(p.project_id));
   const missing = [...r.skills].filter((k) => k.pct < 0.8).sort((a, b) => a.pct - b.pct);
   const word = r.total >= 0.8 ? t('جاهز تقدم. ركز على المقابلات.', 'Ready to apply. Work on interviews.') : r.total >= 0.55 ? t('قربت. تقدر تقدم على التدريب والوظايف الأولى وأنت بتكمل.', 'Close. You can try internships and entry roles while you finish.') : t('لسه بتبني الأساس. كمل الخطة.', 'Still building the base. Keep to the plan.');

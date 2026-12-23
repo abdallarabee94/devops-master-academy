@@ -14,7 +14,7 @@ export default function StageScreen() {
   const st = stageById.get(id);
   if (!st) return <Screen title={t('المرحلة', 'Stage')}><Empty icon="help-circle" title={t('المرحلة دي مش موجودة', 'Stage not found')} body={t('ارجع لخريطة المسار.', 'Go back to the roadmap.')} /></Screen>;
   const own = lessonsOf(st.id), p = stagePct(st, lessons, snap.progress, rules);
-  const allDone = own.length > 0 && own.every((l) => lessonDone(l, snap.progress, rules));
+  const allDone = own.length > 0 && own.some((l) => l.quiz.length) && own.every((l) => (l.own && !st.own) || lessonDone(l, snap.progress, rules));
   const known = st.area && placement[st.area]?.level === 'known';
   const best = snap.attempts.filter((a) => a.kind === 'stage' && a.ref_id === st.id).sort((a, b) => b.correct / b.total - a.correct / a.total)[0];
   return (

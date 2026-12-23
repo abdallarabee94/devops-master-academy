@@ -29,6 +29,7 @@ const groups: [string, string, [IconName, string, string, string][]][] = [
     ['trophy', 'الإنجازات', 'Achievements', '/achievements'],
   ]],
   ['', '', [
+    ['create', 'إدارة المحتوى', 'Manage content', '/content'],
     ['settings', 'الإعدادات', 'Settings', '/settings'],
     ['grid', 'كل الصفحات', 'All pages', '/more'],
   ]],

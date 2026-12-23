@@ -20,6 +20,6 @@ export async function newRepo(clock = { t: new Date(2026, 11, 22, 20).getTime() 
 export const q = (id: string, extra: Partial<Question> = {}): Question =>
   ({ id, kind: 'mcq', q: id, options: ['right', 'b', 'c'], explain: 'x', level: 1, ...extra }) as Question;
 export const lesson = (id: string, stage: string, topics: string[], extra: Partial<Lesson> = {}): Lesson =>
-  ({ id, stage, course: 'main', topics, prereqs: [], videos: [], quiz: [], minutes: 30, lab: { minutes: 30, steps: [] }, ...extra }) as unknown as Lesson;
+  ({ id, stage, course: 'main', topics, prereqs: [], videos: [], quiz: [{ id: `${id}-q1`, kind: 'tf', q: '?', answer: true, explain: '', level: 1 }], minutes: 30, lab: { minutes: 30, steps: [{ do: 'x' }] }, ...extra }) as unknown as Lesson;
 export const stage = (id: string, topics: string[], extra: Partial<Stage> = {}): Stage =>
   ({ id, n: 1, ar: id, en: id, tier: 'junior', hours: 10, requires: [], area: id, desc: '', courses: [{ id: 'main', ar: '', en: '', topics }], ...extra });

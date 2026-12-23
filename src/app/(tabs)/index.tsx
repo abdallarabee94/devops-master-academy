@@ -3,7 +3,7 @@ import { router } from 'expo-router';
 import { useMemo } from 'react';
 import { Pressable, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { career, lessons, stages } from '../../content';
+import { career, lessons, path, projectById, stages } from '../../content';
 import { secondsPerCard } from '../../domain/plan';
 import { showPct, lastDays } from '../../domain/progress';
 import { readiness } from '../../domain/readiness';
@@ -22,7 +22,7 @@ export default function Home() {
   const todaySec = lastDays(snap.days, s.today, 1)[0].seconds;
   const part = s.next ? nextPart(s.next, store) : null;
   const { days } = usePlan(), today = days[0], { ready } = useCards(), a = useAwards();
-  const junior = useMemo(() => readiness(career[0], stages, lessons, snap).total, [snap]);
+  const junior = useMemo(() => readiness({ ...career[0], projects: career[0].projects.filter((p) => projectById.has(p)) }, path.stages, path.lessons, snap).total, [snap]);
   const go = () => s.next && router.push({ pathname: '/lesson/[id]', params: { id: s.next.id, part: part ?? 'read' } });
   const fresh = snap.progress.size === 0;
   return (

@@ -7,9 +7,10 @@ export function stageMastery(st: Stage, lessons: Lesson[], s: Snapshot) {
   let sum = 0, n = 0;
   for (const c of st.courses) for (const t of c.topics) {
     n++;
-    const ls = lessons.filter((l) => l.stage === st.id && l.course === c.id && l.topics.includes(t));
+    const ls = lessons.filter((l) => l.stage === st.id && l.course === c.id && l.topics.includes(t) && (l.lab.steps.length || l.quiz.length));
     if (!ls.length) continue;
-    sum += ls.reduce((a, l) => { const p = s.progress.get(l.id); return a + (p?.lab_at ? 0.4 : 0) + (p?.quiz_at ? 0.6 * (p.best_score ?? 0) : 0); }, 0) / ls.length;
+    // An edited lesson may have only one of the two; then that one counts for all of it.
+    sum += ls.reduce((a, l) => { const p = s.progress.get(l.id), lab = l.lab.steps.length ? 0.4 : 0, quiz = l.quiz.length ? 0.6 : 0; return a + ((p?.lab_at ? lab : 0) + (p?.quiz_at ? quiz * (p.best_score ?? 0) : 0)) / (lab + quiz); }, 0) / ls.length;
   }
   return n ? sum / n : 0;
 }
@@ -20,7 +21,7 @@ export function readiness(lv: CareerLevel, stages: Stage[], lessons: Lesson[], s
   const skillsPct = skills.reduce((a, k) => a + k.pct * k.w, 0) / skills.reduce((a, k) => a + k.w, 0);
   const done = lv.projects.map((id) => s.projects.get(id)).filter((p) => p?.done_at);
   // A finished project counts by the learner's own score against its checklist.
-  const projectsPct = done.reduce((a, p) => a + (p!.score ?? 0) / 100, 0) / lv.projects.length;
+  const projectsPct = done.reduce((a, p) => a + (p!.score ?? 0) / 100, 0) / Math.max(1, lv.projects.length);
   const need = [...new Set(lv.skills.flatMap((k) => k.stages))];
   const best = need.map((id) => Math.max(0, ...s.attempts.filter((a) => a.kind === 'stage' && a.ref_id === id && a.passed).map((a) => a.correct / a.total)));
   const examsPct = best.reduce((a, x) => a + x, 0) / need.length;

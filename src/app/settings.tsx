@@ -56,7 +56,7 @@ export default function Settings() {
           setBusy(false);
         }} />
         <Btn kind="bad" icon="trash" title={t('امسح كل بياناتي وابدأ من جديد', 'Erase everything and start again')} disabled={busy} onPress={async () => {
-          if (!(await confirm(t('تمسح كل حاجة؟', 'Erase everything?'), t('تقدمك ودرجاتك وملاحظاتك هتتمسح نهائي. احفظ نسخة احتياطية الأول لو ممكن تحتاجها.', 'Your progress, scores and notes will be erased for good.'), t('امسح', 'Erase'), t('لا', 'No')))) return;
+          if (!(await confirm(t('تمسح كل حاجة؟', 'Erase everything?'), t('تقدمك ودرجاتك وملاحظاتك، والدروس اللي ضفتها أو عدلتها، هتتمسح نهائي. احفظ نسخة احتياطية الأول لو ممكن تحتاجها.', 'Your progress, scores, notes and the lessons you added or changed will be erased for good.'), t('امسح', 'Erase'), t('لا', 'No')))) return;
           if (await act((r) => r.resetAll())) router.replace('/welcome');
         }} />
       </Card>
