@@ -1,0 +1,223 @@
+id: job-01
+title: "Junior ولا Mid ولا Senior؟ اعرف مكانك"
+en: DevOps roles and levels
+level: beginner
+minutes: 30
+topics: [Junior DevOps Engineer, Mid-Level DevOps Engineer, Senior DevOps Engineer]
+prereqs: [cicd-01]
+objectives:
+  - تعرف كل مستوى مطلوب منه إيه فعلًا
+  - تقرا إعلان وظيفة وتفرق بين اللازم والأمنيات
+  - تقارن مهاراتك بالسوق بالأرقام
+  - تختار 3 حاجات تكملها الشهر ده
+simple: |
+  مطعم: الـ Junior بيعمل الطبق بالوصفة. الـ Mid بيدير المطبخ يوم كامل لوحده. الـ Senior بيصمم المنيو ويعلم الناس ويعرف ليه المطبخ بيخسر. الفرق مش عدد الوصفات، الفرق حجم المشكلة اللي بتتساب لك.
+why: |
+  ناس كتير بتستنى تعرف "كل حاجة" قبل ما تقدم، ومحدش بيعرف كل حاجة. وناس بتقدم على أي حاجة وبتترفض. لو عرفت مستواك والناقص، هتقدم في الوقت الصح على الوظيفة الصح.
+where: |
+  - قبل ما تكتب CV أو تقدم.
+  - في المقابلة: "شايف نفسك فين؟".
+  - كل 3 شهور، عشان تشوف اتقدمت قد إيه.
+example: |
+  واحد شغال دعم فني، لقى إن 70% من إعلانات Junior بتطلب Linux و Docker و Git و CI/CD، و 25% بس بتطلب Kubernetes. ركز على الأربعة، وعمل مشروعين، وقدم بعد شهرين بدل سنة.
+sections:
+  - h: المستويات بالمسئولية
+    diagram:
+      type: table
+      title: نفس المشكلة، 3 مستويات
+      head: [المقارنة, Junior, Mid-Level, Senior]
+      rows:
+        - [المطلوب, مهمة واضحة, مشكلة, هدف]
+        - [الـ Pipeline وقعت, يقرا السجل ويصلح المعروف, يصلح ويمنع التكرار, يسأل ليه كل الـ Pipelines هشة]
+        - [القرارات, يسأل قبلها, ياخد قرارات فريقه, يوازن تكلفة وخطر ويقنع]
+        - [بيتقاس بـ, بيتعلم ومبيكررش الغلط, بيخلص من غير متابعة, اللي حواليه بقوا أحسن]
+    md: |
+      السنين مؤشر ضعيف. فيه حد عنده 5 سنين كررهم 5 مرات.
+  - h: اقرا الإعلان صح
+    md: |
+      - **"Must have"** أو أول 4 نقط: اللازم فعلًا.
+      - **"Nice to have"** و"Preferred": أمنيات.
+      - لو عندك **60%** من اللازم، قدم. الإعلان بيوصف حد مثالي مش موجود.
+      - دور على الكلمات اللي بتوصف اليوم: ‏on-call، و migrate، و build from scratch.
+
+      **علامات خطر:** ‏"DevOps" ومعاها 20 أداة وشبكات وطابعات، أو مناوبة 24 ساعة لشخص واحد، أو مرتب مش مكتوب بعد ما تسأل مرتين.
+  - h: أسماء كتير لشغل قريب
+    diagram:
+      type: layers
+      title: لو بتدور، دور بكل الأسماء دي
+      items:
+        - { t: "DevOps Engineer", s: "Pipelines وبنية تحتية" }
+        - { t: "Cloud Engineer", s: "AWS أو Azure أكتر" }
+        - { t: "Site Reliability Engineer", s: "موثوقية ومراقبة، وغالبًا كود أكتر" }
+        - { t: "Platform Engineer", s: "أدوات للمطورين" }
+        - { t: "System Administrator أو Cloud Support", s: "باب دخول ممتاز" }
+    md: |
+      لو جاي من الدعم الفني، ‏**Cloud Support** و **System Administrator** أقرب باب. سنة هناك مع مشاريع DevOps بتفتح الباقي.
+  - h: خبرتك القديمة رأس مال
+    md: |
+      الدعم الفني علمك: تشخيص تحت ضغط، وكلام مع عميل زعلان، وتوثيق، ومناوبات. دي نص شغل SRE. متخبيهاش، ترجمها: "كنت بحل 20 تذكرة في اليوم" ← "شخصت أعطال إنتاج يوميًا وكتبت حلول قللت المتكرر".
+commands:
+  - c: grep -oiwE
+    ex: "grep -oiwE 'docker|terraform|aws' ads/*.txt | sort | uniq -c"
+    d: يعد كلمات في ملفات. بداية أي تحليل سوق.
+  - c: sort | uniq -c | sort -rn
+    d: ترتيب الأكتر تكرارًا.
+lab:
+  title: حلل السوق بدل ما تخمن
+  goal: "هتجمع إعلانات وظايف، وسكريبت يقولك المهارات المطلوبة بالنسبة، وإيه اللي عندك وإيه اللي ناقصك، مرتب بالأهمية."
+  tools: [WSL Ubuntu, Python]
+  minutes: 35
+  steps:
+    - do: "جهز الفولدر. دي 5 إعلانات **مثال من تأليفنا للتجربة**. بعد كده بدلهم بإعلانات حقيقية."
+      cmd: |
+        mkdir -p ~/job/market/ads && cd ~/job/market
+        cat > ads/1.txt <<'EOF'
+        Junior DevOps Engineer. Must have: Linux, Git, Docker, basic networking, Bash. Nice to have: AWS, Kubernetes, Python.
+        EOF
+        cat > ads/2.txt <<'EOF'
+        DevOps Engineer (1-2 years). Required: Linux, CI/CD with GitHub Actions or Jenkins, Docker, AWS (EC2, S3, IAM). Preferred: Terraform, monitoring with Prometheus and Grafana.
+        EOF
+        cat > ads/3.txt <<'EOF'
+        Cloud Support Engineer. Required: Linux troubleshooting, networking (DNS, TCP), customer communication, AWS or Azure basics. Preferred: Python, Docker. Shifts.
+        EOF
+        cat > ads/4.txt <<'EOF'
+        Mid-level DevOps Engineer. Required: Kubernetes, Helm, Terraform, CI/CD, AWS, Python, monitoring. Preferred: Argo CD, on-call experience.
+        EOF
+        cat > ads/5.txt <<'EOF'
+        System Administrator moving to DevOps. Required: Linux, Bash, networking, Ansible, Git. Preferred: Docker, Azure, GitLab CI/CD.
+        EOF
+        wc -w ads/*.txt | tail -1
+      explain: "للحقيقي: افتح أي موقع وظايف، وانسخ نص 20 إعلان في مستواك وبلدك، كل واحد في ملف. النسخ باليد كفاية ومبيخالفش شروط الموقع."
+      expect: مجموع الكلمات.
+    - do: اكتب مهاراتك بصراحة، من 0 لـ 3.
+      cmd: |
+        cat > me.txt <<'EOF'
+        # 0 never used, 1 read about it, 2 built something with it, 3 could fix it at 3 am
+        Linux 3
+        Networking 2
+        Git 2
+        Bash 2
+        Docker 2
+        Python 1
+        CI/CD 1
+        AWS 1
+        Kubernetes 0
+        Terraform 0
+        Monitoring 0
+        Azure 0
+        Ansible 0
+        EOF
+        grep -vc '#' me.txt
+      explain: "غير الأرقام لأرقامك. ‏2 معناها عندك حاجة على GitHub تثبتها."
+      expect: "13"
+    - do: قارن.
+      cmd: |
+        cat > gap.py <<'EOF'
+        import pathlib, re
+        also = {"CI/CD": r"ci/cd|jenkins|github actions|gitlab", "Kubernetes": r"kubernetes|k8s|helm", "Monitoring": r"monitoring|prometheus|grafana", "Networking": r"networking|dns|tcp", "AWS": r"aws|ec2|s3"}
+        me = {k: int(v) for k, v in (l.rsplit(None, 1) for l in open("me.txt") if l[0] != "#")}
+        ads = [p.read_text().lower() for p in pathlib.Path("ads").glob("*.txt")]; rows = []
+        for skill, have in me.items():
+            pat = rf"(?<![a-z])(?:{also.get(skill, re.escape(skill.lower()))})(?![a-z])"
+            must = sum(bool(re.search(pat, re.split(r"nice to have|preferred", a)[0])) for a in ads); any_ = sum(bool(re.search(pat, a)) for a in ads)
+            rows.append((must * 2 + any_, skill, must, any_, have))
+        print(f"{'skill':12} required  mentioned  me")
+        for _, s, m, a, h in sorted(rows, reverse=True): print(f"{s:12} {100 * m // len(ads):6}%  {100 * a // len(ads):7}%   {'#' * h:3}  {'<- learn next' if h < 2 and m >= 2 else ''}")
+        ready = sum(r[2] for r in rows if r[4] >= 2) / max(1, sum(r[2] for r in rows)); print(f"\nyou cover {ready:.0%} of what these ads require")
+        EOF
+        python3 gap.py
+      explain: "بيقسم الإعلان عند Preferred، فاللي قبلها لازم واللي بعدها أمنية. الترتيب بيقولك تذاكر إيه الأول، من السوق مش من المزاج."
+      expect: "‏Linux أول القايمة، و CI/CD و AWS عليهم learn next."
+    - do: حول النتيجة لخطة.
+      cmd: |
+        cat > plan.md <<'EOF'
+        # My next 30 days
+        Target role: Junior DevOps or Cloud Support
+        1. CI/CD: finish the stage, project: pipeline that builds and deploys my app
+        2. AWS: IAM, EC2, S3 on the free tier, delete everything after each lab
+        3. Python: automation script with tests
+        Proof for each one: a repo with a README
+        Apply when: coverage is over 60%
+        EOF
+        cat plan.md
+      explain: "‏3 حاجات بس. كل واحدة ليها **دليل** يتفتح."
+  verify: "شغل gap.py على 20 إعلان حقيقي في بلدك. الترتيب اتغير؟"
+  troubleshooting:
+    - p: "‏ValueError: not enough values to unpack"
+      s: "سطر فاضي في me.txt. كل سطر: اسم ورقم."
+  extra: "احفظ تاريخ ونسبة التغطية كل شهر في ملف CSV، وشوفها بتطلع."
+  cleanup: "مفيش حاجة شغالة."
+mistakes:
+  - m: "تستنى لحد ما تعرف كل اللي في الإعلان."
+    fix: "‏60% من اللازم ومشروعين، وقدم."
+  - m: "تكتب Kubernetes في الـ CV عشان قريت عنه."
+    fix: "اللي مكتوب هتتسأل فيه."
+  - m: "نفس الـ CV لكل وظيفة."
+    fix: "رتب المهارات حسب الإعلان."
+summary:
+  - المستوى = حجم المشكلة اللي بتتساب لك.
+  - ‏Must have غير Nice to have.
+  - ‏60% كفاية للتقديم.
+  - خبرة الدعم الفني قوة، ترجمها.
+terms:
+  - { t: On-call, ar: "مناوبة، بتتصل بيك لو حاجة وقعت." }
+  - { t: Must have, ar: "شرط أساسي في الإعلان." }
+  - { t: Scope, ar: "حجم الشغل والقرارات اللي في إيدك." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: أهم فرق بين Junior و Senior؟
+    options: [حجم المشكلة والقرار, عدد الأدوات, السن, سرعة الكتابة]
+    explain: السنين والأدوات مؤشرات بس.
+  - kind: tf
+    level: 1
+    ref: 1
+    q: لازم يبقى عندك 100% من المطلوب عشان تقدم.
+    answer: false
+    explain: حوالي 60% من اللازم كفاية.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: إعلان مكتوب فيه Kubernetes تحت Preferred وأنت مش عارفه، والباقي عندك.
+    options: [أقدم وأقول بتعلمه, مقدمش, أكتب إني خبير, أستنى سنة]
+    explain: ‏Preferred مش شرط.
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: أقرب باب لحد خبرته دعم فني؟
+    options: [Cloud Support أو SysAdmin, Principal SRE, CTO, Data Scientist]
+    explain: نفس المهارات وخطوة واحدة.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: "الـ Pipeline وقعت. تصرف Mid-Level؟"
+    options: [يصلح ويضيف اللي يمنع التكرار, يستنى حد, يعيد التشغيل ويمشي, يغير الأداة]
+    explain: مش بس يرجعها شغالة.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: أحسن ترجمة لـ "كنت برد على العملاء"؟
+    options: [شخصت أعطال إنتاج وكتبت حلول قللت المتكرر, رد على تليفونات, خدمة عملاء, متعاون ومجتهد]
+    explain: فعل وأثر.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: علامة خطر في إعلان؟
+    options: [مناوبة 24/7 لشخص واحد, بيطلب Git, فيه مقابلة تقنية, بيشرح الفريق]
+    explain: حرق أعصاب مضمون.
+  - kind: order
+    level: 1
+    ref: 1
+    q: رتب.
+    items: [اجمع إعلانات في مستواك, عد المهارات المطلوبة, قيم نفسك بصراحة, اختار 3 حاجات, اعمل دليل لكل واحدة]
+    explain: السوق الأول.
+exercise:
+  q: "اكتب جملتين تجاوب بيهم: \"شايف نفسك Junior ولا Mid؟\""
+  answer: |
+    مثال: "في الأدوات لسه Junior: بنفذ وبفهم وبسأل قبل الإنتاج. لكن في التشخيص والتعامل مع الضغط والعميل، عندي سنين خبرة فعلية، وده هيبان من أول أسبوع."
+
+    صادق، وبيبين قيمتك، ومن غير مبالغة.
+sources:
+  - { t: "roadmap.sh: DevOps", url: "https://roadmap.sh/devops" }
+  - { t: "Google SRE: Hiring and roles", url: "https://sre.google/sre-book/introduction/" }

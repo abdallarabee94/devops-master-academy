@@ -1,0 +1,232 @@
+id: job-02
+title: "المقابلة التقنية: ماشية إزاي وتتحضر إزاي"
+en: Technical interview preparation
+level: intermediate
+minutes: 30
+topics: [Technical Interview Preparation]
+prereqs: [job-01]
+objectives:
+  - تعرف مراحل المقابلة وكل واحدة بتقيس إيه
+  - تجاوب سؤال مفتوح بترتيب
+  - تحل مهمة عملية بصوت عالي وفي وقت
+  - تقفل المقابلة بأسئلة ومتابعة
+simple: |
+  المقابلة مش امتحان ذاكرة. اللي قدامك بيسأل نفسه سؤال واحد: "لو الإنتاج وقع الساعة 3، عايز الشخص ده جنبي؟". فبيبص على طريقة تفكيرك أكتر من الإجابة.
+why: |
+  ناس شاطرة بتترفض لأنها بتسكت وتفكر جواها، أو بتقفز للحل قبل ما تفهم. دي مهارة لوحدها، وبتتعلم بالتكرار زي أي أمر Linux.
+where: |
+  - مكالمة الـ HR الأولى.
+  - المقابلة التقنية والمهمة العملية.
+example: |
+  سؤال "الموقع بطيء". الأول قال "أزود السيرفرات". التاني قال: "بطيء للكل ولا صفحة؟ من إمتى؟ عندنا مراقبة؟" التاني اتقبل، مع إن الاتنين مش عارفين السبب.
+sections:
+  - h: المراحل
+    diagram:
+      type: flow
+      title: الشكل المعتاد، ومن 2 لـ 5 أسابيع
+      items:
+        - { t: "HR: 20 دقيقة", s: "كلمني عن نفسك، والمرتب، والمتاح" }
+        - { t: "تقنية: ساعة", s: "أسئلة، وسيناريو عطل" }
+        - { t: "عملي", s: "مهمة في البيت أو على الشاشة" }
+        - { t: "المدير والفريق", s: "شغلك مع الناس" }
+        - { t: "العرض", s: "تفاوض بهدوء" }
+    md: اسأل الـ HR في الأول عن المراحل وكل واحدة شكلها إيه. سؤال عادي جدًا وبيوفر عليك مفاجآت.
+  - h: إجابة سؤال مفتوح
+    md: |
+      1. **وضّح:** سؤالين تلاتة. "كام مستخدم؟ عندنا Kubernetes؟"
+      2. **قول خطتك:** "هبدأ من بره لجوه."
+      3. **امشي خطوة خطوة** وقول كل أمر هيقولك إيه.
+      4. **اختار** وقول التمن: "ده أسرع بس أغلى".
+      5. **لخص** في جملة.
+
+      ولو وقفت: "مش متأكد، بس لو قدامي الجهاز هبص على كذا." السكوت أسوأ من الغلط.
+  - h: المهمة العملية
+    md: |
+      - في البيت: حدد وقت، واعمل المطلوب بس كويس، و **README** فيه: إزاي يشتغل، والقرارات، وناقص إيه لو عندي وقت. نص التقييم هناك.
+      - على الشاشة: اتكلم وأنت بتكتب، واستخدم --help و Google عادي وقول "هبص على الـ Documentation".
+      - لو بتاخد 3 أيام شغل حقيقي ببلاش، اسأل لو ينفع مهمة أصغر.
+  - h: الأسبوع الأخير
+    diagram:
+      type: table
+      title: خطة 7 أيام
+      head: [اليوم, اعمل إيه]
+      rows:
+        - ["1 و 2", "أسئلة المجالات الأضعف من صفحة المقابلات"]
+        - ["3", "مقابلة تجريبية، وسجل صوتك"]
+        - ["4 و 5", "‏3 قصص STAR ومشروعك الأساسي بالتفصيل"]
+        - ["6", "مقابلة تجريبية تانية، وابحث عن الشركة"]
+        - ["7", "راجع خفيف، وجرب النت والمايك، ونام"]
+    md: التطبيق بيعمل لك الخطة دي لوحده من صفحة **المقابلات**، والأضعف عندك الأول.
+commands:
+  - c: "command --help"
+    ex: tar --help | grep -- --exclude
+    d: مسموح تستخدمها في المقابلة. ده شغل حقيقي.
+  - c: script
+    ex: script -q session.log
+    d: يسجل كل اللي في الـ Terminal، تراجع نفسك بعدها.
+  - c: time
+    ex: time bash check.sh
+    d: يقيس وقتك.
+lab:
+  title: ‏6 مهام على الشاشة، بوقت وتصحيح
+  goal: "دي مهام من اللي بتتطلب فعلًا في المقابلات. هتحلها وأنت بتتكلم بصوت عالي، وسكريبت بيصحح."
+  tools: [WSL Ubuntu]
+  minutes: 45
+  steps:
+    - do: جهز الملفات.
+      cmd: |
+        mkdir -p ~/job/live && cd ~/job/live
+        python3 - <<'EOF'
+        import random
+        random.seed(4)
+        with open("access.log", "w") as f:
+            for i in range(5000): f.write(f"10.0.0.{random.choice([5]*4+list(range(1,60)))} - - [23/Dec/2026:10:{i%60:02}:00 +0200] \"GET {random.choice(['/','/cart','/api/orders','/login'])} HTTP/1.1\" {random.choices([200,301,404,500],[85,5,6,4])[0]} {random.randrange(200,9000)}\n")
+        EOF
+        mkdir -p app/{logs,conf}; for i in $(seq 1 12); do head -c $((i * 20000)) /dev/zero > app/logs/$i.log; done; touch -d '40 days ago' app/logs/{1,2,3}.log
+        echo 'PORT=8080
+        HOST=localhost
+        DEBUG=true' > app/conf/app.env; chmod 777 app/conf/app.env
+        cat > tasks.md <<'EOF'
+        Write each answer as one command in the file aN.sh
+        a1  the IP with the most requests in access.log, only the IP
+        a2  how many requests ended with a 5xx status
+        a3  the three biggest files in app/logs, only their names, biggest first
+        a4  delete .log files older than 30 days in app/logs, and nothing else
+        a5  change DEBUG to false in app/conf/app.env
+        a6  only the owner may read and write app/conf/app.env
+        EOF
+        cat tasks.md
+      explain: "شغل عداد 20 دقيقة على موبايلك، واتكلم بصوت عالي كأن حد بيسمعك."
+      expect: ‏6 مهام.
+    - do: المصحح.
+      cmd: |
+        cat > check.sh <<'EOF'
+        # check.sh : runs your answers on a fresh copy and marks them
+        ok=0; t=$(mktemp -d); cp -a access.log app "$t"
+        run() { (cd "$t" && bash "$OLDPWD/$1.sh" 2>/dev/null); }
+        mark() { if [ "$2" = "$3" ]; then echo "ok   $1"; ok=$((ok + 1)); else echo "no   $1   got: $(echo $2 | cut -c1-50)"; fi; }
+        mark a1 "$(run a1)" "$(awk '{c[$1]++} END {for (i in c) if (c[i] > m) {m = c[i]; b = i} print b}' access.log)"
+        mark a2 "$(run a2)" "$(awk '$9 ~ /^5/ {n++} END {print n}' access.log)"
+        mark a3 "$(run a3 | xargs -n1 basename | xargs)" "12.log 11.log 10.log"
+        run a4; mark a4 "$(ls "$t/app/logs" | wc -l) $(ls "$t/app/conf")" "9 app.env"
+        run a5; mark a5 "$(xargs < "$t/app/conf/app.env")" "PORT=8080 HOST=localhost DEBUG=false"
+        run a6; mark a6 "$(stat -c %a "$t/app/conf/app.env")" "600"
+        echo "$ok of 6"
+        EOF
+        echo 'echo not yet' > a1.sh; bash check.sh
+      explain: "بيجرب على نسخة، فمش هتبوظ حاجة. اكتب إجاباتك وشغله لحد 6 من 6، **قبل** ما تبص على الخطوة الجاية."
+      expect: ‏0 of 6 في الأول.
+    - do: إجابات للمقارنة.
+      cmd: |
+        cat > a1.sh <<'EOF'
+        awk '{print $1}' access.log | sort | uniq -c | sort -rn | awk 'NR==1 {print $2}'
+        EOF
+        cat > a2.sh <<'EOF'
+        awk '$9 >= 500' access.log | wc -l
+        EOF
+        echo 'ls -S app/logs | head -3' > a3.sh
+        echo "find app/logs -name '*.log' -mtime +30 -delete" > a4.sh
+        echo "sed -i 's/^DEBUG=.*/DEBUG=false/' app/conf/app.env" > a5.sh
+        echo 'chmod 600 app/conf/app.env' > a6.sh
+        bash check.sh
+      explain: "إجابتك مختلفة ونجحت؟ ممتاز. في المقابلة قول ليه اخترتها. وفي a4، قول: \"هجربها الأول من غير -delete\". الجملة دي لوحدها بتفرق."
+      expect: ‏6 of 6
+    - do: احكي مشروعك في 90 ثانية.
+      cmd: |
+        cat > story.md <<'EOF'
+        # Project story, 90 seconds
+        Problem:   deploying by hand took 30 minutes and broke things
+        What I did: a pipeline with tests, one image, staging, then production with a rollback
+        Hard part: the database change broke the old version, so I split it in two deploys
+        Result:    6 minutes, and one command to go back
+        Next:      canary
+        Questions they will ask: why this tool? what breaks first? how do you know it works?
+        EOF
+        wc -w story.md
+      explain: "بدل المثال بمشروعك الحقيقي. وحضر إجابة للتلات أسئلة اللي تحت. سجل نفسك على الموبايل مرة: هتسمع كل \"اااه\"."
+  verify: "اعمل مقابلة تجريبية من صفحة المقابلات، ‏10 أسئلة، وصل لـ 60%."
+  troubleshooting:
+    - p: "‏a4 بيقول 9 app.env ومع ذلك no."
+      s: "فيه مسافة أو سطر زيادة. اطبع القيمتين."
+    - p: "‏syntax error في check.sh"
+      s: "الملف اتنسخ ناقص. انسخ الأمر كله بزرار Copy."
+  extra: "خلي زميلك يكتب لك 3 مهام جديدة، وأنت 3 له."
+  cleanup: "مفيش حاجة شغالة."
+mistakes:
+  - m: "تسكت دقيقة وتفكر جواك."
+    fix: "فكر بصوت عالي."
+  - m: "تجاوب قبل ما توضح السؤال."
+    fix: "سؤالين الأول."
+  - m: "تألف."
+    fix: "\"مش عارف، بس هوصلها كده\"."
+  - m: "\"معنديش أسئلة\" في الآخر."
+    fix: "‏3 أسئلة جاهزة."
+summary:
+  - بيقيسوا طريقة تفكيرك.
+  - وضح، وخطة، وخطوات، واختيار بتمنه.
+  - ‏README نص المهمة العملية.
+  - التكرار بصوت عالي أهم من القراية.
+terms:
+  - { t: Take-home, ar: "مهمة عملية بتعملها في البيت." }
+  - { t: Live coding, ar: "بتحل قدامهم على الشاشة." }
+  - { t: Follow-up, ar: "سؤال أعمق على إجابتك، أو رسالة شكر بعدها." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: "\"الموقع بطيء، هتعمل إيه؟\" أول حاجة تقولها؟"
+    options: [أسئلة توضيح, أزود السيرفرات, أعيد التشغيل, أغير القاعدة]
+    explain: بطيء للكل ولا لجزء؟ ومن إمتى؟
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: أكتر حاجة بتفرق في المهمة البيتية؟
+    options: [README واضح بالقرارات, عدد الأدوات, آخر إصدار, ألوان]
+    explain: بيقروه قبل الكود.
+  - kind: tf
+    level: 1
+    ref: 2
+    q: استخدام --help في المقابلة عيب.
+    answer: false
+    explain: ده الشغل اليومي.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: سؤال مش عارفه خالص.
+    options: [أقول مش عارف وأشرح هوصل إزاي, أألف, أسكت, أغير الموضوع]
+    explain: الصدق بيتحسب.
+  - kind: command
+    level: 2
+    ref: 2
+    q: "امسح ملفات ‎.log الأقدم من 30 يوم في فولدر logs بـ find."
+    accept: ["find logs -name '*.log' -mtime +30 -delete", "find logs -name \"*.log\" -mtime +30 -delete", "find logs -type f -name '*.log' -mtime +30 -delete", "find logs -type f -name \"*.log\" -mtime +30 -delete", "find logs/ -name '*.log' -mtime +30 -delete"]
+    explain: جربها الأول من غير -delete.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: إمتى تسأل عن مراحل المقابلة؟
+    options: [في مكالمة الـ HR الأولى, بعد الرفض, متسألش, في العرض]
+    explain: عشان تتحضر صح.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: المهمة البيتية محتاجة 3 أيام كاملة من غير مقابل.
+    options: [أسأل عن مهمة أصغر بأدب, أعملها في أسبوع, أرفض وأختفي, أنسخها]
+    explain: سؤال مقبول، وردهم بيقولك كتير.
+  - kind: order
+    level: 1
+    ref: 1
+    q: رتب إجابة السؤال المفتوح.
+    items: [وضح السؤال, قول الخطة, امشي خطوة خطوة, اختار وقول التمن, لخص]
+    explain: ترتيب ثابت بيهديك.
+exercise:
+  q: "جاوب على ورقة: \"عايزين ننقل موقعنا من سيرفر واحد لـ Cloud.\" بالخمس خطوات."
+  answer: |
+    1. **وضح:** كام زيارة؟ ليه النقل؟ القاعدة حجمها إيه؟ نستحمل وقوف قد إيه؟
+    2. **خطة:** أنقل زي ما هو الأول، وبعدها أحسن.
+    3. **خطوات:** ‏Docker، وبعده شبكة وقاعدة مُدارة بـ Terraform، و Pipeline، وتجربة بنسخة من البيانات، وتقليل TTL، وتحويل، ومراقبة، والقديم يفضل أسبوع.
+    4. **اختيار:** ‏ECS بدل Kubernetes لأن الفريق صغير. التمن: ارتباط أكتر بـ AWS.
+    5. **ملخص:** "نقل بخطوات صغيرة، وكل خطوة ليها رجوع."
+sources:
+  - { t: "Tech Interview Handbook", url: "https://www.techinterviewhandbook.org/" }
+  - { t: "SadServers: Linux troubleshooting practice", url: "https://sadservers.com/" }

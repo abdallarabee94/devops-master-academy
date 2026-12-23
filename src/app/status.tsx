@@ -1,11 +1,9 @@
-import { lessons, projects, questionById, stages } from '../content';
+import { interview, lessons, projects, questionById, stages } from '../content';
 import { topicCount, topicsWritten } from '../domain/progress';
 import { useStore } from '../state/store';
 import { Card, H, Icon, Row, Screen, T } from '../ui/kit';
 
 const next: [string, string][] = [
-  ['دروس باقي المراحل. عدد المكتوب في كل مرحلة فوق', 'Lessons for the other stages, see the list above'],
-  ['أسئلة المقابلات والمقابلات التجريبية', 'Interview questions and mock interviews'],
   ['لوحة إدارة المحتوى جوه التطبيق', 'Content management inside the app'],
   ['ترجمة الدروس للإنجليزي', 'Lessons in English'],
   ['DevOps AI Tutor والصوت وتوليد المحتوى: محتاجين خدمة خارجية وموافقتك', 'AI Tutor, voice and generated content: need an outside service and your approval'],
@@ -24,6 +22,7 @@ export default function Status() {
         <Yes x={t('مراجعة متباعدة ببطاقات من دروسك وغلطاتك، وبطاقات تضيفها بنفسك', 'Spaced review cards from your lessons and mistakes, plus your own')} />
         <Yes x={t('خطة يومية وتقويم وأيام راحة، والتذكيرات في نسخة الـ APK', 'Daily plan, calendar and days off; reminders in the APK')} />
         <Yes x={t(`${projects.length} مشروع، و Career & Portfolio، ومؤشر جاهزية محسوب من شغلك`, `${projects.length} projects, portfolio and a readiness score from real work`)} />
+        <Yes x={t(`${interview.reduce((n, a) => n + a.items.length, 0)} سؤال مقابلات بإجابات نموذجية، ومقابلة تجريبية بتقيم نفسك فيها، وخطة تحضير`, 'Interview questions with model answers, a self-marked mock interview and a preparation plan')} />
         <Yes x={t('نقاط وشارات وتحديات وشهادات إتمام، بتتحفظ PDF', 'Points, badges, challenges and certificates as PDF')} />
         <Yes x={t('صور للملاحظات والـ Labs والمشاريع، وتصدير الملاحظات', 'Pictures for notes, labs and projects, and notes export')} />
         <Yes x={t('نسخة ويب للاب توب بقايمة جانبية واختصارات كيبورد', 'A laptop version in the browser, with a side menu and keyboard shortcuts')} />

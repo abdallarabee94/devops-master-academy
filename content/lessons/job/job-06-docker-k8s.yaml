@@ -1,0 +1,226 @@
+id: job-06
+title: "أسئلة Docker و Kubernetes: ‏6 Pods مكسورة"
+en: Docker and Kubernetes interview questions
+level: intermediate
+minutes: 35
+topics: [Docker Interview Questions, Kubernetes Interview Questions]
+prereqs: [job-02, dk-12, k8s-15]
+objectives:
+  - تشرح أساسيات Docker و Kubernetes في جمل قصيرة
+  - تشخص أي Pod مكسور بنفس الترتيب
+  - تراجع Dockerfile قدام حد
+  - تجاوب "إيه اللي بيحصل لما تعمل kubectl apply"
+simple: |
+  الـ Pod المكسور زي مريض في الطوارئ. الدكتور الشاطر مبيخمنش: بيبص على الحالة، وبعدها الأحداث، وبعدها السجل. نفس الترتيب كل مرة، والتشخيص بييجي لوحده.
+why: |
+  أشهر سؤال عملي في المقابلات: "الـ Pod في CrashLoopBackOff، اتفضل". واللي عنده ترتيب بيخلص في 3 دقايق.
+where: |
+  - مقابلات Mid-Level كلها تقريبًا.
+  - المناوبة، حرفيًا نفس المهارة.
+example: |
+  ادوه Cluster فيه Service مبتردش. الناس بتبص في الـ Pods. هو كتب kubectl get endpointslices، ولقاها فاضية: ‏selector غلط. ‏40 ثانية.
+sections:
+  - h: ‏Docker في جمل
+    md: |
+      - **Image ولا Container؟** القالب، والنسخة الشغالة منه.
+      - **Container ولا VM؟** بيشارك نواة النظام، فأخف وأسرع وعزله أقل.
+      - **CMD ولا ENTRYPOINT؟** ‏ENTRYPOINT البرنامج، و CMD اللي بتتغير بسهولة.
+      - **COPY ولا ADD؟** ‏COPY دايمًا، و ADD بتفك وبتحمل.
+      - **الصورة كبيرة؟** ‏multi-stage، وأساس slim، و ‎.dockerignore.
+      - **الداتا بتضيع؟** ‏Volume.
+      - **exec form؟** عشان SIGTERM توصل للبرنامج وميستناش 10 ثواني.
+  - h: ‏kubectl apply، إيه اللي بيحصل؟
+    diagram:
+      type: flow
+      title: احفظ مين بيعمل إيه
+      items:
+        - { t: "API Server", s: "مين أنت؟ مسموح لك؟ وبيكتب في etcd" }
+        - { t: "Controllers", s: "Deployment يعمل ReplicaSet يعمل Pods" }
+        - { t: "Scheduler", s: "يختار Node" }
+        - { t: "Kubelet", s: "يسحب الصورة ويشغل ويفحص" }
+        - { t: "EndpointSlice", s: "لما يبقى Ready يدخل في الـ Service" }
+    md: الجملة الذهبية "أنا بقول **الحالة المطلوبة**، وكل Controller بيقرب الواقع منها".
+  - h: التشخيص بالترتيب
+    diagram:
+      type: table
+      title: الحالة بتقولك تبص فين
+      head: [الحالة, غالبًا, الأمر]
+      rows:
+        - [Pending, موارد أو PVC أو taint, kubectl describe]
+        - [ImagePullBackOff, اسم أو صلاحية, kubectl describe]
+        - [CreateContainerConfigError, ConfigMap أو Secret ناقص, kubectl describe]
+        - [CrashLoopBackOff, البرنامج بيقع, kubectl logs --previous]
+        - [OOMKilled, limit قليل أو تسريب, kubectl describe]
+        - [Running مش Ready, readiness, kubectl describe]
+        - [Service فاضية, selector أو Port, kubectl get endpointslices]
+    md: |
+      ترتيب ثابت: `get` ثم `describe` (الأحداث تحت) ثم `logs --previous` ثم `exec` أو `debug`.
+  - h: أسئلة بتتكرر
+    md: |
+      - **Deployment ولا StatefulSet؟** التاني لاسم وقرص ثابت، زي القواعد.
+      - **liveness ولا readiness؟** الأولى بتعيد التشغيل، والتانية بتشيله من الـ Service.
+      - **requests ولا limits؟** الأولى للحجز، والتانية السقف. الذاكرة فوق السقف = قتل، و CPU = بطء.
+      - **نشر من غير وقوف؟** ‏readiness، و RollingUpdate، و PDB، وقفل بأدب.
+commands:
+  - c: kubectl logs --previous
+    ex: kubectl logs web --previous
+    d: سجل النسخة اللي وقعت، مش اللي لسه بتقوم.
+  - c: kubectl get events
+    ex: kubectl get events --sort-by=.lastTimestamp | tail
+    d: آخر اللي حصل في الـ Namespace.
+  - c: kubectl get endpointslices
+    d: مين فعلًا ورا كل Service.
+lab:
+  title: ‏6 تطبيقات مكسورة في Namespace واحد
+  goal: "نفس المهمة اللي بتتعمل في المقابلات. هتشخص الستة وتصلحهم، ومصحح بيقولك."
+  tools: [Docker, Kind, kubectl]
+  minutes: 45
+  needs: ["Cluster شغال من مرحلة Kubernetes: ‏kind create cluster"]
+  steps:
+    - do: انشر المكسور.
+      cmd: |
+        mkdir -p ~/job/k8s && cd ~/job/k8s
+        cat > make.py <<'EOF'
+        def dep(name, image="nginx:1.30-alpine", extra="", labels=None):
+            return f"""apiVersion: apps/v1
+        kind: Deployment
+        metadata: {{ name: {name}, namespace: interview }}
+        spec:
+          selector: {{ matchLabels: {{ app: {name} }} }}
+          template:
+            metadata: {{ labels: {{ app: {name} }} }}
+            spec:
+              terminationGracePeriodSeconds: 1
+              containers:
+                - {{ name: app, image: "{image}"{extra} }}
+        ---
+        """
+        out = "apiVersion: v1\nkind: Namespace\nmetadata: { name: interview }\n---\n"
+        out += dep("a-image", "nginx:1.30-alpin")
+        out += dep("b-crash", "python:3.14-slim", ''', command: [python, -c, "import os; print('need', os.environ['DB_HOST'])"]''')
+        out += dep("c-pending", extra=', resources: { requests: { cpu: "900" } }')
+        out += dep("d-config", extra=', envFrom: [{ configMapRef: { name: shop-config } }]')
+        out += dep("e-ready", extra=', readinessProbe: { httpGet: { path: /, port: 8081 }, periodSeconds: 2 }')
+        out += dep("f-service")
+        out += "apiVersion: v1\nkind: Service\nmetadata: { name: f-service, namespace: interview }\nspec: { selector: { app: f-servce }, ports: [{ port: 80 }] }\n"
+        open("broken.yaml", "w").write(out)
+        EOF
+        python3 make.py; kubectl apply -f broken.yaml | tail -1; kubectl config set-context --current --namespace interview >/dev/null
+        sleep 25; kubectl get pods
+      explain: "متقراش make.py. شغل عداد 20 دقيقة وابدأ من kubectl get pods."
+      expect: "‏5 حالات مختلفة، وواحد Running تمام بس الـ Service بتاعته لأ."
+    - do: الأعراض من مكانها.
+      cmd: |
+        for a in a-image c-pending d-config e-ready; do echo "--- $a"; kubectl get events --field-selector type=Warning -o custom-columns=O:.involvedObject.name,M:.message | grep "^$a" | grep -v ': ImagePull' | tail -1 | cut -c1-200; done
+        echo "--- b-crash"; kubectl logs deploy/b-crash | tail -1
+        echo "--- f-service"; kubectl get endpointslices -l kubernetes.io/service-name=f-service -o custom-columns=NAME:.metadata.name,PODS:.endpoints[*].addresses
+      explain: "كل سطر فيهم بيقول السبب بالنص. أغلب اللي بيفشلوا في السؤال ده مقروش الرسالة للآخر. ولو b-crash لسه بيقوم والسجل فاضي، زود ‎--previous."
+      expect: "‏not found، و Insufficient cpu، و configmap not found، و connection refused على 8081، و KeyError، و none."
+    - do: صلحهم.
+      cmd: |
+        kubectl set image deploy/a-image app=nginx:1.30-alpine
+        kubectl set env deploy/b-crash DB_HOST=db
+        kubectl patch deploy b-crash --type json -p '[{"op":"replace","path":"/spec/template/spec/containers/0/command/2","value":"import os,time; print(\"need\", os.environ[\"DB_HOST\"], flush=True); time.sleep(99999)"}]'
+        kubectl set resources deploy/c-pending --requests cpu=50m
+        kubectl create configmap shop-config --from-literal LANG=ar
+        kubectl patch deploy e-ready --type json -p '[{"op":"replace","path":"/spec/template/spec/containers/0/readinessProbe/httpGet/port","value":80}]'
+        kubectl patch svc f-service -p '{"spec":{"selector":{"app":"f-service"}}}'
+      explain: "لاحظ b-crash: المتغير الناقص كان نص المشكلة. بعد ما اتصلح، البرنامج بيخلص ويقفل، و Deployment بيعتبر ده وقوع. متابعة مشهورة: \"طب لو المهمة بتخلص عادي؟\" الإجابة: ‏Job."
+    - do: المصحح.
+      cmd: |
+        cat > check.sh <<'EOF'
+        for d in a-image b-crash c-pending d-config e-ready f-service; do
+          kubectl -n interview rollout status deploy/$d --timeout=60s >/dev/null 2>&1 && s=ok || s=no
+          [ $d = f-service ] && ! kubectl -n interview get endpointslices -l kubernetes.io/service-name=f-service -o jsonpath='{.items[*].endpoints[*].addresses}' | grep -q '[0-9]' && s=no
+          echo "$s  $d"
+        done
+        EOF
+        bash check.sh
+      explain: "لـ f-service مبيكفيش إن الـ Pod شغال: لازم يبقى فيه عنوان ورا الـ Service."
+      expect: ‏6 ok
+  verify: "امسح الـ Namespace وابدأ من جديد. الهدف: ‏6 في 12 دقيقة."
+  troubleshooting:
+    - p: "‏c-pending مش Pending."
+      s: "‏900 CPU أكيد مش عندك. راجع إن broken.yaml اتطبق في interview."
+    - p: "‏b-crash من غير سجل قديم."
+      s: "استنى إعادة تشغيل واحدة: ‏10 ثواني."
+  extra: "زود السابعة: ‏NetworkPolicy بتقفل كل حاجة، أو Secret بمفتاح اسمه غلط."
+  cleanup: "kubectl delete namespace interview; kubectl config set-context --current --namespace default"
+mistakes:
+  - m: "‏kubectl delete pod كأول حل."
+    fix: "هيرجع مكسور. اقرا السبب."
+  - m: "تبص على logs لـ Pod لسه Pending."
+    fix: "مفيش Container أصلًا. ‏describe."
+  - m: "تنسى --previous."
+    fix: "السجل المفيد في اللي وقعت."
+summary:
+  - ‏get، و describe، و logs، و exec.
+  - الحالة بتقولك تبص فين.
+  - ‏Service من غير endpoints = selector أو readiness.
+  - الذاكرة فوق السقف قتل، و CPU بطء.
+terms:
+  - { t: CrashLoopBackOff, ar: "بيقوم ويقع، والانتظار بين المحاولات بيزيد." }
+  - { t: EndpointSlice, ar: "قايمة الـ Pods الجاهزة ورا الـ Service." }
+  - { t: Desired state, ar: "الحالة اللي أنت طالبها." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: ‏CrashLoopBackOff. أهم أمر؟
+    options: [kubectl logs --previous, kubectl delete, kubectl scale, kubectl top]
+    explain: ليه وقع في المرة اللي فاتت.
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: ‏Pod في Pending. مين اللي مش لاقي حل؟
+    options: [Scheduler, Kubelet, البرنامج, Ingress]
+    explain: لسه مش لاقي Node مناسب.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: كل الـ Pods Running و Ready، والـ Service مبتردش و endpoints فاضية.
+    options: [selector مش مطابق, الصورة غلط, الذاكرة خلصت, etcd واقع]
+    explain: قارن labels بالـ selector.
+  - kind: order
+    level: 2
+    ref: 1
+    q: رتب بعد kubectl apply.
+    items: [API Server يتأكد ويحفظ, Deployment controller يعمل ReplicaSet, Scheduler يختار Node, Kubelet يشغل, يدخل في EndpointSlice]
+    explain: كل واحد بيشوف التغيير ويعمل دوره.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: عدى memory limit.
+    options: [OOMKilled, بيبطأ بس, بيتنقل Node, مبيحصلش حاجة]
+    explain: ‏CPU هي اللي بتبطأ.
+  - kind: tf
+    level: 2
+    ref: 3
+    q: فشل readiness بيعيد تشغيل الـ Container.
+    answer: false
+    explain: بيشيله من الـ Service. ‏liveness هي اللي بتعيد.
+  - kind: bug
+    level: 2
+    ref: 0
+    q: "إيه المشكلة مع docker stop؟"
+    code: |
+      CMD python app.py
+    options: [بيشتغل جوه shell فـ SIGTERM مبتوصلش, python غلط, ناقص EXPOSE, مفيش]
+    explain: "الصح: ‎CMD [\"python\", \"app.py\"]"
+  - kind: command
+    level: 2
+    ref: 2
+    q: اعرض سجل النسخة السابقة من Pod اسمه web.
+    accept: ["kubectl logs web --previous", "kubectl logs --previous web", "kubectl logs web -p", "kubectl logs -p web"]
+    explain: السجل قبل الوقوع.
+exercise:
+  q: "سؤال: \"إزاي تنشر من غير ما ولا مستخدم يحس؟\" جاوب بـ 5 نقط."
+  answer: |
+    1. ‏readiness حقيقية، بتتأكد إن التطبيق جاهز فعلًا.
+    2. ‏RollingUpdate بـ maxUnavailable: 0.
+    3. قفل بأدب: التطبيق بيسمع SIGTERM ويخلص اللي في إيده، ومعاه preStop قصير.
+    4. تغييرات القاعدة على خطوتين، عشان النسختين يشتغلوا سوا.
+    5. مراقبة بعد النشر، ورجوع أوتوماتيك لو الأخطاء زادت.
+sources:
+  - { t: "Kubernetes: Debug Pods", url: "https://kubernetes.io/docs/tasks/debug/debug-application/debug-pods/" }
+  - { t: "Dockerfile best practices", url: "https://docs.docker.com/build/building/best-practices/" }

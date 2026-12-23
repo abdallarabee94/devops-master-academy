@@ -1,0 +1,223 @@
+id: job-04
+title: "أسئلة Linux و Git: حل وأنت بتتكلم"
+en: Linux and Git interview questions
+level: intermediate
+minutes: 30
+topics: [Linux Interview Questions, Git Interview Questions]
+prereqs: [job-02, lx-20, git-10]
+objectives:
+  - تشخص 5 أعطال Linux مشهورة بترتيب
+  - تنقذ شغل ضاع في Git
+  - تشرح الفرق بين الأوامر المتشابهة
+  - تقول ليه مش بس إزاي
+simple: |
+  أسئلة Linux في المقابلة نوعين: "إيه الفرق بين كذا وكذا"، و"اتفضل السيرفر، فيه مشكلة". الأول بيتذاكر في ليلة، والتاني بيتعمل بإيدك.
+why: |
+  ‏Linux و Git في كل إعلان تقريبًا، وأسهل حاجة يختبروك فيها عملي. واللي اشتغل بإيده بيبان من أول أمرين.
+where: |
+  - المقابلة التقنية والمهمة على الشاشة.
+example: |
+  اتقاله "القرص مليان". كتب df وبعدها du، ومالقاش حاجة كبيرة. الناس بتقف هنا. هو قال "يبقى فيه ملف ممسوح ولسه مفتوح"، و lsof +L1. اتقبل على السطر ده.
+sections:
+  - h: خريطة أعطال Linux
+    diagram:
+      type: table
+      title: العرض، وأول 3 أوامر
+      head: [العرض, الأوامر, السبب المشهور]
+      rows:
+        - [القرص مليان, "df -h و du و lsof +L1", "سجلات، أو ملف ممسوح مفتوح، أو inodes"]
+        - [بطيء, "uptime و top و vmstat 1", "CPU أو ذاكرة أو قرص"]
+        - [خدمة مبتقومش, "systemctl status و journalctl -u", "إعدادات أو Port أو صلاحيات"]
+        - [Permission denied, "id و ls -ld و namei -l", "فولدر في السكة من غير x"]
+        - [cron مشتغلش, "journalctl -u cron و PATH", "بيئة مختلفة"]
+    md: |
+      اتكلم وأنت بتكتب: "هبص على df عشان أعرف أنهي قسم". اللي قدامك بيقيم الترتيب قبل النتيجة.
+  - h: فروق بيسألوا فيها
+    md: |
+      - ‏**kill** بيطلب بأدب (SIGTERM)، و **kill -9** بيقتل من غير تنضيف.
+      - ‏**su** بتبقى حد تاني، و **sudo** أمر واحد بصلاحية ومتسجل.
+      - ‏**`>`** بيمسح ويكتب، و **`>>`** بيزود.
+      - ‏**soft link** مسار، و **hard link** نفس الملف باسم تاني.
+      - ‏**`&&`** لو الأول نجح، و **`;`** في كل الأحوال.
+      - ‏**zombie** ماتت وأبوها مقراش كودها. مبتتقتلش، الأب هو اللي بيتصلح.
+  - h: فروق Git
+    diagram:
+      type: table
+      title: أنهي أمر إمتى
+      head: [عايز, الأمر, آمن على main؟]
+      rows:
+        - [أرجع commit اترفع, git revert, أيوه]
+        - [أعدل آخر commit عندي بس, git commit --amend, لأ لو اترفع]
+        - [أركن شغلي دقيقة, git stash, أيوه]
+        - [ألاقي شغل ضاع, git reflog, أيوه]
+        - [آخد commit واحد من فرع, git cherry-pick, أيوه]
+        - [ألاقي commit عمل Bug, git bisect, أيوه]
+    md: |
+      القاعدة اللي بتجمعهم: أي أمر **بيغير تاريخ اترفع** خطر على غيرك. الباقي على جهازك براحتك.
+  - h: قول ليه
+    md: |
+      بدل "بستخدم revert": "بستخدم revert على main **لأن** ناس تانية سحبت الـ commits، و reset هيخلي تاريخهم مختلف". كلمة **لأن** هي الفرق بين حافظ وفاهم.
+commands:
+  - c: lsof +L1
+    ex: sudo lsof +L1
+    d: ملفات اتمسحت ولسه برنامج فاتحها.
+  - c: namei -l
+    ex: namei -l /var/www/site/index.html
+    d: صلاحية كل فولدر في السكة.
+  - c: git reflog
+    d: كل مكان HEAD كان فيه. شبكة الأمان.
+  - c: git bisect run
+    ex: git bisect run ./test.sh
+    d: يلاقي الـ commit الغلط لوحده.
+lab:
+  title: ‏5 أعطال و 3 ورطات
+  goal: "سيرفر فيه 5 مشاكل من المقابلات تصلحهم، و Repo فيه 3 ورطات Git، ومعاهم مصحح."
+  tools: [Docker, Git]
+  minutes: 45
+  steps:
+    - do: السيرفر المكسور.
+      cmd: |
+        mkdir -p ~/job/lx && cd ~/job/lx
+        cat > setup.sh <<'EOF'
+        apt-get -qq update >/dev/null; apt-get -qq install -y python3 lsof procps nginx >/dev/null 2>&1
+        useradd -m sara
+        # 1 a deleted file that is still open
+        python3 -c "
+        import os,time
+        f=open('/srv/big.log','wb'); f.write(b'x'*60000000); f.flush(); os.remove('/srv/big.log'); time.sleep(99999)" &
+        # 2 nginx does not start
+        sed -i 's/worker_connections 768;/worker_connections 768/' /etc/nginx/nginx.conf
+        # 3 sara cannot read her report
+        mkdir -p /srv/reports/2026; echo hello > /srv/reports/2026/dec.txt; chown -R sara /srv/reports/2026; chmod 700 /srv/reports
+        # 4 a script that works by hand and not from cron
+        mkdir -p /opt/tools; printf '#!/bin/sh\necho done\n' > /opt/tools/report-tool; chmod +x /opt/tools/report-tool; printf '#!/bin/sh\nreport-tool > /tmp/report.txt\n' > /usr/local/bin/nightly; chmod +x /usr/local/bin/nightly
+        # 5 something eats a CPU
+        (exec -a backup-agent sh -c 'while :; do :; done') &
+        sed -i '/\[::\]/d' /etc/nginx/sites-available/default
+        touch /ready; exec sleep infinity
+        EOF
+        docker rm -f ivlx >/dev/null 2>&1; docker run -d --name ivlx --cpus 1 -v "$PWD/setup.sh:/setup.sh:ro" ubuntu:24.04 bash /setup.sh >/dev/null
+        until docker exec ivlx test -e /ready; do sleep 1; done; echo "server is broken and ready"
+      explain: "متقراش setup.sh. ادخل بـ docker exec -it ivlx bash واشتغل كأنها مقابلة."
+      expect: server is broken and ready
+    - do: المصحح.
+      cmd: |
+        cat > check.sh <<'EOF'
+        x() { docker exec ivlx bash -c "$1" >/dev/null 2>&1; }
+        mark() { if x "$2"; then echo "ok   $1"; else echo "no   $1"; fi; }
+        mark "1 the 60 MB came back" '! lsof +L1 2>/dev/null | grep -q big.log'
+        mark "2 nginx config is valid and it runs" 'nginx -t && pgrep -x nginx'
+        mark "3 sara reads her report, others do not list the folder" 'su sara -c "cat /srv/reports/2026/dec.txt" && ! su nobody -s /bin/sh -c "ls /srv/reports"'
+        mark "4 nightly works with the PATH of cron" 'env -i PATH=/usr/bin:/bin /usr/local/bin/nightly && grep -q done /tmp/report.txt'
+        mark "5 the busy process is gone" '! pgrep -f "[b]ackup-agent"'
+        EOF
+        bash check.sh
+      explain: "لاحظ رقم 3: chmod 777 مش هتنجح. لازم أقل صلاحية تكفي."
+      expect: ‏5 no
+    - do: الحل، بعد ما تحاول.
+      cmd: |
+        docker exec ivlx bash -c '
+          lsof +L1 | tail -1 | cut -c1-90
+          kill $(lsof -t +L1 | head -1)
+          nginx -t 2>&1 | head -1 | cut -c1-110
+          sed -i "s/worker_connections 768$/worker_connections 768;/" /etc/nginx/nginx.conf; nginx
+          namei -l /srv/reports/2026/dec.txt | tail -3
+          chmod 711 /srv/reports
+          sed -i "s#^report-tool#/opt/tools/report-tool#" /usr/local/bin/nightly
+          ps -eo pid,pcpu,args --sort=-pcpu | sed -n 2p; pkill -f "[b]ackup-agent"'
+        bash check.sh
+      explain: "‏711 معناها: عدي من هنا لو عارف الاسم، بس متشوفش القايمة. وفي 1، البديل من غير قتل: فضي الملف من /proc/PID/fd. وفي 5، القوس في `[b]ackup-agent` عشان الأمر ميلاقيش نفسه."
+      expect: ‏5 ok
+    - do: ‏3 ورطات Git.
+      cmd: |
+        rm -rf repo && git init -q -b main repo && cd repo && git config user.name lab && git config user.email lab@example.com
+        for i in 1 2 3 4 5 6 7 8; do [ $i -ge 6 ] && echo "price = 0" > shop.py || echo "price = 10" > shop.py; echo "line $i" >> log.txt; git add -A; git commit -qm "change $i"; done
+        git switch -qc feature; echo "two days of work" > feature.txt; git add -A; git commit -qm "my feature"; git switch -q main; git branch -qD feature
+        echo "--- 1: the branch is gone. find it"
+        hash=$(git reflog | grep 'my feature' | head -1 | cut -d' ' -f1); git branch feature $hash; git show --stat --oneline feature | tail -2
+        echo "--- 2: which commit broke the price?"
+        git bisect start HEAD HEAD~7 >/dev/null; git bisect run grep -q "price = 10" shop.py | grep "first bad"; git show -s --format=%s refs/bisect/bad; git bisect reset >/dev/null 2>&1
+        echo "--- 3: undo change 6 to 8 on a shared main"
+        git revert --no-edit HEAD~3..HEAD >/dev/null; cat shop.py; git log --oneline | head -4
+      explain: "‏bisect لقاها في 3 خطوات من 8. و revert على مدى بيعمل commit لكل واحد، والتاريخ سليم."
+      expect: "‏feature.txt رجع، و change 6، و price = 10، و 3 Revert."
+  verify: "أعد السيرفر من الأول (أول أمر)، وحل الخمسة في 15 دقيقة وأنت بتتكلم."
+  troubleshooting:
+    - p: "‏docker exec: container is not running"
+      s: "‏docker logs ivlx. غالبًا النت كان مقطوع وقت التسطيب."
+  extra: "ضيف عطل 6 من عندك في setup.sh، وادي السيرفر لزميل."
+  cleanup: "docker rm -f ivlx"
+mistakes:
+  - m: "‏kill -9 أول حاجة."
+    fix: "‏SIGTERM، واستنى."
+  - m: "‏chmod 777 عشان تخلص."
+    fix: "‏namei، وأقل صلاحية."
+  - m: "‏reset --hard على main مشترك."
+    fix: "‏revert."
+summary:
+  - عرض، وأول 3 أوامر، وسبب.
+  - ‏df غير du = ملف ممسوح مفتوح.
+  - ‏reflog بينقذ، و bisect بيلاقي.
+  - قول لأن.
+terms:
+  - { t: Zombie, ar: "عملية خلصت وأبوها مستلمش نتيجتها." }
+  - { t: SIGTERM, ar: "طلب قفل بأدب." }
+  - { t: Reflog, ar: "سجل حركة HEAD على جهازك." }
+quiz:
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: ‏df بيقول 100% و du بيقول 40%.
+    options: [ملف ممسوح ولسه مفتوح, القرص تالف, du غلط دايمًا, محتاج restart للـ DNS]
+    explain: ‏lsof +L1.
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: commit غلط على main واترفع.
+    options: [git revert, git reset --hard, git push --force, مسح الـ Repo]
+    explain: ناس تانية سحبته.
+  - kind: command
+    level: 2
+    ref: 0
+    q: اعرض صلاحيات كل فولدر في سكة /srv/a/b.txt.
+    accept: ["namei -l /srv/a/b.txt", "sudo namei -l /srv/a/b.txt"]
+    explain: أي فولدر من غير x بيوقفك.
+  - kind: tf
+    level: 2
+    ref: 1
+    q: ‏Zombie بتتشال بـ kill -9.
+    answer: false
+    explain: هي ميتة أصلًا. الأب لازم يقرا حالتها أو يموت.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: مسحت فرع فيه شغل يومين، كان عليه commits.
+    options: [git reflog وبعدها git branch, راح خلاص, git pull, git clone]
+    explain: الـ commits لسه موجودة.
+  - kind: bug
+    level: 1
+    ref: 1
+    q: "المشكلة؟"
+    code: |
+      cd /tmp/build ; rm -r *
+    options: ["لو cd فشل هيمسح من مكاني الحالي", rm ناقص sudo, الـ Space غلط, مفيش]
+    explain: ‏&& بدل ; ومسار كامل.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: ‏Load عالي و CPU فاضي.
+    options: [عمليات مستنية القرص, هجوم, الساعة غلط, الذاكرة فاضية]
+    explain: حالة D بتتحسب في الـ Load.
+  - kind: mcq
+    level: 1
+    ref: 3
+    q: أنهي إجابة أقوى؟
+    options: ["revert، لأن غيري سحب الـ commits", بستخدم revert دايمًا, كده في الكتاب, أي حاجة]
+    explain: السبب بيبين الفهم.
+exercise:
+  q: "سؤال: \"السيرفر بطيء جدًا دلوقتي، قدامك SSH. اتكلم وأنت بتشتغل.\" اكتب أول 60 ثانية من كلامك."
+  answer: |
+    "هبدأ بـ `uptime` عشان أشوف الـ Load وهو بيزيد ولا بينزل. دلوقتي `top`: لو %CPU عالي هشوف مين، ولو wa عالي يبقى القرص، ولو فيه Swap يبقى الذاكرة. بعدها `free -h` و `df -h` لأن القرص المليان بيعمل بطء. لو لقيت عملية واحدة واكلة، هسأل قبل ما أقتلها: دي شغل طبيعي زي Backup؟ وفي نفس الوقت `journalctl -p err --since '30 min ago'`، وهسأل الفريق: حد نشر حاجة؟"
+sources:
+  - { t: "Linux performance in 60 seconds", url: "https://netflixtechblog.com/linux-performance-analysis-in-60-000-milliseconds-accc10403c55" }
+  - { t: "Oh My Git: git flight rules", url: "https://github.com/k88hudson/git-flight-rules" }

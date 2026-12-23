@@ -1,0 +1,204 @@
+id: job-03
+title: "أسئلة IT والشبكات: جاوب وأثبت"
+en: IT and networking interview questions
+level: intermediate
+minutes: 30
+topics: [IT Fundamentals Interview Questions, Networking Interview Questions]
+prereqs: [job-02, net-16]
+objectives:
+  - تجاوب أشهر أسئلة الأساسيات بترتيب
+  - تثبت كل إجابة بأمر
+  - تفرق بين refused و timeout بالتجربة
+  - تحسب Subnet على ورقة
+simple: |
+  أي حد ممكن يحفظ "TCP بيعمل Handshake". لكن لو قلت "وشفتها بـ tcpdump، تلات رسايل"، المقابلة بتتحول من امتحان لكلام بين زملا.
+why: |
+  الأساسيات هي أول فلتر. ولو مهزوز فيها، محدش هيسألك في Kubernetes. وكمان أغلب أعطال Kubernetes آخرها DNS أو Port.
+where: |
+  - أول 15 دقيقة في أي مقابلة تقنية.
+  - مقابلات Cloud Support كلها تقريبًا.
+example: |
+  سألوا: "إيه اللي بيحصل لما تفتح موقع؟". رد في دقيقة بالترتيب، وبعدها قال: "وأقدر أوريك كل خطوة بـ curl -w". خلص السؤال ده وكسب المقابلة.
+sections:
+  - h: سؤال الموقع، إجابة كاملة
+    diagram:
+      type: flow
+      title: احفظ الترتيب مش الكلام
+      items:
+        - { t: "DNS", s: "اسم لـ IP، والـ Cache الأول" }
+        - { t: "TCP", s: "SYN ثم SYN-ACK ثم ACK" }
+        - { t: "TLS", s: "شهادة ومفتاح مؤقت" }
+        - { t: "HTTP", s: "طلب، و Load Balancer، وتطبيق، وقاعدة" }
+        - { t: "رسم", s: "HTML وبعده الباقي" }
+    md: |
+      وقف بعد كل خطوة: لو عايز تفاصيل هيسأل. وأكتر متابعة مشهورة: "ولو وقف عند TLS، هتشوف إيه؟".
+  - h: أسئلة بتتكرر
+    diagram:
+      type: table
+      title: إجابة في سطر، وأمر يثبتها
+      head: [السؤال, السطر, الأمر]
+      rows:
+        - [فيه خدمة على Port 80؟, حد بيسمع ولا لأ, ss -ltnp]
+        - [الجهاز بيطلع منين؟, Default gateway, ip route]
+        - [مين المسئول عن الاسم؟, سجلات DNS, dig +short NS]
+        - [الذاكرة خلصت؟, available مش free, free -h]
+        - [القرص بطيء؟, await عالي, iostat -x]
+    md: |
+      قول السطر الأول، وبعدها الأمر. الإجابة اللي معاها أمر بتقول "أنا عملتها"، مش "أنا قريتها".
+  - h: ‏refused و timeout و no route
+    md: |
+      - **Connection refused:** وصلت، والجهاز رد "مفيش حد هنا". الخدمة واقفة أو Port غلط.
+      - **Timeout:** محدش رد أصلًا. ‏Firewall بيرمي، أو IP غلط.
+      - **No route to host:** مفيش طريق، أو جهاز في النص رفض.
+      - **Could not resolve:** ‏DNS.
+
+      سؤال واحد بيفرز ناس كتير: "إيه الفرق بينهم؟".
+  - h: ‏Subnetting من غير آلة
+    md: |
+      حجم الشبكة = 2 أس (32 − الرقم). احفظ دول: ‏/24 = 256، و /25 = 128، و /26 = 64، و /27 = 32، و /28 = 16.
+
+      ‏10.0.1.77/26: الشبكات بتبدأ 0 و 64 و 128 و 192. ‏77 في اللي بدايتها 64، فآخرها 127. الأجهزة من 65 لـ 126.
+commands:
+  - c: curl -w
+    ex: "curl -so /dev/null -w 'dns %{time_namelookup} tcp %{time_connect} tls %{time_appconnect} first byte %{time_starttransfer} total %{time_total}\\n' https://example.com"
+    d: وقت كل مرحلة من سؤال الموقع.
+  - c: ss -ltnp
+    d: مين سامع على أنهي Port.
+  - c: nc -vz
+    ex: nc -vz -w 3 localhost 22
+    d: ‏Port مفتوح ولا لأ، من غير ما تبعت حاجة.
+lab:
+  title: معمل إثبات الإجابات
+  goal: "هتعمل الأربع أخطاء المشهورة بإيدك وتشوف رسايلها، وتتفرج على الـ Handshake، وتحل 10 مسائل Subnet بتصحيح."
+  tools: [WSL Ubuntu, Python, Docker]
+  minutes: 35
+  steps:
+    - do: شبكة فيها خدمة، و Port فاضي، و Firewall بيرمي.
+      cmd: |
+        mkdir -p ~/job/net && cd ~/job/net
+        docker network create ivnet >/dev/null
+        docker run -d --name ivweb --network ivnet nginx:1.29-alpine >/dev/null
+        docker run --rm --network container:ivweb --cap-add NET_ADMIN nicolaka/netshoot iptables -A INPUT -p tcp --dport 9999 -j DROP
+        echo ready
+      explain: "‏DROP معناها ارمي الطلب واسكت. وده اللي أغلب الـ Firewalls بتعمله. و netshoot صورة فيها كل أدوات الشبكة، وهنا بتشتغل **جوه شبكة** ivweb من غير ما نسطب فيه حاجة."
+      expect: ready
+    - do: الأربع رسايل.
+      cmd: |
+        try() { echo "--- $1"; docker run --rm --network ivnet curlimages/curl:latest -sS -m 4 -o /dev/null -w 'HTTP %{http_code}, %{time_total}s\n' "$2" 2>&1 | sed 's/HTTP 000, //'; }
+        try "service is up" http://ivweb/
+        try "nobody listens" http://ivweb:81/
+        try "firewall drops" http://ivweb:9999/
+        try "wrong name" http://ivwebb/
+      explain: "لاحظ الوقت: ‏refused فوري، و timeout بيستنى الـ 4 ثواني كاملين. حتى من غير رسالة، الوقت بيقولك."
+      expect: "‏HTTP 200، وبعدها Could not connect في لحظة، و timed out بعد 4 ثواني، و Could not resolve host."
+    - do: شوف الـ Handshake.
+      cmd: |
+        docker run --rm --network container:ivweb --cap-add NET_ADMIN --cap-add NET_RAW nicolaka/netshoot timeout 8 tcpdump -nn -c 4 -i eth0 'tcp port 80' > dump.txt 2>/dev/null &
+        sleep 3; docker run --rm --network ivnet curlimages/curl:latest -s -o /dev/null http://ivweb/; wait
+        grep -o 'Flags \[[^]]*\]' dump.txt | head -4
+      explain: "‏[S] يعني SYN، و [S.] يعني SYN-ACK، و [.] يعني ACK، و [P.] بيانات. دي التلات رسايل اللي بيسألوا عنهم."
+      expect: "‏[S] ثم [S.] ثم [.] ثم [P.]"
+    - do: ‏10 مسائل Subnet.
+      cmd: |
+        cat > subnets.py <<'EOF'
+        import ipaddress, random, sys
+        random.seed(int(sys.argv[1]) if len(sys.argv) > 1 else None); show = "--answers" in sys.argv; good = 0
+        for i in range(10):
+            p = random.choice((24, 25, 26, 27, 28)); ip = f"10.0.{random.randrange(9)}.{random.randrange(1, 254)}"; n = ipaddress.ip_interface(f"{ip}/{p}").network
+            q = f"{i + 1:2}. {ip}/{p}  first and last address of its network? "; a = f"{n[0]} {n[-1]}"
+            if show: print(q, a); continue
+            r = input(q).strip(); good += r == a; print("    ok" if r == a else f"    no: {a}")
+        if not show: print(f"{good} of 10")
+        EOF
+        python3 subnets.py 1 --answers | sed -n 1,4p
+      explain: "شغله من غير --answers واكتب إجابتك كده: ‏10.0.1.64 10.0.1.127. لحد ما تجيب 10 في 5 دقايق."
+      expect: ‏4 مسائل بإجاباتها.
+    - do: إجابتك لسؤال الموقع، بالأرقام.
+      cmd: |
+        docker run --rm --network ivnet curlimages/curl:latest -so /dev/null -w 'dns %{time_namelookup}s  tcp %{time_connect}s  first byte %{time_starttransfer}s  total %{time_total}s\n' http://ivweb/
+        docker rm -f ivweb >/dev/null; docker network rm ivnet >/dev/null
+      explain: "جربها على موقع حقيقي كمان: لو أول بايت كبير والباقي صغير، المشكلة في التطبيق مش الشبكة. دي إجابة Mid-Level."
+      expect: "‏4 أرقام بالترتيب."
+  verify: "غطي الشاشة وقول إجابة سؤال الموقع في 60 ثانية. بعدها افتح صفحة المقابلات، مجال الشبكات."
+  troubleshooting:
+    - p: "‏dump.txt فاضي."
+      s: "صورة netshoot لسه بتتحمل. شغل الخطوة تاني."
+  extra: "اعمل نفس الأربع أخطاء بـ nc -vz بدل curl، وقارن الرسايل."
+  cleanup: "docker rm -f ivweb; docker network rm ivnet"
+mistakes:
+  - m: "تقول 40 تفصيلة في سؤال الموقع."
+    fix: "‏5 خطوات، واستنى المتابعة."
+  - m: "‏refused = Firewall."
+    fix: "غالبًا مفيش خدمة. ‏Firewall غالبًا timeout."
+  - m: "تبص على free في الذاكرة."
+    fix: "‏available."
+summary:
+  - رتب، وبعدها أثبت بأمر.
+  - ‏refused رد، و timeout سكوت.
+  - حجم /26 = 64، والباقي بالنص.
+  - ‏curl -w بيقسم الوقت على المراحل.
+terms:
+  - { t: SYN, ar: "أول رسالة في اتصال TCP." }
+  - { t: DROP, ar: "الـ Firewall يرمي الطلب من غير رد." }
+  - { t: TTFB, ar: "الوقت لحد أول بايت من السيرفر." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: ‏curl استنى لحد آخر المهلة. الأقرب؟
+    options: [Firewall بيرمي أو IP غلط, الخدمة واقفة, DNS غلط, شهادة منتهية]
+    explain: محدش رد خالص.
+  - kind: fill
+    level: 2
+    ref: 3
+    q: "‏192.168.1.200/27. أول عنوان في الشبكة دي؟ (العنوان كامل)"
+    accept: ["192.168.1.192", "192.168.1.192/27"]
+    explain: "الشبكات كل 32: ‏192 لـ 223."
+  - kind: order
+    level: 1
+    ref: 0
+    q: رتب.
+    items: [DNS, TCP handshake, TLS, HTTP request, رسم الصفحة]
+    explain: من الاسم للصورة.
+  - kind: command
+    level: 1
+    ref: 1
+    q: اعرض كل الـ Ports اللي سامعة TCP بالأرقام واسم العملية.
+    accept: ["ss -ltnp", "sudo ss -ltnp", "ss -tlnp", "sudo ss -tlnp", "ss -lntp", "sudo ss -lntp", "netstat -tlnp", "sudo netstat -tlnp"]
+    explain: ‏l سامع، و t تي سي بي، و n أرقام، و p العملية.
+  - kind: tf
+    level: 2
+    ref: 1
+    q: ‏free قليلة في free -h معناها الذاكرة خلصت.
+    answer: false
+    explain: ‏Linux بيستخدم الفاضي كـ Cache. بص على available.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: "‏ping شغال و curl على 443 بيقول refused."
+    options: [الجهاز شغال والخدمة لأ, الشبكة مقطوعة, DNS, الشهادة]
+    explain: الطبقة اللي تحت سليمة.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: "‏curl -w: ‏tcp 0.02 وأول بايت 3.5. المشكلة فين؟"
+    options: [التطبيق أو القاعدة, الشبكة, DNS, المتصفح]
+    explain: الاتصال سريع والرد بطيء.
+  - kind: fill
+    level: 1
+    ref: 3
+    q: كام عنوان في /28؟
+    accept: ["16", "١٦"]
+    explain: "2 أس 4."
+exercise:
+  q: "سؤال مقابلة: \"السيرفر مش بيفتح google.com بس بيعمل ping لـ 8.8.8.8.\" اكتب إجابتك."
+  answer: |
+    الشبكة والتوجيه شغالين، فالمشكلة في DNS غالبًا.
+
+    1. ‏`dig google.com`، وبعدها `dig @8.8.8.8 google.com`. لو التانية شغالة، الـ DNS المتظبط هو الواقع.
+    2. ‏`resolvectl status` أو `/etc/resolv.conf`.
+    3. هل Port ‏53 مقفول في الـ Firewall؟
+    4. حل سريع: ‏DNS تاني مؤقت، وبعدها أصلح الأصلي.
+sources:
+  - { t: "What happens when...", url: "https://github.com/alex/what-happens-when" }
+  - { t: "curl: write-out", url: "https://everything.curl.dev/usingcurl/verbose/writeout.html" }

@@ -371,3 +371,44 @@ adv-14:
   - { id: "14Z4hVhlkWE", title: "Self-Healing Kubernetes: Log-Driven Monitoring and Remediation", channel: "Robusta", lang: en, level: 3, about: "علاج تلقائي على Kubernetes." }
 adv-16:
   - { id: "yC5Hod1TfH0", title: "Devops Realtime Challenges/Scenarios | EP - 01", channel: "Deekshith SN", lang: en, level: 2, about: "مواقف حقيقية من الشغل." }
+job-01:
+  - { id: "6Zyq5G-6auU", title: "The Difference Between A Junior, Mid and Senior Engineer - How You Can Grow Into Each Of These Roles", channel: "Seattle Data Guy", lang: en, level: 1, about: "الفرق بين المستويات، وإزاي تنقل بينهم." }
+  - { id: "KS30RPp4fG8", title: "DON'T Just Learn Tools - Here's How to Become a Senior DevOps Engineer", channel: "Dara Oladapo | Code, Cloud and DevOps", lang: en, level: 2, about: "ليه الأدوات لوحدها مش كفاية." }
+job-02:
+  - { id: "qWEf4N_DbdU", title: "أصعب 9 أسئلة DevOps في المقابلات (Amazon & Google) مع الإجابات النموذجية! 🔥", channel: "Ahmed Elfakharany", lang: ar, level: 2, about: "أسئلة مقابلات بالعربي وإجاباتها." }
+  - { id: "5Nh0tFxENtQ", title: "DevOps Interview Questions and Answers", channel: "in28minutes", lang: en, level: 2, about: "أسئلة عامة على المجال كله." }
+job-03:
+  - { id: "P0Lky02hfMc", title: "أسئلة إنترفيو IT اللي بتتسأل فعلاً، وإزاي تجاوبها", channel: "جوه الـPacket", lang: ar, level: 1, about: "أسئلة الأساسيات بالعربي." }
+  - { id: "0oLPmDgEqTI", title: "What Happens When You Visit a Website? | Networking Basics", channel: "WhiteboardDoodles", lang: en, level: 1, about: "إجابة أشهر سؤال بالرسم." }
+job-04:
+  - { id: "iHRr3dd0QG4", title: "67Fifty Linux Interview Questions & Answers For Beginners | SRE | DevOps", channel: "Tech Apricate", lang: en, level: 2, about: "أسئلة Linux كتير بإجاباتها." }
+  - { id: "iiiSvIZSqD4", title: "Git Interview Preparation | 10 Real-Time Git Scenarios Every DevOps Engineer Must Know", channel: "Code with Gauri", lang: en, level: 2, about: "‏10 مواقف Git من الشغل." }
+job-05:
+  - { id: "p5HSGRc10OA", title: "Python: DevOps Interview Real Coding Challenge 1", channel: "TNTK | DevOps Learning Platform", lang: en, level: 2, about: "مسألة كود من مقابلة، محلولة." }
+  - { id: "DMYi1C7rYE0", title: "AWS DevOps Engineer Interview: Explain Your CI/CD Pipeline Like a Senior", channel: "Tech with Ajit", lang: en, level: 2, about: "إزاي تشرح الـ Pipeline بتاعتك." }
+job-06:
+  - { id: "rYHoDELuE1c", title: "15 Docker Interview Questions You Need to Know Before Your Next Interview", channel: "DataCamp", lang: en, level: 2, about: "‏15 سؤال Docker." }
+  - { id: "2L56Pw__kW0", title: "Crack Kubernetes Interviews with 30 Scenario-Based Interview Questions & Answers!", channel: "Tech Fusionist (T3P)", lang: en, level: 3, about: "‏30 موقف Kubernetes." }
+job-07:
+  - { id: "SfDS1eLVGcE", title: "AWS Solutions Architect Interview Questions (From Amazon Principal SA)", channel: "Cloud With Raj", lang: en, level: 3, about: "أسئلة تصميم على AWS." }
+  - { id: "VxH0Hdvjk8o", title: "Azure Interview Questions: Ace Your Cloud Job Interview", channel: "InfosecTrain", lang: en, level: 2, about: "أسئلة Azure." }
+job-08:
+  - { id: "2ZhmiCetGU8", title: "Terraform Interview Questions: Can You Solve These 10 Scenarios?", channel: "Code with Gauri", lang: en, level: 2, about: "‏10 مواقف Terraform. وقف قبل كل إجابة." }
+job-09:
+  - { id: "nD0hj-vSucw", title: "DevOps Mock Interview | Interview Questions for DevOps Developers", channel: "Turing", lang: en, level: 2, about: "مقابلة تجريبية كاملة." }
+  - { id: "y2Xogl5V3aA", title: "Ultimate Cloud Engineer & DevOps Mock Interview (Real Questions!)", channel: "Tech with Ajit", lang: en, level: 2, about: "مقابلة Cloud و DevOps." }
+job-10:
+  - { id: "-Sq9kI_XDUo", title: "How to Build a GitHub Portfolio That Actually Gets You Hired (Step-by-Step)", channel: "Data with Clarence", lang: en, level: 1, about: "ترتيب حساب GitHub خطوة خطوة." }
+  - { id: "X6Kw2_wZr1E", title: "5 RESUME PROJECTS For Cloud & DevOps Jobs [w/ GitHub Links!] | Vishakha Sadhwani", channel: "Vishakha Sadhwani", lang: en, level: 2, about: "‏5 أفكار مشاريع." }
+job-11:
+  - { id: "w681Mqr86ac", title: "اعمل CV بنظام ATS بالطريقة الصحيحة - شرح نظام ال ATS", channel: "Martin Magdy", lang: ar, level: 1, about: "شرح ATS وكتابة الـ CV بالعربي." }
+  - { id: "hQN5GBbmpI8", title: "The Ultimate DevOps Resume Guide Tips, Examples, and Best Practices for Landing Your Dream Job", channel: "Cloud Advocate", lang: en, level: 2, about: "‏CV لوظايف DevOps بالتحديد." }
+job-12:
+  - { id: "-1NhXS5nAOo", title: "End-to-End DevOps Project | Docker + Kubernetes + CI/CD + TLS (Wisecow App)", channel: "NextShift Tech", lang: en, level: 3, about: "مشروع كامل على Kubernetes." }
+  - { id: "IV0ndga0Oq4", title: "Complete CI/CD + GitOps Pipeline Tutorial | Jenkins, Argo CD, Docker, SonarQube, Trivy, Kubernetes", channel: "Learn With Mithran", lang: en, level: 3, about: "نسخة أكبر من نفس الفكرة بـ GitOps." }
+cicd-07:
+  - { id: "N00jCdV7lPg", title: "DevOps Pipelines: Jenkins vs GitHub Actions", channel: "Cloud Explainers", lang: en, level: 1, about: "نفس الفكرة بأداتين." }
+iac-12:
+  - { id: "CHobFQf57LE", title: "Terraform + Ansible Tutorial | Automate Infrastructure & Server Configuration (Full Demo)", channel: "DevOps Steps - DevOps & Clouds Tutorial", lang: en, level: 2, about: "‏Terraform يبني و Ansible يظبط." }
+k8s-16:
+  - { id: "jImA5Nv9sAg", title: "15 Kubernetes Best Practices | Kubernetes Primer", channel: "Tech Primers", lang: en, level: 2, about: "‏15 عادة قبل الإنتاج." }

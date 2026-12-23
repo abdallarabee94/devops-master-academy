@@ -1,0 +1,315 @@
+id: job-05
+title: "أسئلة Python و CI/CD: كود ومعاه Pipeline"
+en: Python and CI/CD interview questions
+level: intermediate
+minutes: 30
+topics: [Python Interview Questions, CI/CD Interview Questions]
+prereqs: [job-02, prog-18, cicd-09]
+objectives:
+  - تحل 5 مسائل Python من نوع مقابلات DevOps
+  - تشرح Decorator و Generator بمثال نافع
+  - تراجع Pipeline وتطلع مشاكلها
+  - ترسم Pipeline من الـ commit للإنتاج
+simple: |
+  في مقابلات DevOps محدش هيطلب منك خوارزميات صعبة. هيطلبوا اللي بتعمله فعلًا: اقرا سجل، وعد حاجة، وكلم API وجرب تاني لو وقع. ومعاها: "اتفضل Pipeline، إيه رأيك؟".
+why: |
+  الكود بيبين لو بتأتمت فعلًا ولا بتنقل أوامر. والـ Pipeline بيبين لو اشتغلت مع فريق.
+where: |
+  - ‏30 دقيقة كود على الشاشة.
+  - سؤال رسم: "ارسم لي الـ Pipeline بتاعتكم".
+example: |
+  طلبوا "اطبع أكتر 3 IP". خلصها بـ Counter في 4 سطور، وبعدها قال: "لو الملف 50 GB، بقراه سطر سطر فالذاكرة ثابتة". الجملة دي هي اللي اتكتبت في التقييم.
+sections:
+  - h: أسئلة Python بتتكرر
+    diagram:
+      type: table
+      title: السؤال والإجابة القصيرة
+      head: [السؤال, الإجابة, مثال شغل]
+      rows:
+        - [list ولا tuple؟, tuple مبتتغيرش, مفتاح في dict]
+        - [list ولا set؟, set من غير تكرار وبحث أسرع, سيرفرات فريدة]
+        - [Generator؟, بينتج عنصر عنصر, ملف سجل ضخم]
+        - [Decorator؟, بيلف دالة ويزود عليها, retry و timing]
+        - ["with؟", بيقفل حتى لو حصل خطأ, ملفات واتصالات]
+        - ["== ولا is؟", "قيمة، ولا نفس الكائن", "x is None"]
+    md: |
+      فخ مشهور: `def add(x, items=[])`. القايمة بتتعمل **مرة واحدة** وبتتشارك بين كل النداءات. الصح: `items=None` وتعملها جوه.
+  - h: وأنت بتكتب قدامهم
+    md: |
+      1. عيد السؤال بكلامك، واسأل عن الحالات الغريبة: ملف فاضي؟ سطر مكسور؟
+      2. اكتب مثال صغير وناتجه.
+      3. اكتب أبسط حل يشتغل.
+      4. جربه، وبعدها حسّن وقول هتختبره إزاي.
+  - h: ارسم Pipeline
+    diagram:
+      type: flow
+      title: من commit لإنتاج
+      items:
+        - { t: "commit و PR", s: "lint واختبارات سريعة" }
+        - { t: "Build", s: "صورة واحدة بـ SHA" }
+        - { t: "Scan", s: "ثغرات وأسرار" }
+        - { t: "Staging", s: "نفس الصورة، و smoke test" }
+        - { t: "Production", s: "Canary أو Rolling، ومراقبة، ورجوع" }
+    md: |
+      الجملة اللي بيستنوها: "**ببني مرة واحدة وبرقي نفس الصورة**". لو بنيت تاني للإنتاج، يبقى اللي اختبرته مش اللي نشرته.
+  - h: أسئلة CI/CD
+    md: |
+      - **Delivery ولا Deployment؟** الأولى جاهز بضغطة، والتانية لوحده.
+      - **الـ Pipeline بطيئة؟** أقيس الأول، وبعدها Cache، وتوازي، واختبار اللي اتغير.
+      - **الأسرار؟** في مخزن أسرار أو OIDC، ومش في الـ Repo ولا الصورة ولا السجل.
+      - **نشرت وباظ؟** أرجع الأول، وأحقق بعدها.
+      - **اختبار بينجح مرة ومرة؟** أعزله وأصلحه بمعاد، مش أعيد لحد ما ينجح.
+commands:
+  - c: python3 -m unittest
+    ex: python3 -m unittest -q test_tasks.py
+    d: اختبارات من غير أي تسطيب.
+  - c: "collections.Counter"
+    ex: "Counter(ips).most_common(3)"
+    d: أشهر سطر في مقابلات DevOps.
+lab:
+  title: ‏5 مسائل كود و Pipeline فيها 7 غلطات
+  goal: "هتحل مسائل بتصحيح أوتوماتيك، وبعدها تراجع GitHub Actions workflow زي ما بيحصل في المقابلة."
+  tools: [Python]
+  minutes: 45
+  steps:
+    - do: المسائل.
+      cmd: |
+        mkdir -p ~/job/py && cd ~/job/py
+        cat > tasks.py <<'EOF'
+        def top_ips(lines, n):
+            """The n most common first words, most common first. Skip empty lines."""
+
+        def retry(times):
+            """Decorator: call again after an exception, at most `times` calls, then raise."""
+
+        def read_env(text):
+            """'A=1\n# note\nB=x=y' -> {'A': '1', 'B': 'x=y'}"""
+
+        def newer(a, b):
+            """True if version a is newer than b: newer('1.10.0', '1.9.3') is True"""
+
+        def slow_lines(lines, limit):
+            """Generator: yield the lines whose last word (milliseconds) is over limit. Skip broken lines."""
+        EOF
+        cat > test_tasks.py <<'EOF'
+        import unittest, types
+        from tasks import *
+        class T(unittest.TestCase):
+            def test_1_top_ips(self): self.assertEqual(top_ips(["a x", "b", "", "a", "c", "b", "a"], 2), ["a", "b"])
+            def test_2_retry(self):
+                calls = []
+                @retry(3)
+                def shaky(x):
+                    calls.append(x)
+                    if len(calls) < 3: raise OSError("down")
+                    return x * 2
+                self.assertEqual((shaky(5), len(calls)), (10, 3))
+                @retry(2)
+                def dead(): calls.append("d"); raise OSError("down")
+                self.assertRaises(OSError, dead); self.assertEqual(calls.count("d"), 2)
+            def test_3_env(self): self.assertEqual(read_env("A=1\n# note\n\nB=x=y"), {"A": "1", "B": "x=y"})
+            def test_4_newer(self): self.assertTrue(newer("1.10.0", "1.9.3")); self.assertFalse(newer("2.0.0", "2.0.0"))
+            def test_5_slow(self):
+                g = slow_lines(iter(["GET / 40", "GET /cart 900", "broken line", ""]), 500)
+                self.assertIsInstance(g, types.GeneratorType); self.assertEqual(list(g), ["GET /cart 900"])
+        EOF
+        python3 -m unittest -q test_tasks.py 2>&1 | tail -1
+      explain: "اكتب الحل في tasks.py، ‏25 دقيقة، وبصوت عالي. الاختبارات فيها الحالات الغريبة اللي بيسألوا عنها."
+      expect: FAILED
+    - do: حل للمقارنة.
+      cmd: |
+        cat > tasks.py <<'EOF'
+        import functools
+        from collections import Counter
+
+        def top_ips(lines, n):
+            return [ip for ip, _ in Counter(l.split()[0] for l in lines if l.strip()).most_common(n)]
+
+        def retry(times):
+            def wrap(f):
+                @functools.wraps(f)
+                def run(*a, **k):
+                    for i in range(times):
+                        try: return f(*a, **k)
+                        except Exception:
+                            if i == times - 1: raise
+                return run
+            return wrap
+
+        def read_env(text):
+            return dict(l.split("=", 1) for l in text.splitlines() if "=" in l and not l.startswith("#"))
+
+        def newer(a, b):
+            return tuple(map(int, a.split("."))) > tuple(map(int, b.split(".")))
+
+        def slow_lines(lines, limit):
+            for l in lines:
+                try:
+                    if int(l.split()[-1]) > limit: yield l
+                except (ValueError, IndexError): continue
+        EOF
+        python3 -m unittest -q test_tasks.py 2>&1 | tail -1
+      explain: "المتابعة المتوقعة على retry: \"هتزود إيه في الإنتاج؟\". استنى أطول كل مرة، ومعاه عشوائية، وعلى أخطاء محددة بس. وعلى newer: مقارنة النصوص بتقول إن ‏1.9 أكبر من ‏1.10."
+      expect: OK
+    - do: راجع الـ Pipeline دي. طلع 7 مشاكل قبل الخطوة الجاية.
+      cmd: |
+        cat > deploy.yml <<'EOF'
+        name: deploy
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: actions/checkout@main
+              - run: pip install -r requirements.txt && pytest || true
+          deploy:
+            runs-on: ubuntu-latest
+            env:
+              DB_PASSWORD: S3cret-2026
+            steps:
+              - uses: actions/checkout@main
+              - run: docker build --build-arg DB_PASSWORD=$DB_PASSWORD -t shop:latest .
+              - run: docker push shop:latest
+              - run: kubectl set image deploy/shop shop=shop:latest
+        EOF
+        cat -n deploy.yml
+      explain: "اكتب اللي لقيته على ورقة."
+    - do: المراجع.
+      cmd: |
+        cat > review.py <<'EOF'
+        import re
+        t = open("deploy.yml").read(); rules = [
+         (r"\|\| true", "tests can never fail the build"),
+         (r"_PASSWORD: \S+", "a password is written in the repo: rotate it, then use secrets or OIDC"),
+         (r"--build-arg \w*PASSWORD", "the password stays in the image history"),
+         (r":latest", "latest: nobody knows what is running, use the commit SHA"),
+         (r"@main", "an action from a moving branch: pin a version or a SHA"),
+         (r"deploy:\n(?!    needs:)", "deploy does not wait for test: needs: test"),
+         (r"on: push\n", "every branch deploys: only main, with an environment")]
+        found = [m for p, m in rules if re.search(p, t)]
+        for i, m in enumerate(found, 1): print(f"{i}. {m}")
+        print("clean" if not found else f"{len(found)} problems")
+        EOF
+        python3 review.py
+      explain: "وفيه تامنة للي عايز نقطة زيادة: مفيش rollout status ولا رجوع بعد النشر. رتبهم بالخطورة وأنت بتقول: السر الأول."
+      expect: ‏7 problems
+    - do: صلحها.
+      cmd: |
+        cat > deploy.yml <<'EOF'
+        name: deploy
+        on: { push: { branches: [main] } }
+        permissions: { contents: read, id-token: write }
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: actions/checkout@v6
+              - run: pip install -r requirements.txt && pytest
+          deploy:
+            needs: test
+            runs-on: ubuntu-latest
+            environment: production
+            steps:
+              - uses: actions/checkout@v6
+              - run: docker build -t registry.example.com/shop:${{ github.sha }} .
+              - run: docker push registry.example.com/shop:${{ github.sha }}
+              - run: kubectl set image deploy/shop shop=registry.example.com/shop:${{ github.sha }}
+              - run: kubectl rollout status deploy/shop --timeout=2m || { kubectl rollout undo deploy/shop; exit 1; }
+        EOF
+        python3 review.py
+      explain: "التطبيق بيقرا الباسورد وقت التشغيل من Secret، مش وقت البناء."
+      expect: clean
+  verify: "امسح tasks.py واكتبه تاني من الصفر في 20 دقيقة."
+  troubleshooting:
+    - p: "‏ImportError: cannot import name"
+      s: "اسم دالة اتغير في tasks.py. لازم الأسماء زي ما هي."
+  extra: "زود على retry انتظار بيتضاعف، واكتب له اختبار من غير sleep حقيقي."
+  cleanup: "مفيش حاجة شغالة."
+mistakes:
+  - m: "تبدأ كتابة قبل ما تسأل عن الحالات الغريبة."
+    fix: "سؤالين ومثال."
+  - m: "‏except من غير نوع، وتبلع الخطأ."
+    fix: "نوع محدد، أو ارميه تاني."
+  - m: "‏build لكل بيئة."
+    fix: "صورة واحدة بتترقى."
+  - m: "تراجع Pipeline وتبدأ بشكل الكود."
+    fix: "الأمان والخطر الأول."
+summary:
+  - ‏Counter و dict و Generator بيغطوا نص المسائل.
+  - اسأل عن الحالات الغريبة الأول.
+  - ابني مرة، ورقي نفس الصورة.
+  - رجّع الأول، وحقق بعدها.
+terms:
+  - { t: Decorator, ar: "دالة بتلف دالة وتزود عليها سلوك." }
+  - { t: Generator, ar: "دالة بـ yield بتنتج عنصر عنصر." }
+  - { t: Flaky test, ar: "اختبار بينجح ويفشل من غير تغيير." }
+quiz:
+  - kind: code
+    level: 2
+    ref: 0
+    q: "بيطبع إيه؟"
+    code: |
+      def f(x, a=[]):
+          a.append(x)
+          return a
+      f(1)
+      print(f(2))
+    options: ["[1, 2]", "[2]", "[1]", Error]
+    explain: القايمة الافتراضية مشتركة.
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: ملف سجل 50 GB. أحسن قراية؟
+    options: ["for line in f", "f.read()", "f.readlines()", "list(f)"]
+    explain: سطر سطر، وذاكرة ثابتة.
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: ليه نفس الصورة في staging و production؟
+    options: [عشان اللي اختبرته هو اللي اتنشر, أرخص بس, أسرع في الكتابة, إجباري في Docker]
+    explain: أي بناء جديد ممكن يختلف.
+  - kind: tf
+    level: 1
+    ref: 3
+    q: ‏Continuous Delivery معناها كل commit بينزل الإنتاج لوحده.
+    answer: false
+    explain: جاهز بضغطة. اللي لوحده Deployment.
+  - kind: bug
+    level: 2
+    ref: 3
+    q: "إيه الأخطر؟"
+    code: |
+      - run: npm test || true
+      - run: echo $TOKEN
+    options: [الاتنين. الاختبار مبيوقفش والسر في السجل, الأول بس, مفيش, npm غلط]
+    explain: وأي حد عنده السجل عنده السر.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: نشرت والأخطاء زادت لـ 20%.
+    options: [أرجع النسخة وأحقق بعدها, أصلح في الإنتاج, أستنى ساعة, أمسح السجلات]
+    explain: المستخدم الأول.
+  - kind: code
+    level: 2
+    ref: 0
+    q: "الناتج؟"
+    code: print("1.10.0" > "1.9.3")
+    options: ["False", "True", Error, None]
+    explain: نص، فـ 1 أصغر من 9. حولهم أرقام.
+  - kind: order
+    level: 1
+    ref: 2
+    q: رتب.
+    items: [lint واختبارات, بناء صورة بـ SHA, scan, staging, production ومراقبة]
+    explain: الرخيص والسريع الأول.
+exercise:
+  q: "سؤال مقابلة: \"الـ Pipeline بقت 40 دقيقة والناس بتشتكي.\" إجابتك في 5 خطوات."
+  answer: |
+    1. أقيس كل خطوة. غالبًا خطوتين واخدين 80%.
+    2. ‏Cache للمكتبات وطبقات Docker.
+    3. توازي: الاختبارات على 4 أجهزة.
+    4. السريع الأول، والطويل (e2e) على main أو بالليل.
+    5. أحط هدف "أقل من 10 دقايق"، وأراقبه زي أي مقياس.
+sources:
+  - { t: "Python: FAQ, default arguments", url: "https://docs.python.org/3/faq/programming.html" }
+  - { t: "GitHub Actions: security hardening", url: "https://docs.github.com/en/actions/reference/security/secure-use" }

@@ -1,0 +1,394 @@
+id: job-12
+title: "مشروع التخرج: من commit لنظام شغال ومتراقب"
+en: Real-world capstone projects
+level: advanced
+minutes: 60
+topics: [Real-world Capstone Projects]
+prereqs: [job-10, cicd-11, obs-05]
+objectives:
+  - تبني نظام كامل يجمع مراحل المسار كلها
+  - تنشر نسخة جديدة من غير وقوف وترجعها
+  - تثبت إن المراقبة والنسخ الاحتياطي شغالين
+  - تسلم المشروع بمستندات تتعرض في مقابلة
+simple: |
+  لحد هنا كنت بتتعلم تطبخ أصناف. دلوقتي بتفتح مطعم ليلة واحدة: مطبخ، وصالة، وحساب، ومشكلة هتحصل قدام الزباين. اللي هيتقيم مش الطبق، المطعم.
+why: |
+  ده المشروع اللي هتحكيه في كل مقابلة. بيجمع الشبكة، و Docker، والقاعدة، و CI/CD، والمراقبة، والأعطال في حاجة واحدة بتتشغل بأمر.
+where: |
+  - أول مشروع مثبت في GitHub.
+  - "احكي لي عن حاجة بنيتها من الأول للآخر."
+example: |
+  في المقابلة فتح الـ Repo، وكتب make up، ووقع نسخة قدامهم، والموقع كمل شغال، والتنبيه طلع. ‏5 دقايق ومفيش ولا سؤال نظري بعدها.
+sections:
+  - h: هنبني إيه
+    diagram:
+      type: layers
+      title: مختصر روابط، بنسختين ومراقبة
+      items:
+        - { t: "Nginx", s: "باب واحد، بيوزع وبيعدي النسخة الواقعة" }
+        - { t: "app-1 و app-2", s: "Python، و /healthz و /metrics، وقفل بأدب" }
+        - { t: "PostgreSQL", s: "Volume، ومش مفتوحة لبره" }
+        - { t: "Prometheus", s: "تنبيه على أخطاء المستخدم ونسخة واقعة" }
+        - { t: "أوامر", s: "نشر، ورجوع، و Backup، واختبار" }
+    md: |
+      صغير عن قصد: كل سطر فيه تقدر تشرحه. الكبر ييجي بعدين.
+  - h: ‏3 أفكار بديلة
+    diagram:
+      type: table
+      title: نفس الهيكل، وفكرة تهمك
+      head: [الفكرة, الزيادة, يناسب مين]
+      rows:
+        - [نظام حجز صغير, "Queue وإيميلات", "حد بيحب التطبيقات"]
+        - [منصة على Kubernetes, "Helm و Argo CD", "حد هدفه Platform"]
+        - [بنية AWS بـ Terraform, "شبكة ومناطق وتكلفة", "حد هدفه Cloud. فيها تكلفة"]
+    md: |
+      ابدأ باللي هنا، وبعد ما يشتغل بدّل التطبيق بفكرتك. السحابة اختيارية: لو عملتها، ‏Budget الأول، و `terraform destroy` في آخر كل يوم.
+  - h: معنى "خلص"
+    md: |
+      - ‏clone جديد + أمر واحد = شغال.
+      - اختبارات بتقع لو حد كسر حاجة.
+      - نشر ورجوع من غير طلب فاشل.
+      - ‏Backup **اترجع فعلًا** في مكان تاني.
+      - تنبيه شفته بيشتغل.
+      - ‏README ورسم و Runbook و "اللي وقع وصلحته".
+  - h: خطة أسبوعين
+    diagram:
+      type: flow
+      title: ساعة ونص في اليوم
+      items:
+        - { t: "1 لـ 3", s: "التطبيق والاختبارات" }
+        - { t: "4 لـ 6", s: "Docker و Compose" }
+        - { t: "7 لـ 9", s: "Pipeline ونشر ورجوع" }
+        - { t: "10 لـ 12", s: "مراقبة و Backup وعطل بإيدك" }
+        - { t: "13 و 14", s: "README وتسجيل عرض 3 دقايق" }
+    md: لو وقفت في يوم، صغّر المطلوب ومتوقفش. نسخة صغيرة كاملة أحسن من كبيرة ناقصة.
+commands:
+  - c: docker compose up --wait
+    ex: docker compose up -d --wait
+    d: يستنى لحد ما كل الخدمات تبقى Healthy.
+  - c: pg_dump | psql
+    ex: docker compose exec -T db pg_dump -U app app | gzip > backup.sql.gz
+    d: نسخة احتياطية من غير ما توقف القاعدة.
+lab:
+  title: ‏Capstone شغال في ساعة
+  goal: "نظام بنسختين ونشر من غير وقوف ورجوع و Backup مجرب ومراقبة، وسكريبت قبول بيقول ناجح ولا لأ."
+  tools: [Docker, Git, Python]
+  minutes: 75
+  steps:
+    - do: التطبيق واختباره.
+      cmd: |
+        mkdir -p ~/capstone/ops && cd ~/capstone
+        cat > app.py <<'EOF'
+        import json, os, signal, string, threading, time, random
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        VERSION = os.environ.get("VERSION", "dev"); count = {}; lock = threading.Lock(); stopping = False
+
+        def code_for(n):
+            a = string.digits + string.ascii_letters; s = ""
+            while n: n, r = divmod(n, 62); s = a[r] + s
+            return s or "0"
+        def valid(url): return isinstance(url, str) and url.startswith(("http://", "https://")) and len(url) < 2000
+
+        def db():
+            import psycopg
+            return psycopg.connect(host=os.environ["DB_HOST"], user="app", dbname="app", password=open("/run/secrets/db_password").read().strip(), connect_timeout=2)
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a): pass
+            def out(self, status, body="", **h):
+                with lock: count[status] = count.get(status, 0) + 1
+                b = body.encode(); self.send_response(status); [self.send_header(k.replace("_", "-"), v) for k, v in h.items()]; self.send_header("Content-Type", "text/plain; charset=utf-8"); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+            def do_GET(self):
+                try:
+                    if self.path == "/healthz": return self.out(503 if stopping else 200, VERSION)
+                    if self.path == "/metrics":
+                        with lock: text = "".join(f'http_requests_total{{code="{c}"}} {n}\n' for c, n in count.items())
+                        return self.out(200, text + f'app_info{{version="{VERSION}"}} 1\n')
+                    if self.path == "/": return self.out(200, f"capstone {VERSION}\n")
+                    with db() as c: row = c.execute("UPDATE links SET hits = hits + 1 WHERE code = %s RETURNING url", (self.path[1:],)).fetchone()
+                    self.out(302, Location=row[0]) if row else self.out(404, "no such link\n")
+                except Exception as e: print("error", type(e).__name__, flush=True); self.out(500, "try again\n")
+            def do_POST(self):
+                try:
+                    url = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0)))).get("url")
+                    if not valid(url): return self.out(400, "url must start with http:// or https://\n")
+                    with db() as c:
+                        n = c.execute("INSERT INTO links (url) VALUES (%s) RETURNING id", (url,)).fetchone()[0]; code = code_for(n + 3843); c.execute("UPDATE links SET code = %s WHERE id = %s", (code, n))
+                    self.out(201, json.dumps({"code": code}) + "\n")
+                except (ValueError, AttributeError): self.out(400, "send json\n")
+                except Exception as e: print("error", type(e).__name__, flush=True); self.out(500, "try again\n")
+
+        if __name__ == "__main__":
+            s = ThreadingHTTPServer(("", 8000), H)
+            def stop(*_):
+                global stopping; stopping = True
+                threading.Thread(target=lambda: (time.sleep(2), s.shutdown())).start()
+            signal.signal(signal.SIGTERM, stop); print("ready", VERSION, flush=True); s.serve_forever()
+        EOF
+        cat > test_app.py <<'EOF'
+        import unittest, app
+        class T(unittest.TestCase):
+            def test_codes(self): self.assertEqual([app.code_for(n) for n in (0, 61, 62)], ["0", "Z", "10"]); self.assertEqual(len({app.code_for(n) for n in range(9999)}), 9999)
+            def test_urls(self): self.assertTrue(app.valid("https://a.b")); self.assertFalse(app.valid("javascript:alert(1)")); self.assertFalse(app.valid(None))
+        EOF
+        python3 -m unittest -q 2>&1 | tail -1
+      explain: "بص على stop: أول ما ييجي SIGTERM، ‏/healthz بترد 503 وبيستنى ثانيتين يخلص اللي في إيده. ده نص \"النشر من غير وقوف\"."
+      expect: OK
+    - do: الصورة والنظام كله.
+      cmd: |
+        cat > Dockerfile <<'EOF'
+        FROM python:3.14-slim
+        RUN pip install --no-cache-dir "psycopg[binary]==3.*" && useradd -r -u 10001 app
+        WORKDIR /app
+        COPY app.py .
+        ARG VERSION=dev
+        ENV VERSION=$VERSION
+        USER app
+        CMD ["python", "app.py"]
+        EOF
+        printf '*\n!app.py\n' > .dockerignore; printf 'db_password.txt\nbackup*.gz\n.env\n__pycache__/\n' > .gitignore
+        [ -f db_password.txt ] || (umask 077; openssl rand -hex 16 > db_password.txt); chmod 644 db_password.txt
+        echo 'CREATE TABLE links (id serial PRIMARY KEY, code text UNIQUE, url text NOT NULL, hits int NOT NULL DEFAULT 0);' > ops/schema.sql
+        cat > ops/nginx.conf <<'EOF'
+        upstream app { server app-1:8000 max_fails=1 fail_timeout=3s; server app-2:8000 max_fails=1 fail_timeout=3s; }
+        limit_req_zone $binary_remote_addr zone=new:1m rate=20r/s;
+        server {
+          listen 80;
+          proxy_connect_timeout 1s; proxy_next_upstream error timeout http_503;
+          location / { proxy_pass http://app; }
+          location = /new { limit_req zone=new burst=40 nodelay; proxy_pass http://app; }
+          location = /metrics { return 404; }
+        }
+        EOF
+        cat > compose.yaml <<'EOF'
+        x-app: &app
+          image: capstone:${VERSION:?}
+          environment: { DB_HOST: db }
+          secrets: [db_password]
+          depends_on: { db: { condition: service_healthy } }
+          read_only: true
+          cap_drop: [ALL]
+          mem_limit: 128m
+          restart: unless-stopped
+          healthcheck: { test: [CMD, python, -c, "import urllib.request as u; u.urlopen('http://localhost:8000/healthz')"], interval: 2s, retries: 10 }
+        services:
+          db:
+            image: postgres:18-alpine
+            environment: { POSTGRES_USER: app, POSTGRES_PASSWORD_FILE: /run/secrets/db_password }
+            secrets: [db_password]
+            volumes: ["data:/var/lib/postgresql", "./ops/schema.sql:/docker-entrypoint-initdb.d/1.sql:ro"]
+            healthcheck: { test: [CMD, pg_isready, -h, localhost, -U, app], interval: 2s, retries: 20 }
+          app-1: *app
+          app-2: *app
+          web:
+            image: nginx:1.30-alpine
+            ports: ["127.0.0.1:8300:80"]
+            volumes: ["./ops/nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
+            depends_on: { app-1: { condition: service_healthy }, app-2: { condition: service_healthy } }
+          prometheus:
+            image: prom/prometheus:v3.17.0
+            ports: ["127.0.0.1:9390:9090"]
+            volumes: ["./ops/prometheus.yml:/etc/prometheus/prometheus.yml:ro", "./ops/alerts.yml:/etc/prometheus/alerts.yml:ro"]
+        secrets: { db_password: { file: ./db_password.txt } }
+        volumes: { data: {} }
+        EOF
+        cat > ops/prometheus.yml <<'EOF'
+        global: { scrape_interval: 2s, evaluation_interval: 2s }
+        rule_files: [alerts.yml]
+        scrape_configs: [{ job_name: app, static_configs: [{ targets: ["app-1:8000", "app-2:8000"] }] }]
+        EOF
+        cat > ops/alerts.yml <<'EOF'
+        groups:
+          - name: capstone
+            rules:
+              - { alert: UsersSeeErrors, expr: 'sum(rate(http_requests_total{code="500"}[30s])) / sum(rate(http_requests_total[30s])) > 0.05', for: 6s, annotations: { runbook: "RUNBOOK.md#errors" } }
+              - { alert: OneCopyDown, expr: "up == 0", for: 6s, annotations: { runbook: "RUNBOOK.md#one-copy-down" } }
+        EOF
+        docker build -q --build-arg VERSION=1.0 -t capstone:1.0 . >/dev/null; echo VERSION=1.0 > .env
+        docker compose up -d --wait 2>&1 | tail -1; curl -s localhost:8300; curl -s -d '{"url":"https://example.com"}' localhost:8300/new
+      explain: "القاعدة والتطبيق مش مفتوحين على جهازك أصلًا: Nginx بس. والباسورد ملف سر، مش متغير ومش في Git. الملف 644 عشان مستخدم التطبيق جوه الـ Container يقراه على جهاز تجربة. في الإنتاج: مخزن أسرار."
+      expect: "‏capstone 1.0، و code."
+    - do: نشر ورجوع من غير وقوف.
+      cmd: |
+        cat > deploy.sh <<'EOF'
+        #!/usr/bin/env bash
+        # deploy.sh VERSION : one copy at a time, and back to the old version if the new one is not healthy
+        set -euo pipefail; new=${1:?version}; old=$(cut -d= -f2 .env)
+        roll() { for a in app-1 app-2; do VERSION=$1 docker compose up -d --no-deps --wait --wait-timeout 25 "$a" >/dev/null 2>&1 || return 1; sleep 4; done; }
+        echo "VERSION=$new" > .env
+        if roll "$new"; then echo "running $new"; else echo "$new is not healthy, back to $old"; echo "VERSION=$old" > .env; roll "$old"; exit 1; fi
+        EOF
+        chmod +x deploy.sh; docker build -q --build-arg VERSION=1.1 -t capstone:1.1 . >/dev/null
+        printf 'FROM capstone:1.1\nCMD ["python", "-c", "raise SystemExit(1)"]\n' | docker build -q -t capstone:1.2 - >/dev/null
+        code=$(curl -s -d '{"url":"https://example.com/a"}' localhost:8300/new | cut -d'"' -f4)
+        (while [ ! -f /tmp/stop-users ]; do curl -s -o /dev/null -w '%{http_code}\n' localhost:8300/$code; sleep 0.05; done > /tmp/users.txt) & users=$!
+        ./deploy.sh 1.1; ./deploy.sh 1.2 || true
+        touch /tmp/stop-users; wait $users; rm /tmp/stop-users
+        echo "what users saw:"; sort /tmp/users.txt | uniq -c; curl -s localhost:8300
+      explain: "‏1.2 مكسورة عن قصد. النظام رجع لـ 1.1 لوحده، والمستخدمين مشافوش غير 302. الرقم ده بيتقال في المقابلة."
+      expect: "‏running 1.1، وبعدها back to 1.1، وكل الردود 302."
+    - do: ‏Backup اترجع فعلًا.
+      cmd: |
+        cat > backup.sh <<'EOF'
+        #!/usr/bin/env bash
+        # backup.sh : dump, restore into a throwaway database, compare
+        set -euo pipefail; f=backup-$(date +%F).sql.gz
+        docker compose exec -T db pg_dump -U app app | gzip > "$f"
+        docker compose exec -T db psql -qU app -d postgres -c "DROP DATABASE IF EXISTS check_restore" -c "CREATE DATABASE check_restore" >/dev/null 2>&1
+        gunzip -c "$f" | docker compose exec -T db psql -qU app -d check_restore >/dev/null
+        q() { docker compose exec -T db psql -qtAU app -d "$1" -c "SELECT count(*), coalesce(sum(hits), 0) FROM links"; }
+        a=$(q app); b=$(q check_restore); docker compose exec -T db psql -qU app -d postgres -c "DROP DATABASE check_restore"
+        [ "$a" = "$b" ] && echo "backup $f is good: $a" || { echo "BAD BACKUP $a / $b"; exit 1; }
+        EOF
+        chmod +x backup.sh; ./backup.sh
+      explain: "نسخة متجربتش = مفيش نسخة. السكريبت بيرجعها في قاعدة مؤقتة ويقارن العدد والزيارات."
+      expect: is good
+    - do: وقّع نسخة، وبعدها القاعدة، وشوف مين بيحس.
+      cmd: |
+        cat > alerts.sh <<'EOF'
+        curl -s localhost:9390/api/v1/alerts | python3 -c "import json,sys; print('alerts:', sorted({a['labels']['alertname'] for a in json.load(sys.stdin)['data']['alerts'] if a['state']=='firing'}) or 'none')"
+        EOF
+        hit() { for i in $(seq 1 ${1:-40}); do curl -s -o /dev/null -w '%{http_code}\n' -m 5 localhost:8300/$code; sleep 0.1; done | sort | uniq -c; }
+        echo "--- one copy down"; docker compose stop -t 5 app-2 2>/dev/null; sleep 10; hit; bash alerts.sh; docker compose start app-2 2>/dev/null
+        echo "--- database down"; docker compose stop db 2>/dev/null; hit 80; sleep 8; bash alerts.sh
+        docker compose start db 2>/dev/null; sleep 6; echo "--- after"; hit 10
+      explain: "نسخة واقعة: تنبيه لك، والمستخدم مش حاسس. القاعدة واقعة: المستخدم بيشوف أخطاء، وده أضعف حتة في التصميم. اكتبها في README تحت \"الناقص\" قبل ما يسألوك."
+      expect: "‏302 في الأولى مع OneCopyDown، و 500 في التانية مع UsersSeeErrors، و 302 بعدها."
+    - do: الـ Pipeline والمستندات.
+      cmd: |
+        mkdir -p .github/workflows
+        cat > .github/workflows/ci.yml <<'EOF'
+        name: ci
+        on: [push, pull_request]
+        permissions: { contents: read }
+        jobs:
+          check:
+            runs-on: ubuntu-latest
+            steps:
+              - uses: actions/checkout@v6
+              - run: python3 -m unittest -q
+              - run: docker build --build-arg VERSION=${{ github.sha }} -t capstone:${{ github.sha }} .
+              - run: |
+                  openssl rand -hex 16 > db_password.txt
+                  echo "VERSION=${{ github.sha }}" > .env
+                  docker compose up -d --wait
+                  bash accept.sh
+        EOF
+        cat > RUNBOOK.md <<'EOF'
+        # Runbook
+        ## errors
+        1. `docker compose ps` : is db healthy?  2. `docker compose logs --since 5m app-1`  3. started after a deploy? `./deploy.sh OLD_VERSION`
+        ## one-copy-down
+        Users are fine. `docker compose logs app-2`, then `docker compose up -d app-2`.
+        ## restore
+        `gunzip -c backup-DATE.sql.gz | docker compose exec -T db psql -U app app` into an empty database.
+        EOF
+        cat > accept.sh <<'EOF'
+        # accept.sh : the definition of done
+        n=0; t() { if eval "$2" >/dev/null 2>&1; then echo "ok   $1"; else echo "no   $1"; n=1; fi; }
+        u=localhost:8300; c=$(curl -s -d '{"url":"https://example.com/ok"}' $u/new | cut -d'"' -f4)
+        t "a short link redirects"          "curl -si $u/$c | grep -qi 'location: https://example.com/ok'"
+        t "a bad address is refused"        "[ \$(curl -s -o /dev/null -w '%{http_code}' -d '{\"url\":\"javascript:1\"}' $u/new) = 400 ]"
+        t "metrics are not public"          "[ \$(curl -s -o /dev/null -w '%{http_code}' $u/metrics) = 404 ]"
+        t "both copies are watched"         "[ \$(curl -s '$PROM/api/v1/query?query=up' | grep -o '\"1\"' | wc -l) = 2 ]"
+        t "the app is not root"             "[ \$(docker compose exec -T app-1 id -u) = 10001 ]"
+        t "the database is not on the host" "! docker compose port db 5432 | grep -q '[1-9]'"
+        t "the password is not in git"      "! git ls-files | grep -q db_password"
+        exit $n
+        EOF
+        sed -i '2i PROM=localhost:9390; sleep 5' accept.sh
+        git init -q -b main 2>/dev/null; git config user.name lab; git config user.email lab@example.com; git add -A; git commit -qm "Capstone: links service with two copies, alerts and tested backups"
+        bash accept.sh; git ls-files | xargs
+      explain: "‏accept.sh هو معنى \"خلص\" مكتوب ككود، ونفسه بيشتغل في الـ CI. وعلى فكرة، البند بتاع المراقبة هو اللي مسك غلطة حقيقية وإحنا بنكتب الدرس: ‏/metrics كانت من غير Content-Type، فـ Prometheus رفضها والموقع شكله سليم. اكتب README بالسبع حتت من درس الـ Portfolio، وارفع المشروع بنفسك لما تبقى راضي عنه."
+      expect: ‏7 ok
+  verify: "‏git clone في فولدر جديد، واتبع README بتاعك حرفيًا. اشتغل؟ كده تخرجت."
+  troubleshooting:
+    - p: "‏set VERSION: required variable is missing"
+      s: "ملف ‎.env ناقص. ‏echo VERSION=1.1 > .env"
+    - p: "‏password authentication failed"
+      s: "الباسورد اتغير بعد ما القاعدة اتعملت. ‏docker compose down -v بيمسح الداتا ويبدأ من جديد."
+    - p: "‏port is already allocated"
+      s: "غير 8300 أو 9390 في compose.yaml."
+  extra: "انقله لـ Kubernetes: ‏Deployment بنسختين، و Ingress، و StatefulSet أو قاعدة مُدارة. نفس accept.sh لازم ينجح."
+  cost: "صفر على جهازك. لو نقلته Cloud، هيبقى فيه تكلفة: ‏Budget الأول، وامسح كل حاجة بعد العرض."
+  cleanup: "cd ~/capstone && docker compose down -v"
+mistakes:
+  - m: "تبدأ بـ Kubernetes و 10 أدوات."
+    fix: "صغير كامل، وبعدها كبّر."
+  - m: "مشروع شغال ومفيش README."
+    fix: "نص الأسبوع التاني للمستندات."
+  - m: "تخبي نقط الضعف."
+    fix: "اكتبها بنفسك مع الحل المقترح."
+  - m: "‏Backup من غير تجربة رجوع."
+    fix: "رجّع كل مرة وقارن."
+summary:
+  - نظام واحد كامل أقوى من عشرة ناقصين.
+  - نشر ورجوع من غير طلب فاشل.
+  - ‏accept.sh = معنى "خلص".
+  - اعرف أضعف حتة وقولها الأول.
+terms:
+  - { t: Capstone, ar: "مشروع أخير بيجمع كل اللي اتعلمته." }
+  - { t: Acceptance test, ar: "اختبار بيقول المطلوب اتحقق ولا لأ." }
+  - { t: Single point of failure, ar: "حتة واحدة لو وقعت كله بيقع." }
+quiz:
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: إيه الـ Single point of failure في التصميم ده؟
+    options: [القاعدة, app-1, app-2, Prometheus]
+    explain: نسخة واحدة. الحل قاعدة مُدارة أو Replica.
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: إمتى تقول عندي Backup؟
+    options: [لما أرجعه وأقارن, لما الملف يتعمل, لما cron يشتغل, لما الحجم يكبر]
+    explain: ملف متجربش ممكن يبقى فاضي.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: فاضل 3 أيام وعندك نص المزايا.
+    options: [أصغر المطلوب وأقفله كامل بـ README, أكمل من غير README, أأجل شهر, أزود أداة]
+    explain: كامل وصغير.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: ليه /healthz بترد 503 بعد SIGTERM؟
+    options: [عشان الـ Proxy يبطل يبعت قبل القفل, عشان خطأ, عشان الأمان, عشان المراقبة بس]
+    explain: وبعدها بيخلص الطلبات اللي معاه.
+  - kind: tf
+    level: 1
+    ref: 0
+    q: لازم تفتح Port القاعدة على الجهاز عشان التطبيق يوصلها.
+    answer: false
+    explain: بيتكلموا على شبكة Compose الداخلية.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: النسخة الجديدة مش Healthy بعد 25 ثانية.
+    options: [رجوع أوتوماتيك للقديمة, أكمل التانية, أستنى يوم, أمسح القاعدة]
+    explain: والنسخة التانية لسه بتخدم.
+  - kind: order
+    level: 1
+    ref: 3
+    q: رتب.
+    items: [تطبيق باختبارات, Docker و Compose, Pipeline ونشر ورجوع, مراقبة و Backup, README وعرض]
+    explain: كل خطوة فوق اللي قبلها.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: لو نقلت المشروع لـ AWS، أول حاجة؟
+    options: [Budget وتنبيه, أكبر جهاز, دومين, Kubernetes]
+    explain: وبعدها destroy بعد كل عرض.
+exercise:
+  q: "اكتب سكريبت عرض 3 دقايق لمشروعك: هتوري إيه بالترتيب؟"
+  answer: |
+    - **0:00** جملة ورسم: مختصر روابط بنسختين.
+    - **0:20** أمر واحد وبقى شغال، ورابط بيتحول.
+    - **0:50** نشر 1.1 وعداد الطلبات شغال: صفر فشل.
+    - **1:20** نشر نسخة مكسورة: رجع لوحده.
+    - **1:50** أوقف نسخة: المستخدم مش حاسس، والتنبيه طلع.
+    - **2:20** ‏Backup اترجع واتقارن.
+    - **2:40** أضعف حتة القاعدة، والخطوة الجاية كذا.
+sources:
+  - { t: "The Twelve-Factor App", url: "https://12factor.net/" }
+  - { t: "Docker Compose: startup order and health", url: "https://docs.docker.com/compose/how-tos/startup-order/" }

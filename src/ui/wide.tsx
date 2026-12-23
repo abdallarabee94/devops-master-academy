@@ -25,6 +25,7 @@ const groups: [string, string, [IconName, string, string, string][]][] = [
   ['الشغل', 'Career', [
     ['rocket', 'المشاريع', 'Projects', '/projects'],
     ['briefcase', 'Career & Portfolio', 'Career & Portfolio', '/career'],
+    ['chatbubbles', 'المقابلات', 'Interviews', '/interview'],
     ['trophy', 'الإنجازات', 'Achievements', '/achievements'],
   ]],
   ['', '', [

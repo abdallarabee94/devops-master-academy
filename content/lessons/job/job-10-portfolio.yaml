@@ -1,0 +1,260 @@
+id: job-10
+title: "الـ Portfolio: مشاريع GitHub بتتكلم عنك"
+en: Portfolio and GitHub portfolio projects
+level: beginner
+minutes: 30
+topics: [Portfolio Development, GitHub Portfolio Projects]
+prereqs: [git-08, job-01]
+objectives:
+  - تختار 3 مشاريع تغطي شغل DevOps
+  - تكتب README حد يفهمه في دقيقة
+  - تفحص أي Repo قبل ما تعرضه
+  - تبني صفحة Portfolio من ملف واحد
+simple: |
+  لو رحت تشتغل نجار، هيقولوا لك وريني كرسي عملته. مش شهادة نجارة. الـ GitHub بتاعك هو الورشة، والـ README هو اليافطة اللي على الكرسي.
+why: |
+  لو معندكش خبرة رسمية، المشروع هو الدليل. واللي بيراجع بيدي للـ Repo حوالي دقيقة: لو مفهمش فيها، قفلها.
+where: |
+  - لينك في أول الـ CV وفي LinkedIn.
+  - "احكي لي عن مشروع" في كل مقابلة.
+example: |
+  واحد عنده 40 Repo، أغلبهم Fork ودروس. نضفهم وساب 3 مثبتين، وكل واحد فيه رسم وصورة وأمر تشغيل واحد. نفس المهارة بالظبط، بس بقت باينة.
+sections:
+  - h: ‏3 مشاريع كفاية
+    diagram:
+      type: table
+      title: تغطية من غير تكرار
+      head: [المشروع, بيثبت إيه, من مشاريع التطبيق]
+      rows:
+        - [تطبيق بـ Pipeline كاملة, "Docker و CI/CD واختبارات ورجوع", "CI/CD Pipeline"]
+        - [بنية تحتية بالكود, "Terraform وشبكة وأمان وتكلفة", "البنية بـ Terraform"]
+        - [تشغيل ومراقبة, "Kubernetes أو Compose و Prometheus و Runbook", "المراقبة أو Capstone"]
+    md: |
+      مشروع واحد **كامل** أحسن من 10 نص نص. وخلي واحد منهم بيحل مشكلة عندك فعلًا، حتى لو صغيرة: دي أسهل قصة تتحكي.
+  - h: ‏README في 7 حتت
+    md: |
+      1. جملة: المشروع بيعمل إيه ولمين.
+      2. **رسم** بسيط أو صورة.
+      3. تشغيل بأمر واحد.
+      4. بيتختبر ويتنشر إزاي.
+      5. **قرارات:** ليه كذا مش كذا.
+      6. **اللي وقع وصلحته.** أكتر جزء بيتقرا.
+      7. الناقص، وإزاي تمسح كل حاجة، والتكلفة لو فيه.
+  - h: قبل ما تعرض أي Repo
+    diagram:
+      type: flow
+      title: فحص 5 دقايق
+      items:
+        - { t: "أسرار", s: "في الملفات وفي التاريخ" }
+        - { t: "بيشتغل؟", s: "git clone في فولدر جديد وجرب" }
+        - { t: "CI خضرا", s: "العلامة جنب آخر commit" }
+        - { t: "commits مفهومة", s: "مش fix fix fix" }
+        - { t: "بتاعك", s: "اللي مش كودك اذكر مصدره" }
+    md: |
+      شغل الشركة مبيتعرضش: لا كود ولا أسماء عملاء ولا صور شاشات. اعمل نسخة من الفكرة من الصفر ببيانات وهمية.
+  - h: حسابك نفسه
+    md: |
+      - ثبت (Pin) أحسن 3 لـ 6، واعمل Archive للقديم.
+      - ‏Repo باسم المستخدم بتاعك وفيه README بيظهر في صفحتك. ‏5 سطور كفاية.
+      - المربعات الخضرا مش مقياس. مشروع كامل أهم من 300 يوم متتالي.
+commands:
+  - c: git log -p -S
+    ex: "git log -p -S 'password' --all --oneline | head"
+    d: دور على كلمة في كل التاريخ، مش الملفات الحالية بس.
+  - c: git clone
+    ex: git clone . /tmp/fresh && cd /tmp/fresh
+    d: جرب مشروعك زي أي حد غريب.
+lab:
+  title: فاحص Repo، وصفحة Portfolio
+  goal: "هتبني فاحص بيدي أي Repo درجة ويقولك الناقص، وتصلح Repo لحد ما تنجح، وتولد صفحة من ملف واحد. **كله على جهازك، ومفيش حاجة بتتنشر**."
+  tools: [Git, Python]
+  minutes: 40
+  steps:
+    - do: ‏Repo زي اللي عند أغلب الناس.
+      cmd: |
+        mkdir -p ~/job/portfolio && cd ~/job/portfolio && rm -rf uptime
+        mkdir uptime && cd uptime && git init -q -b main && git config user.name lab && git config user.email lab@example.com
+        cat > uptime.py <<'EOF'
+        import sys, urllib.request
+        def state(url):
+            try: return "up" if urllib.request.urlopen(url, timeout=3).status < 400 else "down"
+            except Exception: return "down"
+        if __name__ == "__main__": print(sys.argv[1], state(sys.argv[1]))
+        EOF
+        echo 'API_KEY=abc123demo' > .env; echo '# uptime' > README.md; git add -A; git commit -qm "first"
+        git rm -q --cached .env; git commit -qm "fix"; git log --oneline
+      explain: "ملف ‎.env اتشال من آخر commit، ومع ذلك لسه في التاريخ. دي أشهر غلطة."
+      expect: ‏commit اتنين.
+    - do: الفاحص.
+      cmd: |
+        cd ~/job/portfolio
+        cat > repo_check.py <<'EOF'
+        import pathlib, re, subprocess, sys
+        r = pathlib.Path(sys.argv[1]); git = lambda *a: subprocess.run(["git", "-C", r, *a], capture_output=True, text=True).stdout
+        readme = (r / "README.md").read_text() if (r / "README.md").exists() else ""; low = readme.lower()
+        hist = [f"{l.split()[0]} {f}" for l in git("log", "--all", "--diff-filter=A", "--format=%h", "--name-only").replace("\n\n", " ").splitlines() for f in l.split()[1:] if re.search(r"(^|/)\.env$|\.pem$|id_rsa|tfstate", f)]
+        subjects = git("log", "--format=%s", "-20").splitlines()
+        checks = [(3, not hist, f"secret files in the history: {hist}"), (2, len(readme.split()) >= 60, "README is too short"),
+          (2, "```" in readme, "no command to run it"), (1, "mermaid" in readme or "![" in readme, "no picture or diagram"),
+          (1, "why" in low, "no decisions: why this and not that"), (1, "broke" in low, "nothing about what broke"),
+          (2, any(r.glob("test*")) or any(r.glob("tests/*")), "no tests"), (2, any(r.glob(".github/workflows/*")), "no CI"),
+          (1, (r / "LICENSE").exists(), "no LICENSE"), (1, sum(len(s.split()) < 3 for s in subjects) * 2 <= len(subjects), "commit messages say nothing")]
+        got = sum(w for w, ok, _ in checks if ok); top = sum(w for w, *_ in checks)
+        for w, ok, m in checks: ok or print(f"-{w}  {m}")
+        print(f"{r.name}: {got} of {top}")
+        EOF
+        python3 repo_check.py uptime
+      explain: "كل بند له وزن: الأسرار 3 لأنها الوحيدة اللي بتضيعك بدل ما تساعدك."
+      expect: ‏0 of 16
+    - do: صلح السر. الـ Repo لسه محلي، فأنضف حل هو تاريخ جديد.
+      cmd: |
+        cd ~/job/portfolio && mkdir -p clean && cp uptime/uptime.py clean/ && mv uptime uptime-old && mv clean uptime && cd uptime
+        git init -q -b main && git config user.name lab && git config user.email lab@example.com
+        printf '.env\n__pycache__/\n' > .gitignore; echo 'API_KEY=put-yours-here' > .env.example
+        git add -A && git commit -qm "Check if one site is up or down"
+        cat > test_uptime.py <<'EOF'
+        import http.server, threading, unittest, uptime
+        class T(unittest.TestCase):
+            def test_up_and_down(self):
+                s = http.server.HTTPServer(("127.0.0.1", 0), http.server.SimpleHTTPRequestHandler); threading.Thread(target=s.serve_forever, daemon=True).start()
+                self.assertEqual(uptime.state(f"http://127.0.0.1:{s.server_port}/"), "up"); s.shutdown(); s.server_close()
+                self.assertEqual(uptime.state(f"http://127.0.0.1:{s.server_port}/"), "down")
+        EOF
+        mkdir -p .github/workflows; printf 'name: check\non: [push, pull_request]\njobs:\n  test:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v6\n      - run: python3 -m unittest -q\n' > .github/workflows/check.yml
+        python3 -m unittest -q 2>&1 | tail -1; git add -A; git commit -qm "Add a test and run it on every push"
+      explain: "لو كان اترفع على GitHub، المفتاح يعتبر اتسرق: **غيّره الأول** عند صاحبه، وبعدها نضف التاريخ بـ git filter-repo."
+      expect: OK
+    - do: ‏README بيشتغل، ورخصة.
+      cmd: |
+        cat > README.md <<'EOF'
+        # uptime
+
+        Checks if a site is up, from cron or by hand. I wrote it because I was opening the same five pages every morning at work.
+
+        ```mermaid
+        flowchart LR
+          cron --> uptime.py --> site
+        ```
+
+        ## Run
+        ```bash
+        python3 uptime.py https://example.com
+        ```
+        Needs only Python 3. Tests run on every push: `python3 -m unittest`.
+
+        ## Why it is like this
+        No libraries, so it runs on any server. A redirect counts as up, a 500 counts as down.
+
+        ## What broke
+        A slow site blocked the whole run for minutes. The fix was a 3 second timeout.
+
+        ## Next
+        Several sites at once, and a message only when the state changes.
+        EOF
+        printf 'MIT License\n\nCopy the full text from https://choosealicense.com/licenses/mit/\n' > LICENSE
+        git add -A && git commit -qm "Explain the project and what broke"; cd .. && python3 repo_check.py uptime
+        rm -rf /tmp/fresh && git clone -q uptime /tmp/fresh && (cd /tmp/fresh && python3 -m unittest -q 2>&1 | tail -1)
+      explain: "آخر سطرين بيجربوا كأنك حد غريب نزل المشروع."
+      expect: "‏16 of 16، و OK."
+    - do: صفحة Portfolio من ملف واحد.
+      cmd: |
+        cat > me.json <<'EOF'
+        {"name": "Your Name", "role": "Junior DevOps Engineer", "about": "Support engineer who automates what repeats.",
+         "projects": [
+          {"title": "Shop pipeline", "proof": "Tests, one image, staging, rollback in 40 seconds", "tools": ["Docker", "GitHub Actions"], "link": "https://github.com/YOU/shop"},
+          {"title": "Network in Terraform", "proof": "Two zones, private database, destroyed after every lab", "tools": ["Terraform", "AWS"], "link": "https://github.com/YOU/network"},
+          {"title": "uptime", "proof": "Replaced a daily manual check", "tools": ["Python"], "link": "https://github.com/YOU/uptime"}]}
+        EOF
+        cat > build.py <<'EOF'
+        import json, html, pathlib
+        m = json.load(open("me.json")); e = html.escape
+        cards = "".join(f'<article><h2>{e(p["title"])}</h2><p>{e(p["proof"])}</p><p class=t>{" · ".join(map(e, p["tools"]))}</p><a href="{e(p["link"])}">Code</a></article>' for p in m["projects"])
+        pathlib.Path("site").mkdir(exist_ok=True)
+        pathlib.Path("site/index.html").write_text(f'''<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>{e(m["name"])}</title>
+        <style>:root{{color-scheme:light dark}}body{{font:17px/1.6 system-ui;max-width:680px;margin:auto;padding:2rem 1rem}}article{{border-top:1px solid #8886;padding:1rem 0}}h2{{margin:0}}.t{{opacity:.7}}</style>
+        <h1>{e(m["name"])}</h1><p>{e(m["role"])}. {e(m["about"])}</p>{cards}''')
+        todo = [p["title"] for p in m["projects"] if "/YOU/" in p["link"]]; print("built site/index.html;", f"links to fix: {', '.join(todo)}" if todo else "ready")
+        EOF
+        python3 build.py; (cd site && timeout 3 python3 -m http.server 8096 >/dev/null 2>&1 & sleep 1; curl -s localhost:8096 | grep -o '<h2>[^<]*'; wait)
+      explain: "عدل me.json وافتح site/index.html في المتصفح. لو عايز تنشرها، ‏GitHub Pages ببلاش لأي Repo عام، وساعتها الناس كلها هتشوفها، فراجع اللي مكتوب."
+      expect: ‏3 عناوين، وتنبيه بالروابط الناقصة.
+  verify: "شغل repo_check.py على أحسن 3 عندك. هدفك 14 وفوق."
+  troubleshooting:
+    - p: "الـ README بيظهر من غير رسم."
+      s: "‏GitHub بيرسم mermaid لوحده، والمحرر عندك ممكن لأ."
+  extra: "حول repo_check.py لـ Repo لوحده، وحطه في الـ CI بتاع مشاريعك. كده بقى مشروع رابع."
+  cleanup: "مفيش حاجة شغالة."
+mistakes:
+  - m: "‏40 Repo من دروس."
+    fix: "‏3 كاملين مثبتين، والباقي Archive."
+  - m: "سر اتشال من آخر commit بس."
+    fix: "غيّره، وبعدها نضف التاريخ."
+  - m: "كود الشركة في Portfolio."
+    fix: "نسخة من الصفر ببيانات وهمية."
+summary:
+  - ‏3 مشاريع كاملة.
+  - ‏README في دقيقة، و"اللي وقع" أهم جزء.
+  - جرب بـ clone جديد.
+  - التاريخ بيفتكر الأسرار.
+terms:
+  - { t: README, ar: "أول صفحة بتظهر في أي Repo." }
+  - { t: Pin, ar: "تثبيت مشروع في أول صفحتك." }
+  - { t: License, ar: "بتقول للناس يقدروا يستخدموا الكود إزاي." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: أنهي أحسن؟
+    options: [3 مشاريع كاملة, 40 Repo صغيرة, Forks كتير, مشروع نص نص كبير]
+    explain: الاكتمال بيبين.
+  - kind: tf
+    level: 1
+    ref: 2
+    q: مسح ملف ‎.env في commit جديد بيشيل السر من الـ Repo.
+    answer: false
+    explain: لسه في التاريخ.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: لقيت مفتاح AWS في commit قديم مرفوع. أول خطوة؟
+    options: [ألغي المفتاح وأعمل جديد, أمسح الملف, أخلي الـ Repo خاص, أتجاهله]
+    explain: اعتبره اتسرق.
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: أكتر جزء بيميز README؟
+    options: [اللي وقع وصلحته والقرارات, عدد الشارات, الألوان, طول النص]
+    explain: بيبين تفكيرك.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: عندك سكريبت ممتاز كتبته في الشغل.
+    options: [أبني الفكرة من الصفر ببيانات وهمية, أرفعه زي ما هو, أغير الاسم وأرفعه, أرفعه بالليل]
+    explain: ملك الشركة.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: إزاي تتأكد إن أي حد يقدر يشغله؟
+    options: [clone في فولدر جديد وأتبع الـ README, أشغله عندي, أبص على الكود, أسأل نفسي]
+    explain: عندك حاجات متسطبة نسيتها.
+  - kind: command
+    level: 2
+    ref: 2
+    q: دور على كلمة token في تاريخ كل الفروع، بالتغييرات.
+    accept: ["git log -p -S token --all", "git log -S token -p --all", "git log --all -p -S token", "git log -p -S 'token' --all", "git log -p --all -S token", "git log --all -S token -p"]
+    explain: ‏-S بيلاقي أي commit زودها أو شالها.
+  - kind: order
+    level: 1
+    ref: 1
+    q: رتب README.
+    items: [جملة عن المشروع, رسم, أمر التشغيل, القرارات, اللي وقع, الناقص]
+    explain: الأهم فوق.
+exercise:
+  q: "اختار مشروع عملته في التطبيق واكتب له أول 3 سطور في README."
+  answer: |
+    مثال لمشروع المراقبة:
+
+    "‏**shop-monitoring**: مراقبة كاملة لمتجر صغير بـ Prometheus و Grafana، بأمر واحد. بينبه لما أكتر من 5% من الطلبات تفشل، مش لما الـ CPU يعلى. جربته بإني وقعت القاعدة بإيدي: التنبيه وصل بعد دقيقتين، والـ Runbook رجعها في 3."
+sources:
+  - { t: "GitHub: About READMEs", url: "https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-readmes" }
+  - { t: "GitHub: Removing sensitive data", url: "https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository" }

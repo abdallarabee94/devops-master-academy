@@ -1,8 +1,8 @@
-import { lessons, projects } from './index';
+import { interview, lessons, projects } from './index';
 import { plain } from '../ui/text';
 import type { Command } from './types';
 
-export interface Hit { kind: 'lesson' | 'command' | 'term' | 'video' | 'lab' | 'project'; key: string; title: string; sub: string; lessonId: string; cmd?: Command; text: string }
+export interface Hit { kind: 'lesson' | 'command' | 'term' | 'video' | 'lab' | 'project' | 'interview'; key: string; title: string; sub: string; lessonId: string; cmd?: Command; text: string }
 /** Arabic letters have several shapes and optional marks; search ignores the difference. */
 export const fold = (s: string) => s.toLowerCase().replace(/[\u064b-\u0652\u0640]/g, '').replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/\s+/g, ' ');
 
@@ -19,6 +19,7 @@ function build(): Hit[] {
     l.videos.forEach((v) => h.push({ kind: 'video', key: `${l.id}-${v.id}`, title: v.title, sub: v.channel, lessonId: l.id, text: fold(`${v.title} ${v.channel} ${v.about}`) }));
   }
   for (const p of projects) h.push({ kind: 'project', key: `p-${p.id}`, title: p.title, sub: p.en, lessonId: p.id, text: fold([p.title, p.en, p.tools.join(' '), plain(p.desc)].join(' ')) });
+  for (const a of interview) for (const x of a.items) h.push({ kind: 'interview', key: x.id, title: plain(x.q), sub: a.ar, lessonId: a.id, text: fold(`${plain(x.q)} ${a.en} ${plain(x.a)}`) });
   return h;
 }
 /** All the words must be there; a match in the title comes first. */

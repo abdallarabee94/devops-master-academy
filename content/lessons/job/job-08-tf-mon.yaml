@@ -1,0 +1,254 @@
+id: job-08
+title: "أسئلة Terraform والمراقبة: State و PromQL"
+en: Terraform and monitoring interview questions
+level: intermediate
+minutes: 35
+topics: [Terraform Interview Questions, Monitoring Interview Questions]
+prereqs: [job-02, iac-07, obs-05]
+objectives:
+  - تشرح State و Drift بمثال
+  - تعرف ليه count خطر وإمتى for_each
+  - تكتب PromQL لأخطاء وبطء قدام حد
+  - تفرق بين تنبيه نافع ومزعج
+simple: |
+  ‏State هي مذكرات Terraform: "أنا عملت الجهاز ده واسمه كذا". لو المذكرات ضاعت، هيفتكر إنه معملش حاجة ويعمل كل حاجة تاني. ونص أسئلة Terraform بتدور حوالين المذكرات دي.
+why: |
+  غلطة في State ممكن تمسح قاعدة بيانات. وتنبيه غلط بيخلي الفريق يتجاهل كل التنبيهات. عشان كده بيسألوا فيهم بالتحديد.
+where: |
+  - ‏Mid-Level وفوق.
+  - سؤال "احكي عن مرة Terraform كان هيمسح حاجة".
+example: |
+  حد شال عنصر من أول قايمة فيها count، و plan قال "هيمسح 4 سيرفرات". اللي في المقابلة قال فورًا: "الترقيم اتزحلق، وأنا بستخدم for_each". ده كان السؤال كله.
+sections:
+  - h: ‏Terraform في جمل
+    diagram:
+      type: table
+      title: السؤال والإجابة
+      head: [السؤال, الإجابة]
+      rows:
+        - ["State ليه؟", "تربط الكود بالموارد الحقيقية"]
+        - ["تتحفظ فين؟", "مكان مشترك ومقفول ومشفر، زي S3، مش Git"]
+        - ["Drift؟", "حد غيّر بإيده. plan بيكشفها"]
+        - ["مورد موجود قبل Terraform؟", "import block وبعده plan فاضي"]
+        - ["غيرت اسم مورد؟", "moved block، وإلا هيمسح ويعمل"]
+        - ["بيئات كتير؟", "Modules، وفولدر أو State لكل بيئة"]
+        - ["أحمي القاعدة؟", "prevent_destroy ومعاها حماية المزود نفسه"]
+    md: |
+      وأهم عادة تقولها: "**بقرا plan كله قبل apply**، وأي `destroy` أو `replace` بوقف عنده".
+  - h: ‏count ولا for_each
+    md: |
+      ‏count بترقم: ‏[0] و [1] و [2]. شيل الأول، وكله بيتزحلق، فـ Terraform بيشوف إن كل واحد اتغير.
+
+      ‏for_each بتسمي: ‏["web"] و ["api"]. شيل واحد، والباقي مكانه. استخدم count لـ "شغل ولا لأ" بس.
+  - h: المراقبة في جمل
+    md: |
+      - **Metrics و Logs و Traces؟** فيه مشكلة، وإيه اللي حصل، وفين بالظبط في الطلب.
+      - **Pull ولا Push؟** ‏Prometheus بيروح ياخد، فلو الهدف وقع بيعرف (`up == 0`).
+      - **Counter ولا Gauge؟** ‏Counter بيزيد بس، فلازم `rate`. ‏Gauge بيطلع وينزل.
+      - **ليه p95 مش المتوسط؟** المتوسط بيخبي اللي بيعانوا.
+      - **Golden signals؟** ‏Latency، و Traffic، و Errors، و Saturation.
+      - **SLO؟** هدف متفق عليه، واللي بيفضل منه Error budget.
+  - h: تنبيه كويس
+    diagram:
+      type: flow
+      title: ‏4 أسئلة قبل أي تنبيه
+      items:
+        - { t: "المستخدم متأثر؟", s: "نبه على العرض مش السبب" }
+        - { t: "محتاج إنسان دلوقتي؟", s: "لو لأ، تذكرة" }
+        - { t: "فيه خطوات؟", s: "رابط Runbook" }
+        - { t: "مستمر؟", s: "for: 5m" }
+    md: ‏"CPU 90%" لوحده تنبيه وحش. ‏"5% من الطلبات بتفشل من 5 دقايق" تنبيه كويس.
+commands:
+  - c: terraform plan -detailed-exitcode
+    d: يرجع 2 لو فيه فرق. مفيد لكشف Drift كل يوم.
+  - c: terraform state list
+    d: كل اللي في المذكرات.
+  - c: promtool test rules
+    ex: promtool test rules alerts.test.yml
+    d: اختبر التنبيه قبل ما ينبهك.
+lab:
+  title: زحلقة count، و 4 أسئلة PromQL بتصحيح
+  goal: "هتشوف بعينك Terraform وهو عايز يمسح بسبب count، وتصلحها من غير مسح، وبعدها تكتب 4 استعلامات و promtool يصححهم. **من غير حساب Cloud**."
+  tools: [Terraform, Docker]
+  minutes: 40
+  steps:
+    - do: ‏4 سيرفرات بـ count. ‏terraform_data مورد وهمي جوه Terraform نفسه.
+      cmd: |
+        export PATH="$HOME/.local/bin:$PATH"; mkdir -p ~/job/tf && cd ~/job/tf && rm -rf ./* .terraform*
+        cat > main.tf <<'EOF'
+        variable "servers" { default = ["old", "web", "api", "db"] }
+        resource "terraform_data" "server" {
+          count            = length(var.servers)
+          triggers_replace = var.servers[count.index]
+        }
+        EOF
+        terraform init -input=false >/dev/null && terraform apply -auto-approve -no-color | tail -1; terraform state list
+      explain: "‏triggers_replace بيمثل خاصية تغييرها بيمسح ويعمل من جديد، زي اسم سيرفر أو قاعدة."
+      expect: "‏4 added، و [0] لـ [3]."
+    - do: شيل old بس، وبص على plan.
+      cmd: |
+        sed -i 's/"old", //' main.tf
+        terraform plan -no-color | grep -E '^  # |^Plan'
+      explain: "طلبت تشيل واحد، وهو عايز يمسح الأربعة ويعمل تلاتة. ومنهم db. دي القصة اللي بيستنوها منك."
+      expect: "‏Plan: 3 to add, 0 to change, 4 to destroy."
+    - do: انقل لـ for_each من غير ما تمسح حاجة.
+      cmd: |
+        cat > main.tf <<'EOF'
+        variable "servers" { default = ["web", "api", "db"] }
+        resource "terraform_data" "server" {
+          for_each         = toset(var.servers)
+          triggers_replace = each.key
+        }
+        moved {
+          from = terraform_data.server[1]
+          to   = terraform_data.server["web"]
+        }
+        moved {
+          from = terraform_data.server[2]
+          to   = terraform_data.server["api"]
+        }
+        moved {
+          from = terraform_data.server[3]
+          to   = terraform_data.server["db"]
+        }
+        EOF
+        terraform plan -no-color | grep -E '^  # |^Plan'; terraform apply -auto-approve -no-color | tail -1
+        echo "--- remove api, now that they have names"; sed -i 's/"api", //' main.tf; terraform plan -no-color | grep -E '^Plan'
+      explain: "‏moved بيقول: ده نفس المورد بس اسمه اتغير. دلوقتي old بس هي اللي بتتمسح، وبعدها شيل أي واحد والباقي مبيتحركش."
+      expect: "‏1 to destroy في الأول، و 1 to destroy في التاني."
+    - do: ‏4 أسئلة PromQL. اكتب إجابتك في كل expr.
+      cmd: |
+        mkdir -p ~/job/prom && cd ~/job/prom
+        cat > rules.yml <<'EOF'
+        groups:
+          - name: interview
+            rules:
+              - { record: q1_requests_per_second, expr: "vector(0)" }
+              - { record: q2_error_percent, expr: "vector(0)" }
+              - { record: q3_p95_seconds, expr: "vector(0)" }
+              - { alert: Q4_TooManyErrors, expr: "vector(0) > 1", for: 5m }
+        EOF
+        cat > test.yml <<'EOF'
+        rule_files: [rules.yml]
+        evaluation_interval: 1m
+        tests:
+          - interval: 1m
+            input_series:
+              - { series: 'http_requests_total{app="shop",code="200"}', values: "0+540x30" }
+              - { series: 'http_requests_total{app="shop",code="500"}', values: "0+60x30" }
+              - { series: 'http_seconds_bucket{app="shop",le="0.1"}', values: "0+300x30" }
+              - { series: 'http_seconds_bucket{app="shop",le="0.5"}', values: "0+540x30" }
+              - { series: 'http_seconds_bucket{app="shop",le="1"}', values: "0+600x30" }
+              - { series: 'http_seconds_bucket{app="shop",le="+Inf"}', values: "0+600x30" }
+            promql_expr_test:
+              - { expr: q1_requests_per_second, eval_time: 20m, exp_samples: [{ labels: 'q1_requests_per_second{app="shop"}', value: 10 }] }
+              - { expr: q2_error_percent, eval_time: 20m, exp_samples: [{ labels: 'q2_error_percent{app="shop"}', value: 10 }] }
+              - { expr: q3_p95_seconds, eval_time: 20m, exp_samples: [{ labels: 'q3_p95_seconds{app="shop"}', value: 0.75 }] }
+            alert_rule_test:
+              - { eval_time: 2m, alertname: Q4_TooManyErrors, exp_alerts: [] }
+              - { eval_time: 20m, alertname: Q4_TooManyErrors, exp_alerts: [{ exp_labels: { app: shop } }] }
+        EOF
+        mark() { docker run --rm -v "$PWD:/w:ro" -w /w --entrypoint promtool prom/prometheus:v3.17.0 test rules test.yml 2>&1 | grep -E 'SUCCESS|FAILED|expr:|alertname:' | sort -u; }
+        mark
+      explain: "المطلوب، على آخر 5 دقايق ولكل app: ‏(1) طلبات في الثانية، ‏(2) نسبة الأخطاء 5xx المئوية، ‏(3) p95 من http_seconds_bucket، ‏(4) تنبيه لو الأخطاء فوق 5% لمدة 5 دقايق."
+      expect: FAILED
+    - do: الحل للمقارنة.
+      cmd: |
+        cat > rules.yml <<'EOF'
+        groups:
+          - name: interview
+            rules:
+              - { record: q1_requests_per_second, expr: "sum by (app) (rate(http_requests_total[5m]))" }
+              - { record: q2_error_percent, expr: '100 * sum by (app) (rate(http_requests_total{code=~"5.."}[5m])) / sum by (app) (rate(http_requests_total[5m]))' }
+              - { record: q3_p95_seconds, expr: "histogram_quantile(0.95, sum by (app, le) (rate(http_seconds_bucket[5m])))" }
+              - { alert: Q4_TooManyErrors, expr: "q2_error_percent > 5", for: 5m }
+        EOF
+        mark
+      explain: "‏3 متابعات مشهورة: ليه rate؟ لأنه Counter. ليه le لازم تفضل في sum؟ لأن histogram_quantile بتقرا الخانات منها. ليه for؟ عشان نقطة واحدة متصحيش حد."
+      expect: SUCCESS
+  verify: "امسح rules.yml واكتب الأربعة من دماغك."
+  troubleshooting:
+    - p: "‏terraform: command not found"
+      s: "ارجع لأول درس في مرحلة Infrastructure as Code، فيه التسطيب."
+    - p: "‏promtool بيقول parse error."
+      s: "علامات التنصيص: ‏expr فيها \" جوه، يبقى لفها بـ '."
+  extra: "زود lifecycle { prevent_destroy = true } على المورد، وجرب تشيله."
+  cleanup: "cd ~/job/tf && terraform destroy -auto-approve"
+mistakes:
+  - m: "‏terraform.tfstate في Git."
+    fix: "فيها أسرار. ‏Remote state مشفرة ومقفولة."
+  - m: "‏apply من غير قراية plan."
+    fix: "اقرا، ووقف عند destroy."
+  - m: "‏sum على Counter من غير rate."
+    fix: "‏rate الأول، وبعدها sum."
+summary:
+  - ‏State مذكرات، ومكانها مشترك ومقفول.
+  - ‏for_each بأسماء، و moved لتغيير الاسم.
+  - ‏rate ثم sum ثم quantile.
+  - نبه على وجع المستخدم.
+terms:
+  - { t: Drift, ar: "الواقع بقى غير الكود." }
+  - { t: moved block, ar: "سطرين يقولوا إن المورد غير اسمه بس." }
+  - { t: Golden signals, ar: "بطء، وزيارات، وأخطاء، وامتلاء." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: حد غير Security Group من الـ Console. ده اسمه؟
+    options: [Drift, Lock, Module, Import]
+    explain: ‏plan الجاية هتكشفه.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: شلت أول عنصر من قايمة count فيها 5.
+    options: [كل اللي بعده بيتزحلق ويتغير, بيتمسح واحد بس, مبيحصلش حاجة, خطأ]
+    explain: الترقيم اتغير.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: ‏plan مكتوب فيه "aws_db_instance.main must be replaced".
+    options: [أوقف وأعرف أنهي خاصية, apply, أمسح State, أعمل -auto-approve]
+    explain: ‏replace = مسح وعمل من جديد.
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: ‏http_requests_total. إيه نوعه؟
+    options: [Counter, Gauge, Histogram, Summary]
+    explain: ‏_total وبيزيد بس.
+  - kind: bug
+    level: 2
+    ref: 2
+    q: "إيه الغلط؟"
+    code: |
+      histogram_quantile(0.95, sum by (app) (rate(http_seconds_bucket[5m])))
+    options: [ناقص le في by, 0.95 غلط, rate غلط, ناقص for]
+    explain: من غير le مفيش خانات.
+  - kind: tf
+    level: 1
+    ref: 3
+    q: ‏CPU 90% لوحدها تنبيه يصحي حد من النوم.
+    answer: false
+    explain: لو المستخدم مرتاح، مفيش مشكلة عاجلة.
+  - kind: command
+    level: 1
+    ref: 0
+    q: اعرض كل الموارد اللي في الـ State.
+    accept: ["terraform state list"]
+    explain: بأسمائها زي ما الكود شايفها.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: المتوسط 200ms والعملاء بيشتكوا من البطء.
+    options: [أبص على p95 و p99, العملاء غلطانين, أزود المتوسط, أمسح القياس]
+    explain: المتوسط بيخبي الطرف.
+exercise:
+  q: "\"الـ State اتمسحت من الـ Bucket. تعمل إيه؟\""
+  answer: |
+    1. أوقف أي حد يعمل apply. لو عمل، هيبني كل حاجة تاني.
+    2. أرجع نسخة قديمة: ‏Versioning على الـ Bucket. عشان كده بيتشغل من أول يوم.
+    3. ‏`terraform plan`، والمفروض تبقى فاضية أو قريبة.
+    4. لو مفيش نسخ: ‏import blocks للموارد واحد واحد، والأهم الأول، لحد ما plan تفضى.
+    5. أمنع التكرار: ‏Versioning، ومنع المسح، وصلاحيات أقل.
+sources:
+  - { t: "Terraform: refactoring with moved", url: "https://developer.hashicorp.com/terraform/language/modules/develop/refactoring" }
+  - { t: "Prometheus: unit testing rules", url: "https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/" }

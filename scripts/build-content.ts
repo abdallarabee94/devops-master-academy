@@ -103,6 +103,13 @@ const careerSchema = z.strictObject({ id: s, ar: s, en: s, about: s, skills: z.a
 const career = (read(path.join(root, 'content/career.yaml')).levels as any[]).map((x, i) => parse(careerSchema, x, `career ${x?.id ?? i}`)).filter((x) => !!x);
 for (const x of career) { for (const k of x.skills) for (const st of k.stages) if (!stageIds.has(st)) fail(`career ${x.id}: unknown stage ${st}`); for (const pr of x.projects) if (!projectIds.has(pr)) fail(`career ${x.id}: unknown project ${pr}`); }
 
+// ---- interview questions
+const ivSchema = z.strictObject({ l: z.union([z.literal(1), z.literal(2), z.literal(3)]), r: s, q: s, a: s, p: z.array(s).min(2).max(6) });
+const interview = (read(path.join(root, 'content/interview.yaml')).areas as any[]).map((a) => ({
+  id: a.id, ar: a.ar, en: a.en,
+  items: (a.items as any[]).map((x, i) => { const v = parse(ivSchema, x, `interview ${a.id}[${i}]`); if (v && !ids.has(v.r)) fail(`interview ${a.id}[${i}]: unknown lesson ${v.r}`); return { id: `iv-${a.id}-${i + 1}`, area: a.id, ...v }; }),
+}));
+
 if (errors.length) { console.error(errors.join('\n')); console.error(`\n${errors.length} content error(s)`); process.exit(1); }
 fs.mkdirSync(out, { recursive: true });
 fs.writeFileSync(path.join(out, 'stages.json'), JSON.stringify(stages));
@@ -111,6 +118,8 @@ fs.writeFileSync(path.join(out, 'placement.json'), JSON.stringify(pl));
 fs.writeFileSync(path.join(out, 'projects.json'), JSON.stringify(projects));
 fs.writeFileSync(path.join(out, 'career.json'), JSON.stringify(career));
 
+fs.writeFileSync(path.join(out, 'interview.json'), JSON.stringify(interview));
+
 const n = (f: (l: any) => number) => lessons.reduce((a, l) => a + f(l), 0);
 console.table(stages.map((st: any) => {
   const topics = st.courses.flatMap((c: any) => c.topics.map((t: string) => c.id + '/' + t));
@@ -118,4 +127,4 @@ console.table(stages.map((st: any) => {
   return { stage: st.id, lessons: lessons.filter((l) => l.stage === st.id).length, topics: topics.length, covered: covered.size, missing: topics.length - covered.size };
 }));
 console.log({ lessons: lessons.length, labs: n(() => 1), questions: n((l) => l.quiz.length), videos: n((l) => l.videos.length),
-  uniqueVideos: new Set(lessons.flatMap((l) => l.videos.map((v: any) => v.id))).size, commands: n((l) => l.commands.length), terms: n((l) => l.terms.length), projects: projects.length, placement: pl.reduce((a: number, x: any) => a + x.questions.length, 0) });
+  uniqueVideos: new Set(lessons.flatMap((l) => l.videos.map((v: any) => v.id))).size, commands: n((l) => l.commands.length), terms: n((l) => l.terms.length), projects: projects.length, interview: interview.reduce((a, x) => a + x.items.length, 0), placement: pl.reduce((a: number, x: any) => a + x.questions.length, 0) });

@@ -48,3 +48,6 @@ export interface Project {
   desc: string; goal: string; needs: string[]; tools: string[]; steps: { do: string; cmd?: string }[]; expect: string[]; rubric: string[]; mistakes: { m: string; fix: string }[];
 }
 export interface CareerLevel { id: 'junior' | 'mid' | 'senior'; ar: string; en: string; about: string; skills: { ar: string; en: string; stages: string[]; w: number }[]; projects: string[] }
+/** One interview question: the model answer is written to be said aloud, and p holds the points it must cover. */
+export interface InterviewQ { id: string; area: string; l: 1 | 2 | 3; r: string; q: string; a: string; p: string[] }
+export interface InterviewArea { id: string; ar: string; en: string; items: InterviewQ[] }

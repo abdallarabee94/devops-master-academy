@@ -84,7 +84,7 @@ export class Repo {
   }
 
   // ---- quizzes
-  async saveAttempt(a: { kind: Attempt['kind']; ref: string; passMark: number; results: { id: string; ok: boolean }[] }) {
+  async saveAttempt(a: { kind: Attempt['kind']; ref: string; passMark: number; results: { id: string; ok: boolean; got?: number[]; mine?: string }[] }) {
     const t = this.now();
     const correct = a.results.filter((r) => r.ok).length;
     const total = a.results.length;

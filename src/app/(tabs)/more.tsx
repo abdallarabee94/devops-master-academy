@@ -12,6 +12,7 @@ export default function More() {
     ['albums', t('المراجعة والبطاقات', 'Review cards'), t('مراجعة متباعدة للمصطلحات والأوامر وغلطاتك', 'Spaced review of terms, commands and mistakes'), '/review'],
     ['rocket', t('المشاريع العملية', 'Projects'), t(`${projects.length} مشروع من مبتدئ لمتقدم`, `${projects.length} projects from beginner to advanced`), '/projects'],
     ['briefcase', 'Career & Portfolio', t('جاهزيتك للشغل، والمهارات، ومشاريعك', 'Job readiness, skills and your work'), '/career'],
+    ['chatbubbles', t('المقابلات', 'Interviews'), t('أسئلة بإجابات نموذجية، ومقابلة تجريبية، وخطة تحضير', 'Questions with model answers, mock interviews and a plan'), '/interview'],
     ['trophy', t('الإنجازات والشهادات', 'Achievements'), t('النقاط والشارات والتحديات', 'Points, badges and challenges'), '/achievements'],
     ['search', t('بحث', 'Search'), t('في الدروس والأوامر والمصطلحات والفيديوهات وملاحظاتك', 'Lessons, commands, terms, videos and notes'), '/search'],
     ['terminal', t('مكتبة الأوامر والمصطلحات', 'Commands and terms'), t('كل أمر بشرحه وبضغطة تنسخه', 'Every command, explained and ready to copy'), '/library'],

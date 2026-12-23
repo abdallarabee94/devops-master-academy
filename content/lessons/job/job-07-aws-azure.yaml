@@ -1,0 +1,229 @@
+id: job-07
+title: "أسئلة AWS و Azure: من التعريف للتصميم"
+en: AWS and Azure interview questions
+level: intermediate
+minutes: 30
+topics: [AWS Interview Questions, Azure Interview Questions]
+prereqs: [job-02, cloud-13]
+objectives:
+  - تترجم بين خدمات AWS و Azure
+  - تجاوب أسئلة IAM والشبكة بدقة
+  - تراجع تصميم وتطلع أخطاره
+  - ترسم تصميم لموقع في 5 دقايق
+simple: |
+  ‏AWS و Azure زي سوبر ماركتين كبار. نفس الحاجات على الرف، بأسماء مختلفة. لو فاهم "عايز قاعدة مُدارة"، هتلاقيها في الاتنين.
+why: |
+  أغلب الشركات عندها واحدة منهم. وسؤال التصميم بيجمع كل حاجة: شبكة، وأمان، وتكلفة، وأعطال.
+where: |
+  - ‏Cloud Support، و Cloud Engineer، و DevOps.
+example: |
+  سألوه عن Azure وهو شغال AWS بس. قال: "معرفش Azure عملي، بس هناك VNet بدل VPC و NSG بدل Security Group، والتصميم واحد". نقلوه للمرحلة التالية.
+sections:
+  - h: قاموس الترجمة
+    diagram:
+      type: table
+      title: نفس الفكرة باسمين
+      head: [الفكرة, AWS, Azure]
+      rows:
+        - [سيرفر, EC2, Virtual Machine]
+        - [تخزين ملفات, S3, Blob Storage]
+        - [شبكة خاصة, VPC, VNet]
+        - [Firewall للجهاز, Security Group, NSG]
+        - [هوية وصلاحيات, IAM, Entra ID و RBAC]
+        - [هوية لبرنامج, IAM Role, Managed Identity]
+        - [قاعدة مُدارة, RDS, "Azure SQL أو Database for PostgreSQL"]
+        - [كود من غير سيرفر, Lambda, Functions]
+        - [Kubernetes, EKS, AKS]
+        - [أسرار, Secrets Manager, Key Vault]
+        - [مراقبة, CloudWatch, Azure Monitor]
+        - [تجميع الموارد, Tags و Stacks, Resource Group]
+    md: |
+      فرق بيتسأل فيه: في AWS الـ Subnet جوه **Zone واحدة**. في Azure الـ Subnet بتغطي **المنطقة كلها**.
+  - h: ‏IAM والشبكة
+    md: |
+      - **User ولا Role؟** ‏User هوية دايمة بمفاتيح، و Role بتتلبس وبمفاتيح مؤقتة. لأي برنامج: Role.
+      - **Allow و Deny سوا؟** ‏Deny صريح بيكسب دايمًا.
+      - **Subnet عامة؟** ليها طريق لـ Internet Gateway. الخاصة بتطلع بـ NAT.
+      - **Security Group ولا NACL؟** الأولى على الجهاز وبتفتكر الرد (stateful)، والتانية على الـ Subnet ومبتفتكرش.
+      - **EC2 مبيطلعش نت؟** ‏Route table، و NAT أو IP عام، و SG، و NACL، وبعدها DNS.
+  - h: تصميم موقع في 5 دقايق
+    diagram:
+      type: layers
+      title: الرسمة اللي تمشي عليها
+      items:
+        - { t: "DNS و CDN", s: "Route 53 و CloudFront" }
+        - { t: "Load Balancer", s: "Subnets عامة، في Zone 2 على الأقل" }
+        - { t: "التطبيق", s: "Subnets خاصة، و Auto Scaling أو ECS" }
+        - { t: "القاعدة", s: "RDS Multi-AZ، من غير IP عام" }
+        - { t: "حواليهم", s: "IAM Roles و Secrets و CloudWatch و Backup" }
+    md: |
+      وبعد الرسمة قول 3 حاجات من نفسك: **إيه اللي بيقع لوحده وبيرجع**، و**التكلفة بتيجي منين**، و**لو الزيارات زادت 10 مرات**.
+  - h: أسئلة التكلفة
+    md: |
+      بيحبوا اللي بيفكر في الفاتورة: ‏Budget وتنبيه من أول يوم، وأجهزة على قد الاستهلاك، وقفل بيئات الاختبار بالليل، و Savings Plans للثابت، و Spot للي يستحمل. وأشهر مفاجآت: ‏NAT Gateway، ونقل البيانات، وأقراص منسية.
+commands:
+  - c: aws sts get-caller-identity
+    d: أنا مين؟ أول أمر في أي مشكلة صلاحيات.
+  - c: az account show
+    d: نفس السؤال في Azure.
+  - c: aws ec2 describe-security-groups
+    ex: "aws ec2 describe-security-groups --filters Name=ip-permission.cidr,Values=0.0.0.0/0 --query 'SecurityGroups[].GroupId'"
+    d: المجموعات المفتوحة للعالم.
+lab:
+  title: مراجعة تصميم، وامتحان ترجمة
+  goal: "هتراجع بنية فيها 10 أخطار وتصلحها لحد ما الفحص ينجح، وتمتحن نفسك في القاموس. **من غير حساب Cloud ومن غير أي تكلفة**."
+  tools: [Python]
+  minutes: 35
+  steps:
+    - do: البنية اللي اتعرضت عليك في المقابلة.
+      cmd: |
+        mkdir -p ~/job/cloud && cd ~/job/cloud
+        cat > design.json <<'EOF'
+        {"vpc": "10.0.0.0/16",
+         "subnets": {"public-a": {"az": "a", "cidr": "10.0.1.0/24"}, "private-a": {"az": "a", "cidr": "10.0.1.128/25"}},
+         "security_groups": {
+           "web": [{"port": 443, "from": "0.0.0.0/0"}, {"port": 22, "from": "0.0.0.0/0"}],
+           "db": [{"port": 5432, "from": "0.0.0.0/0"}]},
+         "app": {"count": 1, "subnet": ["public-a"], "keys": "access key in the .env file"},
+         "database": {"engine": "postgres", "public": true, "multi_az": false, "backup_days": 0, "encrypted": false},
+         "bucket": {"public": true, "holds": "customer invoices"},
+         "budget_alert": false}
+        EOF
+        cat design.json
+      explain: "اكتب الأخطار على ورقة، مرتبة من الأخطر. الوقت ‏8 دقايق."
+    - do: المراجع.
+      cmd: |
+        cat > review.py <<'EOF'
+        import json, ipaddress as ip, itertools
+        d = json.load(open("design.json")); out = []
+        def bad(level, why): out.append((level, why))
+        if d["bucket"]["public"]: bad(1, "customer files are open to the internet: block public access")
+        if d["database"]["public"]: bad(1, "the database has a public address: private subnets only")
+        for name, rules in d["security_groups"].items():
+            for r in rules:
+                if r["from"] == "0.0.0.0/0" and r["port"] not in (80, 443): bad(1, f"port {r['port']} of {name} is open to the world")
+        if "key" in d["app"]["keys"]: bad(1, "long lived keys on the server: use an IAM role")
+        if not d["database"]["backup_days"]: bad(1, "no database backup")
+        if not d["database"]["encrypted"]: bad(2, "the database is not encrypted, and that needs a rebuild later")
+        zones = {d["subnets"][s]["az"] for s in d["app"]["subnet"]}
+        if d["app"]["count"] < 2 or len(zones) < 2 or not d["database"]["multi_az"]: bad(2, "one zone or one server down = site down")
+        nets = {n: ip.ip_network(s["cidr"]) for n, s in d["subnets"].items()}
+        for a, b in itertools.combinations(nets, 2):
+            if nets[a].overlaps(nets[b]): bad(2, f"subnets {a} and {b} overlap: AWS refuses this")
+        if not d["budget_alert"]: bad(3, "no budget alert")
+        for l, w in sorted(out): print(["", "HIGH  ", "MEDIUM", "LOW   "][l], w)
+        print(f"{len(out)} findings" if out else "ready to build")
+        EOF
+        python3 review.py
+      explain: "في المقابلة: قول السبب **والبديل**، مش العيب بس. وابدأ بالـ HIGH."
+      expect: ‏10 findings
+    - do: التصميم المعدل.
+      cmd: |
+        python3 - <<'EOF'
+        import json
+        json.dump({"vpc": "10.0.0.0/16",
+          "subnets": {f"{kind}-{z}": {"az": z, "cidr": f"10.0.{base + i}.0/24"} for kind, base in (("public", 0), ("app", 10), ("db", 20)) for i, z in enumerate("ab")},
+          "security_groups": {"lb": [{"port": 443, "from": "0.0.0.0/0"}], "web": [{"port": 8000, "from": "sg:lb"}], "db": [{"port": 5432, "from": "sg:web"}]},
+          "app": {"count": 2, "subnet": ["app-a", "app-b"], "keys": "IAM role", "shell": "SSM Session Manager, no port 22"},
+          "database": {"engine": "postgres", "public": False, "multi_az": True, "backup_days": 7, "encrypted": True},
+          "bucket": {"public": False, "holds": "customer invoices", "access": "presigned URLs"}, "budget_alert": True}, open("design.json", "w"), indent=1)
+        EOF
+        python3 review.py
+      explain: "‏sg:lb معناها إن المصدر مجموعة أمان مش عنوان: حتى لو العناوين اتغيرت، القاعدة صح. ولسه السؤال الجاي: \"بكام؟\". افتح حاسبة AWS واحسب المنطقة بتاعتك قبل ما تبني."
+      expect: ready to build
+    - do: امتحان الترجمة.
+      cmd: |
+        cat > translate.py <<'EOF'
+        import random, sys
+        w = {"EC2": "virtual machine", "S3": "blob storage", "VPC": "vnet", "Security Group": "nsg", "IAM Role": "managed identity", "Lambda": "functions", "EKS": "aks", "ECR": "acr", "Secrets Manager": "key vault", "CloudWatch": "azure monitor", "Route 53": "azure dns", "RDS": "azure sql"}
+        q = list(w); random.shuffle(q); good = 0
+        for a in q:
+            try: r = input(f"{a} in Azure? ").strip().lower()
+            except EOFError: break
+            good += r == w[a]; print("  ok" if r == w[a] else f"  {w[a]}")
+        print(f"\n{good} of {len(w)}")
+        EOF
+        yes vnet | head -12 | python3 translate.py | tail -1
+      explain: "شغله لوحده: ‏python3 translate.py، وجاوب بالكتابة. كرره لحد 12."
+      expect: ‏1 of 12
+  verify: "على ورقة، من غير ما تبص: ارسم التصميم المعدل واشرحه في 3 دقايق."
+  troubleshooting:
+    - p: "‏JSONDecodeError"
+      s: "فاصلة زيادة في design.json. ‏python3 -m json.tool design.json بيقولك السطر."
+  extra: "اعمل نفس التصميم بأسماء Azure في ملف تاني."
+  cost: "صفر. مفيش أي مورد Cloud بيتعمل هنا."
+  cleanup: "مفيش حاجة شغالة."
+mistakes:
+  - m: "تسرد خدمات من غير سبب."
+    fix: "كل خدمة ومعاها ليه."
+  - m: "القاعدة بـ IP عام \"عشان أسهل\"."
+    fix: "خاصة، ودخول بـ SSM أو VPN."
+  - m: "تنسى التكلفة."
+    fix: "قولها من نفسك في الآخر."
+summary:
+  - الفكرة واحدة، والاسم بيتغير.
+  - ‏Role مش مفاتيح، و Deny بيكسب.
+  - ‏LB عام، والباقي خاص، و Zone 2.
+  - السبب والبديل والتكلفة.
+terms:
+  - { t: Multi-AZ, ar: "نسختين في مكانين منفصلين في نفس المنطقة." }
+  - { t: Stateful firewall, ar: "بيفتكر الطلب فبيسمح بالرد لوحده." }
+  - { t: Managed Identity, ar: "هوية لبرنامج في Azure من غير باسورد." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: مقابل Security Group في Azure؟
+    options: [NSG, RBAC, Key Vault, VNet]
+    explain: ‏Network Security Group.
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: سيرفر EC2 محتاج يقرا من S3.
+    options: [IAM Role, Access key في الكود, Bucket عام, حساب root]
+    explain: مفاتيح مؤقتة لوحدها.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: ‏Policy فيها Allow لـ s3:* و Policy تانية Deny لـ s3:DeleteObject.
+    options: [المسح ممنوع, المسح مسموح, الأحدث بيكسب, خطأ]
+    explain: ‏Deny الصريح دايمًا.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: ‏Subnet في AWS بتغطي؟
+    options: [Zone واحدة, المنطقة كلها, كل المناطق, حسابين]
+    explain: ‏Azure هي اللي بتغطي المنطقة.
+  - kind: tf
+    level: 2
+    ref: 1
+    q: ‏Security Group محتاجة قاعدة خروج للرد على طلب داخل.
+    answer: false
+    explain: ‏stateful. ‏NACL هي اللي محتاجة.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: الفاتورة زادت وفيه جهاز في Subnet خاصة بينزل TB من S3.
+    options: [NAT Gateway. والحل S3 Gateway Endpoint, EC2 غالي, S3 غالي, DNS]
+    explain: الـ Endpoint ببلاش وبيعدي NAT.
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: القاعدة تتحط فين؟
+    options: [Subnet خاصة, Subnet عامة بـ IP عام, على جهاز المطور, في S3]
+    explain: ومصدر الدخول التطبيق بس.
+  - kind: order
+    level: 2
+    ref: 1
+    q: "EC2 في Subnet خاصة مبيطلعش نت. رتب الفحص."
+    items: [Route table فيها NAT؟, NAT شغال وفي Subnet عامة؟, Security Group خروج؟, NACL؟, DNS؟]
+    explain: من الطريق للتفاصيل.
+exercise:
+  q: "\"ليه أستخدم RDS وأنا أقدر أسطب PostgreSQL على EC2 أرخص؟\" جاوب بإنصاف."
+  answer: |
+    ‏RDS بيعمل Backup، وتحديثات، و Multi-AZ، ومراقبة. وقت مهندس يعمل ده بيكلف أكتر من الفرق.
+
+    ‏EC2 أنسب لو محتاج إضافة مش مدعومة، أو تحكم كامل، أو عندك فريق قواعد بيانات فعلًا. والبداية: ‏RDS، ونراجع لما الفاتورة تكبر.
+sources:
+  - { t: "AWS for Azure professionals comparison", url: "https://learn.microsoft.com/en-us/azure/architecture/aws-professional/" }
+  - { t: "AWS Well-Architected Framework", url: "https://docs.aws.amazon.com/wellarchitected/latest/framework/welcome.html" }

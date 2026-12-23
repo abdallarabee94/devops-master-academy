@@ -3,13 +3,16 @@ import lessonsJson from './generated/lessons.json';
 import placementJson from './generated/placement.json';
 import projectsJson from './generated/projects.json';
 import careerJson from './generated/career.json';
-import type { CareerLevel, Lesson, PlacementArea, Project, Question, Stage } from './types';
+import interviewJson from './generated/interview.json';
+import type { CareerLevel, InterviewArea, Lesson, PlacementArea, Project, Question, Stage } from './types';
 
 export const stages = stagesJson as unknown as Stage[];
 export const lessons = lessonsJson as unknown as Lesson[];
 export const placement = placementJson as unknown as PlacementArea[];
 export const projects = projectsJson as unknown as Project[];
 export const career = careerJson as unknown as CareerLevel[];
+export const interview = interviewJson as unknown as InterviewArea[];
+export const interviewById = new Map(interview.flatMap((a) => a.items.map((q) => [q.id, { q, area: a }] as const)));
 export const projectById = new Map(projects.map((p) => [p.id, p]));
 
 export const stageById = new Map(stages.map((s) => [s.id, s]));

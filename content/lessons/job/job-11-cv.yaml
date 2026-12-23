@@ -1,0 +1,260 @@
+id: job-11
+title: "الـ CV: صفحة بتجيب مكالمة"
+en: CV preparation
+level: beginner
+minutes: 25
+topics: [CV Preparation]
+prereqs: [job-01, job-10]
+objectives:
+  - ترتب CV لوظيفة DevOps
+  - تحول أي مهمة لإنجاز فيه رقم صادق
+  - تقارن الـ CV بإعلان محدد
+  - تتأكد إن الأنظمة الآلية بتقراه
+simple: |
+  الـ CV إعلان عنك مش قصة حياتك. هدفه حاجة واحدة: حد يتصل. زي إعلان شقة: الصورة الحلوة والسعر والمكان فوق، مش تاريخ العمارة.
+why: |
+  أول قراية بتبقى ثواني، وأحيانًا برنامج بيقرا قبل الإنسان. لو اسم المهارة مش مكتوب، أو الـ PDF صورة، يبقى كأنك معندكش.
+where: |
+  - قبل أي تقديم. نسخة أساسية، ونسخة معدلة لكل إعلان.
+example: |
+  سطر كان "مسئول عن متابعة العملاء". بقى "شخصت أعطال حسابات على نظام حجوزات يوميًا، وكتبت 12 مقال حل قللوا التحويل للمستوى التاني". نفس الشغل، وبقى مقروء.
+sections:
+  - h: الترتيب
+    diagram:
+      type: layers
+      title: صفحة واحدة، ومن فوق لتحت
+      items:
+        - { t: "الاسم والتواصل", s: "إيميل، وموبايل، وبلد، و GitHub و LinkedIn" }
+        - { t: "ملخص في سطرين", s: "أنت مين، وبتدور على إيه، وأقوى دليل" }
+        - { t: "المهارات", s: "مجمعة، وبأسماء الإعلان، واللي بتعرفه بس" }
+        - { t: "المشاريع", s: "3، وبلينك. قبل الخبرة لو بتغير مجالك" }
+        - { t: "الخبرة", s: "إنجازات مش مهام" }
+        - { t: "التعليم والشهادات", s: "سطرين" }
+    md: |
+      من غير صورة، ولا رقم قومي، ولا حالة اجتماعية، إلا لو البلد أو الإعلان طلب. ومن غير أشرطة "Linux 80%": محدش عارف 80% من إيه.
+  - h: مهمة ولا إنجاز
+    md: |
+      المعادلة: **فعل + إيه + بإيه + النتيجة**.
+
+      - قبل: Responsible for servers.
+      - بعد: Moved 6 servers to Docker Compose, cutting deploy time from 30 to 6 minutes.
+
+      معندكش رقم؟ عد: كام مستخدم، وكام مرة في الأسبوع، وكام دقيقة. تقريبي وصادق (~20) أحسن من مفيش. **متكتبش رقم مش هتعرف تشرحه**.
+  - h: البرنامج اللي بيقرا
+    md: |
+      - عمود واحد، وخط عادي، ونص حقيقي مش صورة.
+      - من غير جداول أو مربعات نص. ساعات بتتقرا ملخبطة.
+      - اكتب الاسم بالطريقتين مرة: ‏"Continuous Integration (CI/CD)".
+      - ‏PDF اسمه `Name-DevOps-CV.pdf`.
+      - متحطش كلمات بلون أبيض. بتتكشف، وده كذب.
+  - h: لو بتغير مجالك
+    diagram:
+      type: table
+      title: ترجم خبرتك
+      head: [كنت بتعمل, بيتكتب]
+      rows:
+        - ["رد على تذاكر", "Troubleshot production issues under an SLA"]
+        - ["تصعيد", "Coordinated incidents across teams"]
+        - ["كتابة ردود جاهزة", "Wrote runbooks and knowledge base articles"]
+        - ["شيفتات", "24/7 operations and on-call handover"]
+    md: ده مش تجميل. دي فعلًا نفس المهارة بلغة المجال الجديد. بس اكتب اللي حصل بس.
+commands:
+  - c: pdftotext
+    ex: pdftotext -layout cv.pdf - | head -40
+    d: بيوريك البرامج بتقرا إيه من الـ PDF بتاعك.
+  - c: comm
+    ex: comm -23 ad.txt cv.txt
+    d: كلمات في الإعلان ومش في الـ CV، من ملفين مترتبين.
+lab:
+  title: ‏CV ككود، ومعاه فاحص
+  goal: "هتكتب الـ CV في ملف واحد، وفاحص بيراجعه ويقارنه بإعلان، ويطلع HTML نضيف تطبعه PDF."
+  tools: [Python]
+  minutes: 40
+  steps:
+    - do: ‏CV مثال فيه غلطات متعمدة. كل البيانات وهمية.
+      cmd: |
+        mkdir -p ~/job/cv && cd ~/job/cv
+        cat > cv.md <<'EOF'
+        # Sample Person
+        sample@example.com | Cairo, Egypt | github.com/YOU
+
+        ## Summary
+        Hard working and passionate team player looking for a challenging opportunity.
+
+        ## Skills
+        Linux, Docker, Git
+
+        ## Projects
+        - Shop pipeline with Docker and GitHub Actions
+
+        ## Experience
+        ### Support Specialist, Example Co, 2022 to now
+        - Responsible for answering tickets
+        - Helped with reports
+        - Wrote 12 knowledge base articles that cut repeated tickets by about 20%
+        EOF
+        cat > ad.txt <<'EOF'
+        Junior DevOps Engineer. You will build CI/CD pipelines with GitHub Actions, run services with Docker on Linux, write Bash and Python scripts, and look after monitoring in Prometheus. AWS is a plus. Good troubleshooting and documentation.
+        EOF
+        wc -w cv.md
+      explain: "بعد التجربة، امسح المحتوى واكتب بياناتك. وخلي الملف عندك أو في Repo خاص: فيه إيميلك وتليفونك."
+    - do: الفاحص.
+      cmd: |
+        cat > cv_check.py <<'EOF'
+        import re
+        cv, ad = open("cv.md").read(), open("ad.txt").read(); low = cv.lower(); n = 0
+        def say(ok, text): 
+            global n
+            if not ok: n += 1; print(" -", text)
+        bullets = [l[2:] for l in cv.splitlines() if l.startswith("- ")]; words = len(cv.split())
+        for b in bullets:
+            say(not re.match(r"(responsible|helped|worked|duties|assisted)", b, re.I), f"a task, not a result: {b[:45]}")
+        with_num = sum(bool(re.search(r"\d", b)) for b in bullets); say(with_num * 2 >= len(bullets), f"only {with_num} of {len(bullets)} lines have a number")
+        for w in ("hard working", "team player", "passionate", "challenging opportunity", "expert in"): say(w not in low, f"empty words: {w}")
+        say(350 <= words <= 700 or "--short" in __import__("sys").argv, f"{words} words: one page is about 350 to 700"); say("/you" not in low, "a link still says YOU"); say(not re.search(r"\d{2,3}%\s*$", cv.split("## Projects")[0], re.M), "skill bars mean nothing")
+        known = ["linux", "docker", "git", "github actions", "ci/cd", "bash", "python", "prometheus", "monitoring", "aws", "azure", "kubernetes", "terraform", "troubleshooting", "documentation"]
+        ask = [k for k in known if re.search(rf"(?<!\w){re.escape(k)}(?!\w)", ad.lower())]; miss = [k for k in ask if not re.search(rf"(?<!\w){re.escape(k)}(?!\w)", low)]
+        print(f"{n} things to fix\nmatch with this ad: {len(ask) - len(miss)} of {len(ask)}"); miss and print("not in your CV:", ", ".join(miss), "\nadd only the ones that are true")
+        EOF
+        python3 cv_check.py
+      explain: "‏add only the ones that are true: أهم سطر في السكريبت. اللي مش عندك يروح لخطة المذاكرة، مش للـ CV."
+      expect: "حوالي 9 حاجات، و match قليل."
+    - do: النسخة المعدلة.
+      cmd: |
+        cat > cv.md <<'EOF'
+        # Sample Person
+        sample@example.com | Cairo, Egypt | github.com/sample
+
+        ## Summary
+        Support engineer with 4 years on 24/7 systems, moving to DevOps. Built and runs a small shop with a full CI/CD pipeline and monitoring, public on GitHub.
+
+        ## Skills
+        Systems: Linux, Bash, networking, troubleshooting
+        Delivery: Docker, Git, CI/CD with GitHub Actions
+        Operations: monitoring with Prometheus and Grafana, incident documentation
+        Code: Python (automation and tests)
+
+        ## Projects
+        - Shop pipeline: every push runs 24 tests, builds one Docker image and deploys it, with a rollback in 40 seconds. github.com/sample/shop
+        - Shop monitoring: Prometheus alerts when over 5% of requests fail, with a runbook for each of 4 alerts. github.com/sample/monitoring
+        - uptime: a Python tool that replaced a 15 minute daily manual check. github.com/sample/uptime
+
+        ## Experience
+        ### Support Specialist, Example Co, 2022 to now
+        - Troubleshoot about 20 production issues a day within an agreed response time
+        - Wrote 12 knowledge base articles that cut repeated tickets by about 20%
+        - Automated a weekly report in Python, saving 3 hours a week
+        - Led first response in 5 major incidents and wrote the timeline for each
+        EOF
+        python3 cv_check.py --short
+      explain: "‏AWS فضلت ناقصة ومكتوبة إنها ناقصة. ده الصح: لو مشتغلتش بيها، متتكتبش."
+      expect: "‏0 things to fix، و not in your CV: aws."
+    - do: ‏HTML يتطبع PDF، وتأكد إنه بيتقرا.
+      cmd: |
+        cat > build.py <<'EOF'
+        import html, re
+        out = []
+        for l in open("cv.md").read().splitlines():
+            t = html.escape(l); t = re.sub(r"(github\.com/\S+)", r'<a href="https://\1">\1</a>', t)
+            for p, a, b in (("### ", "<h3>", "</h3>"), ("## ", "<h2>", "</h2>"), ("# ", "<h1>", "</h1>"), ("- ", "<li>", "</li>")):
+                if t.startswith(p): out.append(a + t[len(p):] + b); break
+            else: out.append(f"<p>{t}</p>" if t else "")
+        body = re.sub(r"((?:<li>.*</li>\n?)+)", r"<ul>\1</ul>", "\n".join(out))
+        open("cv.html", "w").write("<!doctype html><html lang=en><meta charset=utf-8><title>Sample-Person-DevOps-CV</title><style>@page{size:A4;margin:16mm}body{font:11pt/1.4 Arial,sans-serif;max-width:180mm;margin:auto}h1{margin:0}h2{font-size:12pt;border-bottom:1px solid;margin:10pt 0 4pt}h3{font-size:11pt;margin:4pt 0}p,ul{margin:2pt 0}a{color:inherit}</style>" + body)
+        EOF
+        python3 build.py; python3 -c "
+        import re,html; t=html.unescape(re.sub('<[^>]+>','',open('cv.html').read().split('</style>')[1])); print(*[l for l in t.splitlines() if l][:5], sep='\n')"
+      explain: "افتح cv.html في المتصفح، و Ctrl+P، و Save as PDF. اللي اتطبع هنا هو اللي البرنامج هيقراه: لو مترتب، تمام. ولو عندك pdftotext، جربه على الـ PDF نفسه."
+      expect: الاسم، والتواصل، و Summary بالترتيب.
+    - do: سجل تقديماتك.
+      cmd: |
+        cat > applied.csv <<'EOF'
+        date,company,role,match,cv_version,status,next
+        2026-12-23,Example Co,Junior DevOps,8 of 9,v3,sent,follow up on 2026-12-30
+        EOF
+        column -s, -t applied.csv
+      explain: "بعد 15 تقديم، الجدول بيقولك المشكلة فين: مفيش مكالمات = الـ CV. مكالمات ومفيش عروض = المقابلة."
+  verify: "ادي الـ CV لحد مش تقني 10 ثواني وخده. اسأله: أنا بشتغل إيه؟"
+  troubleshooting:
+    - p: "‏column: command not found"
+      s: "‏sudo apt install bsdextrautils، أو افتح الملف في Excel."
+  extra: "حط الـ CV في Repo **خاص**، و Tag لكل نسخة بعتها لشركة."
+  cleanup: "مفيش حاجة شغالة."
+mistakes:
+  - m: "‏\"Responsible for\"."
+    fix: "فعل ونتيجة ورقم."
+  - m: "كل اللي سمعت عنه في المهارات."
+    fix: "اللي تقدر تتسأل فيه 5 دقايق."
+  - m: "‏CV من 4 صفحات وصورة."
+    fix: "صفحة واحدة، واتنين بعد 10 سنين خبرة."
+  - m: "نفس النسخة لكل إعلان."
+    fix: "‏10 دقايق تعديل لكل واحد."
+summary:
+  - صفحة واحدة، والأهم فوق.
+  - فعل + إيه + بإيه + نتيجة.
+  - كلمات الإعلان، والصادق منها بس.
+  - جدول التقديمات بيقولك المشكلة فين.
+terms:
+  - { t: ATS, ar: "برنامج بيستقبل الـ CVs ويرتبها قبل الإنسان." }
+  - { t: Tailoring, ar: "تعديل الـ CV على إعلان محدد." }
+  - { t: Cover letter, ar: "رسالة قصيرة: ليه أنت وليه هنا." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: أنهي سطر أقوى؟
+    options: ["Cut deploy time from 30 to 6 minutes with GitHub Actions", Responsible for deployments, Helped the team, Hard working engineer]
+    explain: فعل وأداة ورقم.
+  - kind: tf
+    level: 1
+    ref: 2
+    q: كتابة كلمات الإعلان بلون أبيض فكرة كويسة.
+    answer: false
+    explain: بتتكشف، وبتخسرك المصداقية.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: الإعلان طالب Kubernetes وأنت قريت عنه بس.
+    options: [مكتبوش، وأذاكره وأقول إني بتعلمه, أكتبه خبير, أكتبه من غير مستوى, أكتبه أبيض]
+    explain: هتتسأل فيه.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: بتغير مجالك. إيه ييجي قبل الخبرة؟
+    options: [المشاريع, الهوايات, الصورة, المدرسة]
+    explain: هي أقرب دليل للوظيفة.
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: أنسب شكل للأنظمة الآلية؟
+    options: [عمود واحد ونص حقيقي, عمودين وجداول, صورة PNG, PDF ممسوح ضوئي]
+    explain: بيتقرا بالترتيب.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: ‏20 تقديم ومفيش ولا مكالمة.
+    options: [المشكلة غالبًا في الـ CV أو اختيار الوظايف, المقابلة, المرتب, Terraform]
+    explain: موصلتش لمرحلة المقابلة أصلًا.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: أحسن ترجمة لـ "كنت بعمل تصعيد"؟
+    options: [Coordinated incidents across teams, Sent emails, Made calls, Did escalation]
+    explain: بلغة المجال، وصحيحة.
+  - kind: order
+    level: 1
+    ref: 0
+    q: رتب الـ CV لحد بيغير مجاله.
+    items: [الاسم والتواصل, ملخص, مهارات, مشاريع, خبرة, تعليم]
+    explain: الأقرب للوظيفة فوق.
+exercise:
+  q: "حول 3 مهام من شغلك الحالي لإنجازات بالمعادلة، بأرقام تقدر تشرحها."
+  answer: |
+    1. ‏"رد على شات" ← Resolved about 20 customer issues a day on a booking platform, within the agreed response time.
+    2. ‏"كتابة ردود" ← Wrote a set of standard answers now used by the whole shift.
+    3. ‏"إبلاغ عن أعطال" ← Spotted and reported recurring login failures with evidence, which led to a fix.
+
+    لو الرقم تقريبي قول about، ولو مش عارفه خالص، من غير رقم أحسن من رقم مخترع.
+sources:
+  - { t: "Tech Interview Handbook: Resume", url: "https://www.techinterviewhandbook.org/resume/" }
+  - { t: "Harvard: Create a strong resume", url: "https://careerservices.fas.harvard.edu/resources/create-a-strong-resume/" }

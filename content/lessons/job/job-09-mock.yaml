@@ -1,0 +1,219 @@
+id: job-09
+title: "المقابلة التجريبية: اتدرب على الضغط"
+en: Mock interviews
+level: intermediate
+minutes: 25
+topics: [Mock Interviews]
+prereqs: [job-02]
+objectives:
+  - تعمل مقابلة تجريبية بشروط حقيقية
+  - تحكي قصة STAR في دقيقتين
+  - تقيم نفسك بجدول ثابت
+  - تتعامل مع التوتر والرفض
+simple: |
+  محدش بيتعلم السباحة من كتاب. المقابلة التجريبية هي حمام السباحة الصغير: تغلط، وتشرق، ومحدش بيخسر حاجة. وأول مقابلة حقيقية متبقاش أول مرة تتكلم فيها.
+why: |
+  الفرق بين اللي بيعرف واللي بيعرف يقول كبير. وأغلب الناس بتكتشفه جوه المقابلة نفسها، يعني متأخر.
+where: |
+  - أسبوعين قبل أي مقابلة.
+  - بعد أي رفض، على السؤال اللي وقفت فيه.
+example: |
+  حد عمل 6 مقابلات تجريبية مع زميله. في الأولى قال "يعني" 40 مرة وعدى الوقت. في السادسة بقى بيقف ثانية ويرتب. الأسئلة نفسها، والشخص اتغير.
+sections:
+  - h: ‏3 أنواع تدريب
+    diagram:
+      type: flow
+      title: من السهل للحقيقي
+      items:
+        - { t: "لوحدك", s: "صفحة المقابلات هنا، بصوت عالي، وتسجيل" }
+        - { t: "مع زميل", s: "كل واحد يسأل التاني 30 دقيقة" }
+        - { t: "حقيقية", s: "قدم على وظيفة مش هي حلمك الأول" }
+    md: |
+      ‏3 مرات في الأسبوع، ونص ساعة، أحسن من يوم كامل مرة واحدة.
+  - h: قصة STAR
+    md: |
+      - **Situation:** الموقف في جملتين.
+      - **Task:** المطلوب منك **أنت**.
+      - **Action:** عملت إيه بالترتيب. ده 60% من الوقت، و"أنا" مش "إحنا".
+      - **Result:** رقم، واتعلمت إيه.
+
+      حضّر 4 قصص تغطي أغلب الأسئلة: **عطل كبير**، و**خلاف مع زميل**، و**غلطة عملتها**، و**حاجة حسنتها من نفسك**.
+  - h: قيّم نفسك
+    diagram:
+      type: table
+      title: من 1 لـ 5 بعد كل مقابلة
+      head: [البند, "1", "5"]
+      rows:
+        - [التوضيح, قفزت للحل, سألت الأول]
+        - [الترتيب, كلام ملخبط, خطة وخطوات]
+        - [المعرفة, عموميات, أوامر وأمثلة]
+        - [الصدق, ألفت, قلت مش عارف وهوصل إزاي]
+        - [الوقت, عديت, خلصت وسبت مساحة]
+    md: اختار **أقل بند** واشتغل عليه بس في المقابلة الجاية.
+  - h: التوتر والرفض
+    md: |
+      - التوتر طبيعي. نفس بطيء 4 ثواني، وكوباية مية، وسؤال التوضيح بيكسبك وقت.
+      - اترفضت؟ ابعت شكر واسأل: "إيه أكتر حاجة أحسنها؟". قليل اللي بيرد، بس رد واحد بيساوي كتير.
+      - سجل كل سؤال وقفت فيه في نفس اليوم. دي أحسن خطة مذاكرة في الدنيا.
+      - تقديمات كتير ومقابلات قليلة وعرض واحد: ده الطبيعي، مش فشل.
+commands:
+  - c: "shuf -n"
+    ex: shuf -n 5 questions.txt
+    d: أسئلة عشوائية من ملفك.
+  - c: "read -t"
+    ex: "read -rst 90 -p 'speak, press Enter when done '"
+    d: عداد 90 ثانية للإجابة.
+lab:
+  title: مدربك في الـ Terminal
+  goal: "سكريبت بيسألك بالوقت، ويسجل تقييمك، ويقولك تشتغل على إيه المرة الجاية. ومعاه بنك الأسئلة اللي في التطبيق."
+  tools: [Python]
+  minutes: 40
+  steps:
+    - do: اكتب قصصك الأربعة الأول.
+      cmd: |
+        mkdir -p ~/job/mock && cd ~/job/mock
+        cat > stories.md <<'EOF'
+        # incident
+        S: payments stopped at 9 pm on a busy day
+        T: I was the only support person online and owned the first response
+        A: I checked the status page, compared failing and working accounts, found one gateway failing, called the provider with the evidence, and posted updates every 15 minutes
+        R: back in 40 minutes instead of hours, and my notes became the runbook
+        # mistake
+        S: I closed a ticket that was not solved
+        T: the customer came back angry
+        A: I apologised, solved it the same day, and added a check before closing
+        R: reopened tickets went down from 9 percent to 4 percent
+        EOF
+        cat > story_check.py <<'EOF'
+        import re
+        for s in open("stories.md").read().split("# ")[1:]:
+            name, body = s.split("\n", 1); p = dict(re.findall(r"^([STAR]): (.*)$", body, re.M)); w = {k: len(v.split()) for k, v in p.items()}; tips = []
+            if set(p) != set("STAR"): tips.append("missing " + ", ".join(set("STAR") - set(p)))
+            if w.get("A", 0) < sum(w.values()) * .4: tips.append("say more about what YOU did")
+            if not re.search(r"\d", p.get("R", "")): tips.append("add a number to the result")
+            if re.search(r"\bwe\b", p.get("A", ""), re.I): tips.append("say I, not we")
+            print(f"{name:10} {sum(w.values())} words  {'; '.join(tips) or 'good'}")
+        EOF
+        python3 story_check.py
+      explain: "دي قصص مثال. **بدلها بقصصك الحقيقية** وأرقامك الحقيقية، حتى لو تقريبية وقلت إنها تقريبية. متخترعش: المتابعة هتكشفها."
+      expect: "‏good، و say more لو جزء Action قصير."
+    - do: المدرب.
+      cmd: |
+        cat > coach.py <<'EOF'
+        import csv, datetime as d, os, random, sys, time
+        Q = ["Tell me about yourself in 90 seconds.", "A site is slow. What do you do?", "Explain what happens after git push in your project.", "Tell me about a mistake you made.", "Pod is in CrashLoopBackOff. Go.", "How do you keep secrets out of a repository?", "Tell me about a time you disagreed with someone.", "Why DevOps, and why now?", "How do you know your backup works?", "Do you have questions for us?"]
+        M = ["clarify", "order", "knowledge", "honesty", "time"]; auto = "--demo" in sys.argv; rnd = random.Random(1 if auto else None)
+        rows = []
+        for i, q in enumerate(rnd.sample(Q, 3), 1):
+            print(f"\n{i}. {q}"); t = time.time()
+            if not auto: input("   speak out loud, press Enter when you finish ")
+            sec = 85 if auto else time.time() - t; print(f"   {sec:.0f} seconds" + ("  too long, aim for 120" if sec > 150 else ""))
+            rows.append([rnd.randint(2, 5) if auto else int(input(f"   {m} 1 to 5: ") or 1) for m in M])
+        avg = [sum(c) / len(rows) for c in zip(*rows)]; new = not os.path.exists("log.csv")
+        with open("log.csv", "a", newline="") as f:
+            w = csv.writer(f); new and w.writerow(["date", *M]); w.writerow([d.date.today(), *(f"{a:.1f}" for a in avg)])
+        print("\n" + "\n".join(f"{m:10} {'#' * round(a * 2):10} {a:.1f}" for m, a in zip(M, avg)))
+        print("next time work only on:", M[avg.index(min(avg))])
+        EOF
+        python3 coach.py --demo; cat log.csv
+      explain: "‏--demo بيوريك الشكل بأرقام وهمية. امسح log.csv وشغله لوحدك من غيرها، وبصوت عالي فعلًا."
+      expect: "‏3 أسئلة، وجدول، وبند واحد تشتغل عليه."
+    - do: مقابلة مع زميل، ورقة واحدة.
+      cmd: |
+        rm -f log.csv
+        cat > partner.md <<'EOF'
+        # 30 minutes, then swap
+        0-2    hello, small talk, tell me about yourself
+        2-12   two technical questions, and one "why?" after each answer
+        12-20  a broken server or pod, shared screen, think out loud
+        20-25  one STAR story
+        25-30  their questions, then feedback: 2 things to keep, 1 thing to change
+        Rules: do not help for 60 seconds. do not laugh. write quotes, not opinions.
+        EOF
+        cat partner.md
+      explain: "السيرفر المكسور والـ Pods المكسورة من الدرسين اللي فاتوا جاهزين للجزء ده."
+    - do: افتح صفحة المقابلات في التطبيق.
+      explain: "من **المزيد** ثم **المقابلات**. اختار مقابلة سريعة، وجاوب بصوت عالي **قبل** ما تكشف الإجابة، وعلم على النقط اللي قلتها فعلًا. بعدها اعمل خطة التحضير بتاريخ المقابلة."
+      expect: "نتيجة لكل مجال، وخطة بالأيام."
+  verify: "‏3 مقابلات في أسبوع، وأقل بند في log.csv طلع."
+  troubleshooting:
+    - p: "‏EOFError"
+      s: "شغل coach.py بإيدك في الـ Terminal، مش من سكريبت."
+  extra: "سجل فيديو لنفسك مرة واحدة. مؤلم، وبيفرق."
+  cleanup: "مفيش حاجة شغالة."
+mistakes:
+  - m: "تتدرب في سرك."
+    fix: "صوت عالي وتسجيل."
+  - m: "‏\"إحنا عملنا\"."
+    fix: "‏\"أنا عملت\"."
+  - m: "تحسن 5 حاجات مرة واحدة."
+    fix: "أقل بند بس."
+summary:
+  - لوحدك، ومع زميل، وحقيقية.
+  - ‏4 قصص STAR بأرقام صادقة.
+  - بعد كل مرة بند واحد.
+  - الرفض بيديك خطة المذاكرة.
+terms:
+  - { t: STAR, ar: "موقف، ومطلوب، وفعل، ونتيجة." }
+  - { t: Behavioral question, ar: "\"احكي عن مرة...\"" }
+  - { t: Feedback, ar: "رأي محدد يساعدك تتحسن." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: أطول جزء في STAR؟
+    options: [Action, Situation, Task, Result]
+    explain: هو اللي بيبين شغلك.
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: أنهي نتيجة أقوى؟
+    options: ["التذاكر المتكررة قلت من 9% لـ 4%", الناس اتبسطت, كله تمام, عملت مجهود]
+    explain: رقم.
+  - kind: tf
+    level: 1
+    ref: 3
+    q: التوتر معناه إنك مش جاهز.
+    answer: false
+    explain: طبيعي، وبيقل بالتكرار.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: "\"احكي عن غلطة.\""
+    options: [غلطة حقيقية، وصلحتها إزاي، ومنعت التكرار, مبغلطش, غلطة زميلي, "أنا perfectionist"]
+    explain: بيقيسوا المسئولية.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: رفض من غير سبب.
+    options: [شكر وسؤال واحد عن اللي أحسنه, رسالة غضب, أسيب المجال, أقدم تاني في نفس اليوم]
+    explain: باب مفتوح.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: بعد المقابلة التجريبية تشتغل على؟
+    options: [أقل بند بس, كل البنود, أعلى بند, ولا حاجة]
+    explain: تركيز.
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: أحسن توزيع للتدريب؟
+    options: [نص ساعة 3 مرات في الأسبوع, يوم كامل في الشهر, ليلة المقابلة, قراية بس]
+    explain: التكرار المتباعد.
+  - kind: order
+    level: 1
+    ref: 1
+    q: رتب.
+    items: [Situation, Task, Action, Result]
+    explain: ‏STAR.
+exercise:
+  q: "اكتب إجابة \"كلمني عن نفسك\" في 90 ثانية: دلوقتي، وقبل كده، والجاي."
+  answer: |
+    **دلوقتي:** شغال دعم فني وبحل أعطال عملاء على أنظمة شغالة 24 ساعة، وبتعلم DevOps بمشاريع حقيقية.
+
+    **قبل كده:** سنين في التشخيص تحت ضغط، وكتابة حلول قللت المتكرر.
+
+    **الجاي:** بنيت تطبيق بـ Pipeline ومراقبة على GitHub، وعايز مكان أعمل فيه ده كل يوم. الوظيفة دي فيها كذا وكذا، وده بالظبط اللي بدور عليه.
+sources:
+  - { t: "MIT: Using the STAR method", url: "https://capd.mit.edu/resources/the-star-method-for-behavioral-interviews/" }
+  - { t: "Tech Interview Handbook: Behavioral", url: "https://www.techinterviewhandbook.org/behavioral-interview/" }
