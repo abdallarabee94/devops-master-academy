@@ -8,6 +8,7 @@ import { useStore } from '../../state/store';
 import { openLink } from '../../native/links';
 import { Btn, Card, Chip, CodeBlock, Empty, H, Icon, IconBtn, Rich, Row, Screen, T } from '../../ui/kit';
 import { useInputStyle } from '../../ui/lesson/NotesTab';
+import { Files } from '../../ui/Files';
 import { Photos } from '../../ui/Photos';
 import { tierName } from '../projects';
 
@@ -45,6 +46,7 @@ export default function ProjectScreen() {
         <TextInput accessibilityLabel={t('ملاحظات المشروع', 'Project notes')} multiline value={notes} onChangeText={setNotes} placeholder={t('عملت إيه، وإيه القرار الصعب اللي أخدته؟ هتحتاجها في المقابلة.', 'What did you build, and what was the hard decision?')} placeholderTextColor={c.sub} style={[st, { minHeight: 90, textAlignVertical: 'top' }]} />
         <Row><View style={{ flex: 1 }}><Btn small icon="save" title={t('احفظ', 'Save')} disabled={url === (row?.url ?? '') && notes === (row?.notes ?? '')} onPress={async () => { if (await save()) say(t('اتحفظ', 'Saved')); }} /></View>{row?.url ? <Btn small kind="soft" icon="open-outline" title={t('افتح', 'Open')} onPress={() => void openLink(row.url).catch(() => say(t('ما قدرتش أفتح اللينك', 'Could not open the link')))} /> : null}</Row>
         <Photos kind="project" refId={p.id} />
+        <Files kind="file:project" refId={p.id} />
       </Card>
       <H icon="ribbon">{t('التقييم', 'Assessment')}</H>
       {row?.done_at ? <Card style={{ borderColor: c.ok }}><Row><Icon n="checkmark-circle" color={c.ok} size={30} /><View style={{ flex: 1 }}><T w="b">{t(`المشروع في الـ Portfolio بتاعك: ${row.score}%`, `In your portfolio: ${row.score}%`)}</T><T size={13} color={c.sub}>{new Date(row.done_at).toLocaleDateString('en-GB')}</T></View></Row><Btn small kind="plain" title={t('افتحه تاني وعيد التقييم', 'Reopen and score again')} onPress={() => void act((r) => r.reopenProject(p.id))} /></Card>

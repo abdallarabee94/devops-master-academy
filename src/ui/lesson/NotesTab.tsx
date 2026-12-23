@@ -5,6 +5,7 @@ import type { Note } from '../../db/repo';
 import { useStore } from '../../state/store';
 import { confirm } from '../confirm';
 import { Btn, Card, Chip, Empty, IconBtn, Rich, Row, T } from '../kit';
+import { Files } from '../Files';
 import { Photos } from '../Photos';
 import { font } from '../theme';
 
@@ -56,6 +57,7 @@ export function NoteCard({ n, showLesson }: { n: Note; showLesson?: boolean }) {
       {showLesson && l ? <T size={12} color={c.sub}>{t(stageById.get(l.stage)!.ar, stageById.get(l.stage)!.en)} · {t(l.title, l.en)}</T> : null}
       {edit === null ? <Rich md={n.body} lines size={15} /> : <MarkInput accessibilityLabel={t('تعديل الملاحظة', 'Edit note')} value={edit} onChangeText={setEdit} />}
       <Photos kind="note" refId={String(n.id)} />
+      <Files kind="file:note" refId={String(n.id)} />
       <Row><T size={12} color={c.sub} style={{ flex: 1 }}>{new Date(n.updated_at).toLocaleDateString('en-GB')}</T>
         {edit === null ? <View style={{ flexDirection: 'row' }}><IconBtn size={20} n="create-outline" color={c.accent} label={t('عدّل', 'Edit')} onPress={() => setEdit(n.body)} /><IconBtn size={20} n="trash-outline" color={c.bad} label={t('امسح', 'Delete')} onPress={async () => { if (await confirm(t('تمسح الملاحظة؟', 'Delete this note?'), t('مش هترجع تاني.', 'This can not be undone.'), t('امسح', 'Delete'), t('لا', 'No'))) void act((r) => r.deleteNote(n.id)); }} /></View>
           : <Row><Btn small kind="plain" title={t('إلغاء', 'Cancel')} onPress={() => setEdit(null)} /><Btn small title={t('احفظ', 'Save')} disabled={!edit.trim()} onPress={async () => { if (await act((r) => r.updateNote(n.id, edit.trim()))) setEdit(null); }} /></Row>}

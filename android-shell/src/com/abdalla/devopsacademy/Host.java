@@ -19,6 +19,10 @@ final class Host {
         void remind(JSONArray list) throws Exception;
         boolean notifyAllowed();
         void askNotify(int id);
+        void view(String name, String mime, String base64) throws Exception;
+        void voice(int id);
+        void speak(int id, String text, float rate);
+        void hush();
     }
     private final String token;
     private final Db db;
@@ -54,6 +58,10 @@ final class Host {
             case "remind": phone.remind(a.getJSONArray(0)); return null;
             case "notifyAllowed": return phone.notifyAllowed();
             case "askNotify": phone.askNotify(a.getInt(0)); return null;
+            case "view": phone.view(a.getString(0), a.getString(1), a.getString(2)); return null;
+            case "voice": phone.voice(a.getInt(0)); return null;
+            case "speak": phone.speak(a.getInt(0), a.getString(1), (float) a.getDouble(2)); return null;
+            case "hush": phone.hush(); return null;
             default: throw new IllegalArgumentException("unknown call " + m);
         }
     }

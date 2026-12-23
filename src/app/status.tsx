@@ -5,7 +5,7 @@ import { Card, H, Icon, Row, Screen, T } from '../ui/kit';
 
 const next: [string, string][] = [
   ['ترجمة الدروس للإنجليزي', 'Lessons in English'],
-  ['DevOps AI Tutor والصوت: محتاجين خدمة خارجية وموافقتك', 'AI Tutor and voice: need an outside service and your approval'],
+  ['DevOps AI Tutor: اخترت تسيبه دلوقتي، ومحتاج خدمة خارجية', 'AI Tutor: left out for now by choice; it needs an outside service'],
   ['المزامنة بين الأجهزة: محتاجة حساب وخدمة سحابية وموافقتك', 'Sync between devices: needs a cloud service and your approval'],
 ];
 export default function Status() {
@@ -24,7 +24,8 @@ export default function Status() {
         <Yes x={t(`${interview.reduce((n, a) => n + a.items.length, 0)} سؤال مقابلات بإجابات نموذجية، ومقابلة تجريبية بتقيم نفسك فيها، وخطة تحضير`, 'Interview questions with model answers, a self-marked mock interview and a preparation plan')} />
         <Yes x={t('إدارة المحتوى: تضيف وتعدل دروس ومراحل ومشاريع وفيديوهات وأسئلة، وتراجعها قبل النشر، وتستوردها وتصدرها', 'Manage content: add and edit lessons, stages, projects, videos and questions, with review, import and export')} />
         <Yes x={t('نقاط وشارات وتحديات وشهادات إتمام، بتتحفظ PDF', 'Points, badges, challenges and certificates as PDF')} />
-        <Yes x={t('صور للملاحظات والـ Labs والمشاريع، وتصدير الملاحظات', 'Pictures for notes, labs and projects, and notes export')} />
+        <Yes x={t('صور للملاحظات والـ Labs والمشاريع، وملفات للملاحظات والمشاريع، وتصدير الملاحظات', 'Pictures for notes, labs and projects, files for notes and projects, and notes export')} />
+        <Yes x={t('تسمع الدرس بصوت جهازك، لو عليه صوت عربي', 'Listen to a lesson with your device\'s own voice, where it has an Arabic one')} />
         <Yes x={t('نسخة ويب للاب توب بقايمة جانبية واختصارات كيبورد', 'A laptop version in the browser, with a side menu and keyboard shortcuts')} />
         <Yes x={t('كله من غير إنترنت، ما عدا الفيديوهات والروابط الخارجية', 'All offline, except videos and outside links')} />
       </Card>

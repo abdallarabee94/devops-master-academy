@@ -15,6 +15,7 @@ import android.os.Bundle;
 import android.os.Message;
 import android.print.PrintAttributes;
 import android.print.PrintManager;
+import android.util.Base64;
 import android.view.View;
 import android.view.Window;
 import android.view.WindowManager;
@@ -52,6 +53,7 @@ public final class MainActivity extends Activity implements Host.Phone {
     private WebView paper;         // kept while Android prints it
     private int asking;            // the page's request for the notification permission
     private WebChromeClient.CustomViewCallback videoDone;
+    private Speaker speaker;       // the phone's reading voice, made when it is first asked for
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -125,9 +127,14 @@ public final class MainActivity extends Activity implements Host.Phone {
         @Override public boolean onShowFileChooser(WebView v, ValueCallback<Uri[]> done, FileChooserParams p) {
             if (image != null) image.onReceiveValue(null);
             image = done;
-            try { startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*"), IMAGE); }
+            try { startActivityForResult(new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType(kind(p)), IMAGE); }
             catch (ActivityNotFoundException e) { image = null; return false; }
             return true;
+        }
+        /** Pictures where the page asks for pictures, any file where it doesn't. */
+        private String kind(FileChooserParams p) {
+            String[] a = p == null ? null : p.getAcceptTypes();
+            return a != null && a.length > 0 && a[0] != null && a[0].startsWith("image/") ? "image/*" : "*/*";
         }
         @Override public void onShowCustomView(View v, CustomViewCallback c) {
             if (video != null) { c.onCustomViewHidden(); return; }
@@ -195,18 +202,31 @@ public final class MainActivity extends Activity implements Host.Phone {
         } });
     }
 
-    @Override public void share(String name, String mime, String text) throws IOException {
+    /** Puts one file where the other app can read it, and removes the one before. */
+    private File lend(String name, byte[] data) throws IOException {
         File dir = ShareProvider.dir(this);
         File[] old = dir.listFiles();
         if (old != null) for (File f : old) f.delete();
         dir.mkdirs();
         File f = new File(dir, new File(name).getName());
         OutputStream o = new FileOutputStream(f);
-        try { o.write(text.getBytes(StandardCharsets.UTF_8)); } finally { o.close(); }
-        Uri u = ShareProvider.uri(f);
+        try { o.write(data); } finally { o.close(); }
+        return f;
+    }
+    /** Opens a file the learner attached, or offers to send it when no app here can show it. */
+    @Override public void view(String name, String mime, String base64) throws IOException {
+        Uri u = ShareProvider.uri(lend(name, Base64.decode(base64, Base64.DEFAULT)));
+        try { startActivity(new Intent(Intent.ACTION_VIEW).setDataAndType(u, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)); }
+        catch (ActivityNotFoundException e) { send(u, name, mime); }
+    }
+    @Override public void share(String name, String mime, String text) throws IOException {
+        File f = lend(name, text.getBytes(StandardCharsets.UTF_8));
+        send(ShareProvider.uri(f), f.getName(), mime);
+    }
+    private void send(Uri u, String name, String mime) {
         Intent i = new Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        i.setClipData(ClipData.newRawUri(f.getName(), u));
-        startActivity(Intent.createChooser(i, f.getName()));
+        i.setClipData(ClipData.newRawUri(name, u));
+        startActivity(Intent.createChooser(i, name));
     }
 
     @Override public void save(final int id, final String name, final String mime, final String text) {
@@ -300,9 +320,19 @@ public final class MainActivity extends Activity implements Host.Phone {
         reply(id, notifyAllowed(), null);
     }
 
+    // ---- reading a lesson aloud
+    private synchronized Speaker speaker() {
+        if (speaker == null) speaker = new Speaker(getApplicationContext(), new Speaker.Answer() { @Override public void answer(int id, Object v, String e) { reply(id, v, e); } });
+        return speaker;
+    }
+    @Override public void voice(int id) { speaker().voice(id); }
+    @Override public void speak(int id, String text, float rate) { speaker().speak(id, text, rate); }
+    @Override public synchronized void hush() { if (speaker != null) speaker.hush(); }
+
     // ---- the app's life
+    @Override protected void onStop() { super.onStop(); hush(); }
     @Override protected void onSaveInstanceState(Bundle b) { super.onSaveInstanceState(b); b.putString("at", web.getUrl()); }
     @Override protected void onPause() { super.onPause(); web.onPause(); }
     @Override protected void onResume() { super.onResume(); web.onResume(); }
-    @Override protected void onDestroy() { closeVideo(); root.removeAllViews(); web.destroy(); super.onDestroy(); }
+    @Override protected void onDestroy() { synchronized (this) { if (speaker != null) speaker.close(); speaker = null; } closeVideo(); root.removeAllViews(); web.destroy(); super.onDestroy(); }
 }

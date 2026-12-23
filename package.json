@@ -1,6 +1,6 @@
 {
   "name": "devops-master-academy",
-  "version": "1.12.0",
+  "version": "1.13.0",
   "main": "expo-router/entry",
   "dependencies": {
     "@expo-google-fonts/cairo": "^0.4.2",

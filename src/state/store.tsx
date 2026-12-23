@@ -11,7 +11,7 @@ import { accents, makeTheme, type AccentId, type Theme } from '../ui/theme';
 
 type Mode = 'system' | 'light' | 'dark';
 export interface Prefs { mode: Mode; lang: 'ar' | 'en'; accent: AccentId; scale: number; passMark: number; dailyMinutes: number; videoRequired: boolean; welcomed: boolean;
-  /** Weekly days off, 0 is Sunday. */ restDays: number[]; name: string; remind: { on: boolean; time: string; lesson: boolean; review: boolean; weekly: boolean } }
+  /** Weekly days off, 0 is Sunday. */ restDays: number[]; name: string; remind: { on: boolean; time: string; lesson: boolean; review: boolean; weekly: boolean; open?: boolean } }
 interface Store {
   snap: Snapshot; repo: Repo; prefs: Prefs; theme: Theme; rules: Rules; ctx: Ctx;
   placement: Record<string, AreaResult>;
@@ -32,7 +32,7 @@ export function PreviewStore({ children }: { children: ReactNode }) {
 }
 
 const num = (v: string | undefined, d: number, min: number, max: number) => { const n = Number(v); return v !== undefined && Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d; };
-const remindOff: Prefs['remind'] = { on: false, time: '20:00', lesson: true, review: true, weekly: true };
+const remindOff: Prefs['remind'] = { on: false, time: '20:00', lesson: true, review: true, weekly: true, open: true };
 function json<T>(v: string | undefined, d: T, ok: (x: unknown) => boolean): T { try { const x = JSON.parse(v ?? '') as T; return ok(x) ? x : d; } catch { return d; } }
 function readPrefs(s: Record<string, string>): Prefs {
   return {

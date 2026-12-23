@@ -17,7 +17,7 @@ export interface StudyDay { day: string; seconds: number; parts: number; reviews
 export interface OwnCard { id: number; lesson_id: string | null; front: string; back: string; created_at: number; updated_at: number }
 export interface CardState { card_id: string; step: number; due: string | null; first_day: string | null; hard: number; seen: number; lapses: number; last_at: number | null }
 export interface ProjectRow { project_id: string; started_at: number; done_at: number | null; url: string; notes: string; score: number | null }
-export interface PhotoRef { id: number; kind: 'note' | 'lab' | 'project'; ref_id: string; created_at: number }
+export interface PhotoRef { id: number; kind: 'note' | 'lab' | 'project' | 'file:note' | 'file:project'; ref_id: string; created_at: number; /** The start of a file's data, which holds its name and size. */ head: string | null }
 export interface UserContent { id: string; kind: 'lesson' | 'stage' | 'project'; json: string; updated_at: number }
 
 export const dayKey = (d: Date) =>
@@ -50,7 +50,7 @@ export class Repo {
       projects: new Map((await a<ProjectRow>('projects')).map((r) => [r.project_id, r])),
       projectSteps: groupSteps((await a<{ project_id: string; step: number }>('project_steps')).map((r) => ({ lesson_id: r.project_id, step: r.step }))),
       // The pictures themselves are read only when they are on screen.
-      photos: await this.db.all<PhotoRef>('SELECT id, kind, ref_id, created_at FROM photos ORDER BY id'),
+      photos: await this.db.all<PhotoRef>("SELECT id, kind, ref_id, created_at, CASE WHEN kind LIKE 'file:%' THEN substr(data, 1, 1500) END AS head FROM photos ORDER BY id"),
       userContent: await a<UserContent>('user_content', 'ORDER BY id'),
     };
   }
@@ -115,7 +115,7 @@ export class Repo {
   }
   updateNote(id: number, body: string) { return this.db.run('UPDATE notes SET body = ?, updated_at = ? WHERE id = ?', body, this.now(), id); }
   deleteNote(id: number) {
-    return this.db.tx(async (t) => { await t.run('DELETE FROM notes WHERE id = ?', id); await t.run("DELETE FROM photos WHERE kind = 'note' AND ref_id = ?", String(id)); });
+    return this.db.tx(async (t) => { await t.run('DELETE FROM notes WHERE id = ?', id); await t.run("DELETE FROM photos WHERE kind IN ('note', 'file:note') AND ref_id = ?", String(id)); });
   }
   toggleFavorite(kind: Fav['kind'], ref: string, on: boolean) {
     return on

@@ -11,7 +11,7 @@ export default function RemindersScreen() {
   const title = t('التذكيرات', 'Reminders');
   if (!canNotify) return <Screen title={title}><Empty icon="notifications-off" title={t('التذكيرات في نسخة الـ APK بس', 'Reminders need the APK')} body={t('سطب ملف الـ APK على الموبايل وهتلاقيها شغالة هنا. Expo Go والمتصفح مش بيدعموها بشكل يعتمد عليه.', 'Install the APK and they work here. Expo Go and the browser can not do them reliably.')} /></Screen>;
   const set = (x: Partial<typeof r>) => void setPref('remind', { ...r, ...x });
-  const Switch = ({ k, name, sub }: { k: 'lesson' | 'review' | 'weekly'; name: string; sub: string }) => <Pressable accessibilityRole="switch" aria-checked={r[k]} disabled={!r.on} onPress={() => set({ [k]: !r[k] })} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 50, opacity: r.on ? 1 : 0.5 }}><T style={{ flex: 1 }}>{name}{'\n'}<T size={12} color={c.sub}>{sub}</T></T><Icon n={r[k] ? 'toggle' : 'toggle-outline'} size={36} color={r[k] ? c.accent : c.sub} /></Pressable>;
+  const Switch = ({ k, name, sub }: { k: 'lesson' | 'review' | 'weekly' | 'open'; name: string; sub: string }) => { const v = r[k] !== false; return <Pressable accessibilityRole="switch" aria-checked={v} disabled={!r.on} onPress={() => set({ [k]: !v })} style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 50, opacity: r.on ? 1 : 0.5 }}><T style={{ flex: 1 }}>{name}{'\n'}<T size={12} color={c.sub}>{sub}</T></T><Icon n={v ? 'toggle' : 'toggle-outline'} size={36} color={v ? c.accent : c.sub} /></Pressable>; };
   const [h, m] = r.time.split(':').map(Number);
   const step = (dh: number, dm: number) => { const x = (h * 60 + m + dh * 60 + dm + 1440) % 1440; set({ time: `${String(Math.floor(x / 60)).padStart(2, '0')}:${String(x % 60).padStart(2, '0')}` }); };
   const clock = `${h % 12 || 12}:${String(m).padStart(2, '0')} ${h < 12 ? t('ص', 'AM') : t('م', 'PM')}`;
@@ -34,6 +34,7 @@ export default function RemindersScreen() {
       <Card>
         <Switch k="lesson" name={t('درس اليوم', 'Lesson of the day')} sub={t('بيقولك اسم الدرس اللي في خطتك', 'Names the lesson in your plan')} />
         <Switch k="review" name={t('المراجعة', 'Review')} sub={t('عدد البطاقات اللي ميعادها جه', 'How many cards are due')} />
+        <Switch k="open" name={t('الامتحانات والمشاريع', 'Exams and projects')} sub={t('امتحان مرحلة خلصتها، ومشروع بدأته وماكملتوش', 'An exam that is ready and a project you left open')} />
         <Switch k="weekly" name={t('تقرير يوم الجمعة', 'Friday report')} sub={t('بيفتح تقدمك في الأسبوع', 'Opens your week')} />
       </Card>
       <T size={13} color={c.sub}>{t('مفيش تذكير في أيام الراحة، ولا لو وصلت لهدفك. التذكير ممكن يتأخر كام دقيقة لو الموبايل في وضع توفير البطارية.', 'No reminder on days off or once you reach your goal. Battery saving can delay one by a few minutes.')}</T>

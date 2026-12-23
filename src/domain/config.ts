@@ -15,3 +15,5 @@ export const readinessWeights = { skills: 0.5, projects: 0.3, exams: 0.2 };
 export const placementLevels = { known: 1, partial: 0.6 };
 /** A day counts for the streak after this much study, or after finishing any lesson part. */
 export const streakSeconds = 300;
+/** The largest file kept with a note or a project. Backups carry these files, so they stay small. */
+export const maxFile = 3_000_000;
