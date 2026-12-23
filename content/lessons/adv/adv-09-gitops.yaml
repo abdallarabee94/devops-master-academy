@@ -1,0 +1,259 @@
+id: adv-09
+title: "GitOps: ‏Git هو الحقيقة"
+en: GitOps
+level: advanced
+minutes: 30
+topics: [GitOps]
+prereqs: [k8s-13, cicd-09]
+objectives:
+  - تفهم مبادئ GitOps الأربعة
+  - تفرق بين Push و Pull
+  - تعمل Agent صغير بإيدك وتفهم هو بيعمل إيه
+  - ترجع وتنقل إصدار بـ commit
+simple: |
+  التكييف: بتحدد 22 درجة، وهو بيقيس ويصلح لوحده. مبتقولوش "اشتغل 5 دقايق". في GitOps، ‏Git هو الريموت: بتكتب الشكل المطلوب، وبرنامج جوه الـ Cluster بيفضل يطابق.
+why: |
+  "مين غير عدد النسخ امبارح؟ وليه الإنتاج مختلف عن الملف؟" مع GitOps كل تغيير commit ليه اسم وسبب، وأي تغيير من بره بيترجع، والـ Cluster كله ينفع يتبني من الـ Repo.
+where: |
+  - ‏Kubernetes بالذات.
+  - فرق كتير على Clusters كتير.
+  - شركات محتاجة سجل لكل تغيير.
+example: |
+  حد مسح Namespace بالغلط الساعة 3 العصر. الـ Agent رجع كل حاجة في دقيقة من Git. من غيره كان هيبقى يوم كامل بيدوروا على ملفات عند الناس.
+sections:
+  - h: ‏4 مبادئ
+    md: |
+      1. **Declarative:** بتوصف الشكل، مش الخطوات.
+      2. **Versioned:** في Git، وكل نسخة محفوظة.
+      3. **Pulled:** الـ Agent بيسحب لوحده.
+      4. **Reconciled:** بيطابق على طول، مش وقت النشر بس.
+  - h: ‏Push ولا Pull
+    diagram:
+      type: table
+      title: مين بيكلم مين
+      head: [المقارنة, Push من الـ CI, Pull بـ GitOps]
+      rows:
+        - [مفتاح الـ Cluster, في الـ CI, جوه الـ Cluster ومبيخرجش]
+        - [تغيير باليد, محدش بيلاحظ, بيترجع]
+        - [الـ Cluster وقع, تعيد كل Pipeline, يقرا الـ Repo]
+        - [مين نشر إيه, سجلات الـ CI, git log]
+    md: |
+      ‏CI لسه موجود: بيبني ويختبر ويرفع الصورة، وآخر خطوة عنده commit برقم الصورة الجديد في Repo الإعدادات. **مبيلمسش الـ Cluster.**
+  - h: شكل الـ Repo
+    diagram:
+      type: flow
+      title: من الكود للإنتاج
+      items:
+        - { t: "Repo التطبيق", s: "كود واختبارات و Dockerfile" }
+        - { t: "CI", s: "صورة بـ tag ثابت" }
+        - { t: "Repo الإعدادات", s: "PR بيغير الـ tag" }
+        - { t: "Agent في الـ Cluster", s: "يسحب ويطبق ويراقب" }
+    md: |
+      اتنين منفصلين، عشان تغيير الإعدادات مايشغلش بناء الكود، والصلاحيات تختلف. والبيئات **فولدرات** (`envs/dev` و `envs/prod`) مش Branches: الـ Branches بتبعد عن بعض، والمقارنة بتبقى عذاب.
+  - h: اللي بيوجع
+    md: |
+      - **Secrets:** ممنوع تتحط زي ما هي. ‏SOPS أو Sealed Secrets أو External Secrets.
+      - **الطوارئ:** لو صلحت باليد هيترجع. وقف المزامنة، صلح، واعمل commit بنفس التصليح، ورجعها.
+      - **HPA:** شيل `replicas` من الملف، وإلا الاتنين هيتخانقوا.
+      - ‏**Prune** (مسح اللي اتشال من Git) قوي وخطر: جربه الأول على dev.
+commands:
+  - c: kubectl diff
+    ex: kubectl diff -k envs/prod
+    d: الفرق بين الملف والحقيقة. بيخرج بـ 1 لو فيه فرق.
+  - c: kubectl apply -k
+    ex: kubectl apply -k envs/dev
+    d: يبني بـ Kustomize ويطبق.
+  - c: git revert
+    ex: git revert --no-edit HEAD
+    d: الرجوع في GitOps. ‏commit جديد، مش مسح تاريخ.
+  - c: kubectl kustomize
+    ex: kubectl kustomize envs/prod
+    d: يوريك النتيجة النهائية قبل ما تطبق.
+lab:
+  title: اكتب GitOps agent في 25 سطر
+  goal: "هتعمل Repo إعدادات وبيئتين، وسكريبت بيطابق كل 3 ثواني، وتحاول تكسره باليد."
+  tools: [Docker, Kind, kubectl, Git]
+  needs: [k8s-01]
+  minutes: 40
+  steps:
+    - do: ‏Repo الإعدادات. ‏base مشترك، وكل بيئة بتغير اللي يخصها.
+      cmd: |
+        mkdir -p ~/adv/gitops && cd ~/adv/gitops
+        git init -q --bare -b main server.git && git clone -q server.git config 2>/dev/null; cd config
+        git config user.name lab; git config user.email lab@example.com
+        mkdir -p base envs/dev envs/prod
+        cat > base/web.yaml <<'EOF'
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata: { name: web }
+        spec:
+          selector: { matchLabels: { app: web } }
+          template:
+            metadata: { labels: { app: web } }
+            spec: { containers: [{ name: web, image: nginx, ports: [{ containerPort: 80 }] }] }
+        ---
+        apiVersion: v1
+        kind: Service
+        metadata: { name: web }
+        spec: { selector: { app: web }, ports: [{ port: 80 }] }
+        EOF
+        echo 'resources: [web.yaml]' > base/kustomization.yaml
+        for e in dev prod; do
+        cat > envs/$e/kustomization.yaml <<EOF
+        namespace: shop-$e
+        resources: [../../base]
+        labels: [{ pairs: { managed-by: gitops-agent } }]
+        replicas: [{ name: web, count: $([ $e = prod ] && echo 3 || echo 1) }]
+        images: [{ name: nginx, newTag: 1.29-alpine }]
+        EOF
+        done
+        git add -A && git commit -qm "web in dev and prod" && git push -q origin main
+        kubectl kustomize envs/prod | grep -E "namespace|replicas|image:"
+      explain: "‏server.git بيمثل GitHub. والفولدر config هو نسختك أنت."
+      expect: "‏shop-prod و replicas: 3 و nginx:1.29-alpine"
+    - do: ‏الـ Agent.
+      cmd: |
+        cd ~/adv/gitops
+        cat > agent.sh <<'EOF'
+        #!/bin/bash
+        # pulls the config repo and makes the cluster match it, forever
+        cd "$(dirname "$0")"; [ -d agent-copy ] || git clone -q server.git agent-copy; cd agent-copy
+        last=""
+        while true; do
+          git pull -q; rev=$(git rev-parse --short HEAD)
+          for env in dev prod; do
+            kubectl get ns shop-$env >/dev/null 2>&1 || kubectl create ns shop-$env >/dev/null
+            if [ "$rev" != "$last" ] || ! kubectl diff -k envs/$env >/dev/null 2>&1; then
+              [ "$rev" = "$last" ] && why="DRIFT, someone changed it by hand" || why="new commit"
+              kubectl apply -k envs/$env --prune -l managed-by=gitops-agent --prune-allowlist=core/v1/Service --prune-allowlist=apps/v1/Deployment -n shop-$env 2>/dev/null | grep -v unchanged | sed "s|^|$(date +%T) [$env $rev] $why: |"
+            fi
+          done
+          last=$rev; sleep 3
+        done
+        EOF
+        chmod +x agent.sh; ./agent.sh > agent.log 2>&1 & 
+        sleep 12; cat ~/adv/gitops/agent.log
+        kubectl get deploy -A -l managed-by=gitops-agent
+      explain: "‏kubectl diff هو القلب: لو مفيش commit جديد ولا فرق، ميعملش حاجة. ومن غير ما تدي أي حد مفتاح الـ Cluster، الـ Agent شغال من جوه (هنا من جهازك)."
+      expect: "‏created لأربع حاجات، و web في shop-dev و shop-prod."
+    - do: اعمل تغيير باليد، زي اللي بيحصل الساعة 3 بالليل.
+      cmd: |
+        cd ~/adv/gitops
+        kubectl scale deploy web -n shop-prod --replicas=1; kubectl delete svc web -n shop-prod
+        sleep 9; tail -3 agent.log
+        kubectl get deploy,svc -n shop-prod -o name; kubectl get deploy web -n shop-prod -o jsonpath='{.spec.replicas}{" replicas\n"}'
+      explain: "رجع لوحده، ومكتوب في السجل إنه Drift مش commit. ده برضه أمان: اللي دخل الـ Cluster وغير حاجة، تغييره بيتمسح ويتعرف."
+      expect: ‏DRIFT، و 3 replicas، والـ Service رجعت.
+    - do: "إصدار جديد: ‏dev الأول، وبعده prod."
+      cmd: |
+        cd ~/adv/gitops/config
+        up() { sed -i "s/newTag: .*/newTag: $2 }]/" envs/$1/kustomization.yaml; git commit -qam "$1: nginx $2"; git push -q; }
+        up dev 1.30-alpine; sleep 7
+        show() { for e in dev prod; do echo "$e $(kubectl get deploy web -n shop-$e -o jsonpath='{.spec.template.spec.containers[0].image}')"; done; }
+        show; echo "--- dev looks good, promote"
+        up prod 1.30-alpine; sleep 7; show
+      explain: "النقل بين البيئات = commit بيغير سطر واحد. في الحقيقة ده PR، وحد بيوافق عليه، والموافقة نفسها بقت سجل."
+      expect: "‏dev على 1.30 و prod على 1.29، وبعدها الاتنين 1.30."
+    - do: رجوع، ومراجعة التاريخ.
+      cmd: |
+        cd ~/adv/gitops/config
+        git revert --no-edit HEAD >/dev/null && git push -q; sleep 7
+        kubectl get deploy web -n shop-prod -o jsonpath='{.spec.template.spec.containers[0].image}{"\n"}'
+        git log --format='%h %an: %s'
+      explain: "محدش كتب kubectl. و git log بقى سجل الإنتاج: إيه ومين وإمتى وليه."
+      expect: "‏1.29-alpine، والـ Revert في التاريخ."
+    - do: شيل حاجة من Git.
+      cmd: |
+        cd ~/adv/gitops/config
+        sed -i '/^---/,$d' base/web.yaml && git commit -qam "remove the service" && git push -q; sleep 8
+        kubectl get svc -n shop-dev; tail -2 ../agent.log
+      explain: "ده الـ Prune. من غيره الحاجات القديمة بتفضل شغالة وبتتنسي. ومعاه، سطر اتمسح بالغلط = خدمة اتمسحت. عشان كده الـ PR والمراجعة مش رفاهية."
+      expect: "‏No resources found، و pruned في السجل مرتين."
+  verify: "امسح الـ Namespace ‏shop-dev كله، واحسب الـ Agent رجعه في كام ثانية."
+  troubleshooting:
+    - p: "‏agent.log فاضي."
+      s: "شغل ./agent.sh من غير & وشوف الخطأ. غالبًا kubectl مش واصل للـ Cluster."
+    - p: "‏ImagePullBackOff"
+      s: "‏tag غلط. صلحه بـ commit، مش بـ kubectl edit."
+  extra: "خلي الـ Agent يرفض أي commit مش متوقع: ‏git verify-commit قبل ما يطبق."
+  cleanup: "kill %1; kubectl delete ns shop-dev shop-prod"
+mistakes:
+  - m: "‏kubectl edit في الإنتاج \"مؤقتًا\"."
+    fix: "‏commit. هيترجع كده كده."
+  - m: "‏Branch لكل بيئة."
+    fix: "فولدر لكل بيئة."
+  - m: "صورة بـ tag ‏latest."
+    fix: "‏tag ثابت، عشان الـ commit يعني حاجة واحدة."
+  - m: "‏Secret عادي في الـ Repo."
+    fix: "‏SOPS أو Sealed أو External Secrets."
+summary:
+  - اللي في Git هو الحقيقة، والباقي بيتطابق عليه.
+  - ‏Pull أأمن من Push.
+  - النشر والنقل والرجوع كلهم commits.
+  - ‏Prune قوي، فالمراجعة لازمة.
+terms:
+  - { t: GitOps, ar: "إدارة التشغيل من Git ومطابقة مستمرة." }
+  - { t: Reconciliation, ar: "قارن وصلح، في لفة مبتقفش." }
+  - { t: Drift, ar: "الحقيقة بقت غير المكتوب." }
+  - { t: Prune, ar: "مسح اللي اتشال من Git." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: مصدر الحقيقة في GitOps؟
+    options: [Git, الـ Cluster, جهاز المهندس, سجلات الـ CI]
+    explain: ولو اختلفوا، ‏Git يكسب.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: ليه Pull أأمن؟
+    options: [مفاتيح الـ Cluster مبتخرجش بره, أسرع, أرخص, مفيش Git]
+    explain: ‏CI اتخترق؟ مفيش مفتاح إنتاج يتسرق.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: حادثة، وصلحت بـ kubectl scale، وبعد دقيقة رجع زي الأول.
+    options: [أغيره في Git, أكرر الأمر, أمسح الـ Agent, أعيد التشغيل]
+    explain: الـ Agent بيعمل شغله.
+  - kind: command
+    level: 2
+    ref: 2
+    q: "أمر Git يرجع آخر commit بـ commit جديد (من غير فتح محرر)."
+    accept: ["git revert --no-edit HEAD", "git revert HEAD --no-edit", "git revert HEAD"]
+    explain: التاريخ بيفضل كامل.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: الـ CI في GitOps بيخلص بإيه؟
+    options: [commit بالـ tag الجديد في Repo الإعدادات, kubectl apply, SSH, إيميل]
+    explain: والـ Agent يكمل.
+  - kind: tf
+    level: 1
+    ref: 3
+    q: ينفع Kubernetes Secret عادي في Repo خاص لأنه base64.
+    answer: false
+    explain: ‏base64 مش تشفير.
+  - kind: scenario
+    level: 3
+    ref: 3
+    q: عندك HPA، وكل كام دقيقة عدد النسخ بينط من 8 لـ 2 ويرجع.
+    options: [replicas مكتوبة في Git, الـ HPA خربان, الجهاز ضعيف, مشكلة شبكة]
+    explain: شيلها من الملف وسيب HPA يقرر.
+  - kind: order
+    level: 2
+    ref: 2
+    q: رتب إصدار جديد.
+    items: [merge للكود, CI يبني صورة ويختبرها, commit بالـ tag في dev, تجربة على dev, PR لـ prod وموافقة]
+    explain: الـ Agent بيطبق بعد كل commit.
+exercise:
+  q: "الفريق لسه بينشر بـ kubectl من جهاز كل واحد. اكتب خطة نقل لـ GitOps من غير ما توقف الشغل."
+  answer: |
+    1. صدّر الموجود فعلًا (`kubectl get ... -o yaml`) ونضفه في Repo، بيئة dev الأول.
+    2. شغل المقارنة بس (`kubectl diff`)، وصلح الملفات لحد ما الفرق يبقى صفر.
+    3. شغل المزامنة على dev من غير Prune، أسبوعين.
+    4. ‏staging وبعده prod، خدمة خدمة.
+    5. اسحب صلاحية الكتابة من الناس على prod، وسيب حساب طوارئ متسجل.
+    6. آخر حاجة: ‏Prune.
+sources:
+  - { t: "OpenGitOps principles", url: "https://opengitops.dev/" }
+  - { t: "Kustomize", url: "https://kubectl.docs.kubernetes.io/references/kustomize/" }

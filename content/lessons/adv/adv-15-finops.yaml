@@ -1,0 +1,239 @@
+id: adv-15
+title: "تكلفة الـ Cloud: ‏FinOps بالأرقام"
+en: Cloud cost optimization
+level: advanced
+minutes: 30
+topics: [Cloud Cost Optimization]
+prereqs: [cloud-03, adv-07]
+objectives:
+  - تقرا فاتورة وتلاقي الكبير فيها
+  - تلاقي المهدر وتشيله بأمان
+  - تختار بين On-demand والالتزام و Spot
+  - تعمل إنذار قبل المفاجأة
+simple: |
+  فاتورة الكهربا: مش بتطفي كل حاجة وتقعد في الضلمة. بتدور على التكييف الشغال في أوضة فاضية. ‏FinOps كده: ندفع في اللي بيفيد، ونطفي الباقي.
+why: |
+  في الـ Cloud أي مهندس يقدر يصرف بضغطة زرار، والفاتورة بتيجي بعد شهر لحد تاني خالص. التوفير مهارة بتبان بالأرقام في الـ CV.
+where: |
+  - أي شركة على AWS أو Azure.
+  - قبل كل تصميم، وبعد كل نشر كبير.
+example: |
+  فاتورة 18 ألف دولار. ‏3 أيام شغل: بيئات التجربة بتتقفل بالليل، و Snapshots من 3 سنين اتمسحت، و Savings Plan على الثابت. بقت 11 ألف، ومحدش لاحظ حاجة.
+sections:
+  - h: اللفة
+    diagram:
+      type: flow
+      title: ‏3 خطوات بتتكرر
+      items:
+        - { t: "Inform", s: "مين بيصرف إيه؟ Tags وتقارير" }
+        - { t: "Optimize", s: "شيل المهدر، وظبط المقاس، والتزم" }
+        - { t: "Operate", s: "حدود وإنذارات ومراجعة شهرية" }
+    md: |
+      أهم رقم مش الإجمالي، الأهم **تكلفة الوحدة**: دولار لكل 1000 طلب أو لكل عميل. لو الفاتورة زادت 20% والعملاء 50%، أنت أحسن مش أوحش.
+  - h: الفلوس بتضيع فين
+    md: |
+      1. أجهزة شغالة بالليل والويك إند من غير لازمة: ‏**65%** من ساعات الأسبوع بره وقت الشغل.
+      2. مقاس أكبر من اللازم: ‏CPU ‏5%.
+      3. حاجات يتيمة: أقراص و IPs و Load Balancers مالهاش صاحب.
+      4. نقل بيانات: للنت، وبين Zones، و NAT Gateway.
+      5. سجلات من غير مدة انتهاء.
+  - h: طرق الدفع
+    diagram:
+      type: table
+      title: مش كل حمل زي التاني
+      head: [الطريقة, الخصم التقريبي, مناسبة لـ]
+      rows:
+        - [On-demand, صفر, متغير ومش معروف]
+        - [Savings Plan أو Reservation, من 30% لـ 70%, الحد الأدنى اللي شغال دايمًا]
+        - [Spot, لحد 90%, شغل بيستحمل ينقطع]
+    md: |
+      التزم بـ **الحد الأدنى** مش المتوسط، وابدأ بسنة من غير مقدم. و Spot بيتسحب بإنذار دقيقتين في AWS، فمينفعش لقاعدة بيانات.
+  - h: الترتيب مهم
+    md: |
+      شيل المهدر ← ظبط المقاس ← قفل بمواعيد ← **وبعدها** التزم. لو التزمت الأول، هتدفع سنة على جهاز مش محتاجه.
+
+      وشبكة أمان: ‏Budget وإنذار من أول يوم. ده مش بيوقف الصرف، بينبهك بس.
+  - h: من غير Tags أنت أعمى
+    md: |
+      ‏4 كفاية: `team` و `env` و `service` و `owner`. اعملها إجبارية بـ Terraform (‏default_tags) أو Policy. واللي مالوش Tag بعد أسبوعين، بنسأل عليه وبعدها نوقفه.
+commands:
+  - c: aws ce get-cost-and-usage
+    ex: "aws ce get-cost-and-usage --time-period Start=2026-12-01,End=2026-12-23 --granularity MONTHLY --metrics UnblendedCost --group-by Type=DIMENSION,Key=SERVICE"
+    d: "الصرف حسب الخدمة. خد بالك: كل طلب للـ API ده بـ 0.01 دولار."
+  - c: aws ec2 describe-volumes
+    ex: "aws ec2 describe-volumes --filters Name=status,Values=available --query 'Volumes[].[VolumeId,Size]' --output table"
+    d: أقراص مش متوصلة بحاجة وبتتحاسب.
+  - c: az consumption usage list
+    ex: "az consumption usage list --start-date 2026-12-01 --end-date 2026-12-23 -o table"
+    d: استهلاك Azure.
+  - c: infracost breakdown
+    ex: infracost breakdown --path .
+    d: تكلفة Terraform قبل apply. الأداة محتاجة تسجيل حساب مجاني.
+lab:
+  title: حلل فاتورة 90 يوم واقطع منها أكتر من الربع
+  goal: "هتولد فاتورة شبه الحقيقية، وتلاقي أكبر بنود والمهدر، وتحسب نقطة التعادل للالتزام، وتكشف يوم شاذ، من غير حساب Cloud ولا مليم."
+  tools: [WSL Ubuntu, Python, SQLite]
+  minutes: 40
+  steps:
+    - do: ولد الفاتورة.
+      cmd: |
+        command -v sqlite3 >/dev/null || sudo apt install -y sqlite3
+        mkdir -p ~/adv/cost && cd ~/adv/cost
+        cat > make.py <<'EOF'
+        import csv, datetime, random
+        random.seed(11); start = datetime.date(2026, 9, 1); w = csv.writer(open("bill.csv", "w")); w.writerow("day service resource team env usd cpu".split())
+        items = [("EC2","web-prod-1","shop","prod",9.2,41),("EC2","web-prod-2","shop","prod",9.2,43),("EC2","orders-prod","orders","prod",18.4,6),("EC2","build-dev","platform","dev",18.4,22),("EC2","test-dev-1","shop","dev",9.2,3),("EC2","test-dev-2","orders","dev",9.2,4),
+                 ("RDS","shop-db","shop","prod",22.0,35),("NAT","nat-prod","platform","prod",7.5,""),("EBS","vol-old-1","","",1.6,"detached"),("EBS","vol-old-2","","",2.4,"detached"),("LB","lb-unused","","",0.6,"no targets"),("S3","logs","platform","prod",3.0,""),("CloudWatch","log-groups","platform","prod",4.1,"")]
+        for d in range(90):
+            day = start + datetime.timedelta(d)
+            for s, r, t, e, usd, cpu in items:
+                x = usd * random.uniform(.97, 1.03)
+                if s in ("S3", "CloudWatch"): x *= 1 + d / 60
+                if r == "nat-prod" and d == 71: x *= 9
+                w.writerow([day, s, r, t, e, round(x, 2), cpu])
+        EOF
+        python3 make.py; wc -l bill.csv
+        cat > q.sh <<'EOF'
+        sqlite3 -box :memory: ".import --csv bill.csv b" "$1"
+        EOF
+        bash q.sh "select service, round(sum(usd)) usd, round(100 * sum(usd) / sum(sum(usd)) over ()) pct from b where day >= '2026-11-01' group by 1 order by sum(usd) desc"
+      explain: "دي نفس فكرة ملف CUR من AWS: صف لكل مورد كل يوم. ابدأ دايمًا بأكبر بند: ‏EC2."
+      expect: "‏1171 سطر، و EC2 حوالي 59%."
+    - do: مين صاحب إيه؟
+      cmd: |
+        bash q.sh "select coalesce(nullif(team, ''), 'NO TAG') team, coalesce(nullif(env, ''), '?') env, round(sum(usd)) usd from b where day >= '2026-11-01' group by 1, 2 order by usd desc"
+      explain: "سطر NO TAG هو أول توفير: غالبًا محدش محتاجهم."
+      expect: ‏NO TAG بحوالي 133 دولار.
+    - do: دور على المهدر.
+      cmd: |
+        bash q.sh "with m as (select resource, service, env, cpu, sum(usd) usd from b where day >= '2026-11-01' and day < '2026-11-29' group by 1)
+          select 'delete' action, resource, round(usd) now, round(usd) saves from m where cpu in ('detached', 'no targets')
+          union all select 'off at night and weekends', resource, round(usd), round(usd * .65) from m where env = 'dev' and service = 'EC2'
+          union all select 'one size smaller', resource, round(usd), round(usd * .5) from m where env = 'prod' and service = 'EC2' and cast(cpu as real) < 20
+          order by saves desc"
+      explain: "قبل ما تمسح قرص: اعمل Snapshot واستنى أسبوعين. وقبل ما تصغر: بص على الذاكرة والذروة، مش متوسط الـ CPU بس."
+      expect: "‏7 اقتراحات. ‏build-dev أكبرهم."
+    - do: التزام ولا لأ؟
+      cmd: |
+        python3 - <<'EOF'
+        od, plan = 0.10, 0.065                                    # $ an hour: on-demand, and a one year commitment (35% off)
+        print(f"break-even: the machine must run {plan / od:.0%} of the time\n")
+        for name, hours in (("prod, always on", 730), ("dev, office hours only", 200), ("nightly job, 3 hours", 91)):
+            a, b = od * hours, plan * 730; print(f"{name:24} on-demand ${a:5.0f}   commitment ${b:4.0f}   -> {'commit' if b < a else 'stay on-demand'}")
+        need = [6, 6, 7, 9, 12, 14, 13, 10, 8, 6, 6, 6]           # servers needed, every 2 hours of a day
+        cost = lambda c: sum(c * plan * 2 + max(0, n - c) * od * 2 for n in need) * 30
+        print("\ncommit to N servers -> month:", "  ".join(f"{c}: ${cost(c):.0f}" for c in (0, 4, 6, 8, 10, 14)))
+        EOF
+      explain: "السعر الأقل مش بالالتزام بالكل: بعد نقطة معينة بتدفع في ساعات فاضية."
+      expect: "‏65%، و dev تفضل on-demand، وأرخص اختيار حوالي 6 أو 8 مش 14."
+    - do: اليوم الشاذ.
+      cmd: |
+        cat > anomaly.py <<'EOF'
+        import collections, csv, statistics as st, sys
+        days = collections.defaultdict(dict)
+        for r in csv.DictReader(open("bill.csv")): days[r["resource"]][r["day"]] = float(r["usd"])
+        found = 0
+        for res, d in days.items():
+            v = sorted(d.items())
+            for i in range(14, len(v)):
+                past = [x for _, x in v[i - 14:i]]; m, s = st.median(past), st.pstdev(past)
+                if v[i][1] > m * 1.5 and v[i][1] - m > 5: found += 1; print(f"{v[i][0]}  {res}: ${v[i][1]:.0f}, usually ${m:.0f}")
+        total = [sum(d[k] for d in days.values()) for k in sorted(days["logs"])]
+        print(f"last 7 days ${sum(total[-7:]):.0f}, the 7 before ${sum(total[-14:-7]):.0f}, a month at this rate ${sum(total[-7:]) / 7 * 30:.0f}")
+        sys.exit(found > 0)
+        EOF
+        python3 anomaly.py || echo "-> alert the owner"
+        bash q.sh "select substr(day, 1, 7) month, round(sum(case when resource = 'logs' then usd end)) s3_logs, round(sum(case when resource = 'log-groups' then usd end)) cloudwatch from b group by 1"
+      explain: "نوعين مفاجآت: قفزة (الـ NAT، غالبًا نسخ بيانات عدى منه) وزحف (السجلات بتزيد كل شهر من غير مدة انتهاء). الأولى محتاجة إنذار، والتانية محتاجة رسمة شهرية."
+      expect: "‏2026-11-11 ‏nat-prod، والسجلات بتزيد كل شهر."
+  verify: "اكتب تقرير من 5 سطور للمدير: كنا كام، وهنبقى كام، و 3 أفعال بصاحب وميعاد."
+  troubleshooting:
+    - p: "‏sqlite3: command not found"
+      s: "sudo apt install -y sqlite3"
+    - p: "‏unknown option: -box"
+      s: "إصدار sqlite قديم. استخدم -column بدالها."
+  extra: "لو عندك حساب AWS: اعمل Budget بـ 5 دولار وإنذار عند 80%، من درس حساب AWS."
+  cleanup: "مفيش موارد Cloud في اللاب ده. لو عملت موارد في مراحل تانية، راجعها من Cost Explorer."
+  cost: "مجاني. الأسعار في الملف أمثلة، والأسعار الحقيقية من صفحة كل خدمة."
+mistakes:
+  - m: "‏Reservation قبل ما تشيل المهدر."
+    fix: "شيل، وظبط، وبعدها التزم."
+  - m: "‏Spot لقاعدة بيانات."
+    fix: "لشغل بيتعاد بس."
+  - m: "توفير 10 دولار بـ 3 أيام مهندس."
+    fix: "رتب بالأثر ÷ الوقت."
+  - m: "‏Budget وفاكره بيوقف الصرف."
+    fix: "بينبه بس. الحدود محتاجة أفعال أو Policies."
+summary:
+  - ابدأ بأكبر بند.
+  - "الترتيب: مهدر، ومقاس، ومواعيد، والتزام."
+  - ‏Tags إجبارية.
+  - تكلفة الوحدة أصدق من الإجمالي.
+terms:
+  - { t: FinOps, ar: "الهندسة والمالية بيديروا الصرف سوا." }
+  - { t: Rightsizing, ar: "المقاس على قد الاستخدام." }
+  - { t: Savings Plan, ar: "التزام بصرف ثابت في الساعة مقابل خصم." }
+  - { t: Spot, ar: "أجهزة فاضية بخصم كبير وممكن تتسحب." }
+  - { t: Unit cost, ar: "تكلفة الطلب أو العميل الواحد." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 3
+    q: أول خطوة توفير؟
+    options: [شيل اللي مش مستخدم, Reservation 3 سنين, انقل لـ Cloud تاني, قلل النسخ في الإنتاج]
+    explain: مالوش أي تمن.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: شغل تحويل فيديو بيتعاد عادي لو وقف.
+    options: [Spot, Reservation, Dedicated, On-demand دايمًا]
+    explain: بيستحمل الانقطاع.
+  - kind: fill
+    level: 2
+    ref: 2
+    q: "‏On-demand بـ 0.20 في الساعة، والالتزام 0.12. لازم الجهاز يشتغل كام في المية من الوقت عشان يفرق؟ (رقم)"
+    accept: ["60", "60%", "٦٠"]
+    explain: "0.12 ÷ 0.20."
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: الفاتورة زادت 30% والعملاء 100%.
+    options: [كويس، تكلفة العميل قلت, مصيبة, نوقف النمو, نغير AWS]
+    explain: بص على الوحدة.
+  - kind: tf
+    level: 1
+    ref: 3
+    q: ‏AWS Budget بيوقف الموارد لوحده لما تعدي الرقم.
+    answer: false
+    explain: بينبه، إلا لو عملت Action.
+  - kind: scenario
+    level: 3
+    ref: 1
+    q: بند NAT Gateway بقى أكبر من الأجهزة، والتطبيق بيقرا ملفات كتير من S3.
+    options: [Gateway endpoint لـ S3, NAT أكبر, نقفل S3, CDN]
+    explain: ‏Endpoint بتاع S3 من غير رسوم، والبيانات مش هتعدي على NAT.
+  - kind: mcq
+    level: 2
+    ref: 4
+    q: أحسن طريقة إن كل مورد يبقى عليه Tag؟
+    options: [default_tags في Terraform و Policy, إيميل للفريق, شيت Excel, مراجعة سنوية]
+    explain: تلقائي أحسن من التذكير.
+  - kind: order
+    level: 2
+    ref: 3
+    q: رتب.
+    items: [Tags وتقرير, مسح المهدر, ظبط المقاسات, قفل dev بالليل, Savings Plan على الثابت]
+    explain: الالتزام آخر حاجة.
+exercise:
+  q: "بيئة dev فيها 10 أجهزة بـ 70 دولار في الشهر للواحد، شغالة طول الوقت. احسب التوفير لو اشتغلت 12 ساعة في 5 أيام، واكتب هتعملها إزاي بأمان."
+  answer: |
+    ‏60 ساعة من 168 = 36%. الجديد 700 × 0.36 = 250 دولار، والتوفير حوالي **450 في الشهر**. (الأقراص بتفضل بتتحاسب.)
+
+    - ‏Tag ‏`schedule=office-hours`، و EventBridge Scheduler أو Lambda بيقفل ويفتح.
+    - استثناء بـ Tag تاني ليه تاريخ انتهاء.
+    - زرار "افتحها دلوقتي" للمطور، عشان محدش يكره الفكرة.
+    - أول أسبوع Dry-run: قايمة باللي هيتقفل.
+sources:
+  - { t: "FinOps Framework", url: "https://www.finops.org/framework/" }
+  - { t: "AWS: Cost optimization pillar", url: "https://docs.aws.amazon.com/wellarchitected/latest/cost-optimization-pillar/welcome.html" }
+  - { t: "Azure: Cost Management", url: "https://learn.microsoft.com/en-us/azure/cost-management-billing/costs/" }

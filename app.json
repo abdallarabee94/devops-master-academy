@@ -3,14 +3,14 @@
     "name": "DevOps Master Academy",
     "slug": "devops-master-academy",
     "scheme": "devopsacademy",
-    "version": "1.8.0",
+    "version": "1.9.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": { "supportsTablet": true, "bundleIdentifier": "com.abdalla.devopsacademy" },
     "android": {
       "package": "com.abdalla.devopsacademy",
-      "versionCode": 9,
+      "versionCode": 10,
       "allowBackup": true,
       "adaptiveIcon": {
         "backgroundColor": "#0F1B3D",

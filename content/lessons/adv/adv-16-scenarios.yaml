@@ -1,0 +1,268 @@
+id: adv-16
+title: "سيناريوهات من الشغل: ‏7 أعطال وأنت المناوب"
+en: Real-world DevOps scenarios
+level: advanced
+minutes: 30
+topics: [Real-world DevOps Scenarios]
+prereqs: [adv-12, adv-13]
+objectives:
+  - تمشي بطريقة ثابتة في أي عطل
+  - تفرق بين العرض والسبب
+  - تصلح 7 أعطال مشهورة بإيدك
+  - تحكي حادثة في انترفيو
+simple: |
+  دكتور الطوارئ مبيبدأش بالعلاج. بيسأل: بتشتكي من إيه؟ من إمتى؟ إيه اللي اتغير؟ وبيوقف النزيف قبل ما يعرف السبب. أنت كده بالظبط.
+why: |
+  الدروس بتعلمك أداة أداة، والشغل بيجيلك "الموقع واقع" من غير اسم الأداة. ده الدرس اللي بيجمع كل اللي فات، وأكتر سؤال في الانترفيو: احكيلي عن مشكلة حليتها.
+where: |
+  - أول وردية ليك.
+  - أسئلة "الموقع بطيء، هتعمل إيه؟".
+example: |
+  مهندس قعد ساعتين في الكود، والسبب شهادة انتهت. زميله بدأ من بره لجوه: ‏DNS، وبعده TLS، وبعده HTTP. لقاها في دقيقة.
+sections:
+  - h: الطريقة
+    diagram:
+      type: flow
+      title: نفس الترتيب كل مرة
+      items:
+        - { t: "1. إيه اللي بيحصل بالظبط؟", s: "رسالة، وكود، ومين متأثر" }
+        - { t: "2. إيه اللي اتغير؟", s: "نشر، وإعدادات، وشهادة، وحمل" }
+        - { t: "3. وقف النزيف", s: "ارجع أو حول أو زود" }
+        - { t: "4. من بره لجوه", s: "DNS ثم TCP ثم TLS ثم HTTP ثم القاعدة" }
+        - { t: "5. سبب وتصليح وتوثيق", s: "واتأكد من عند المستخدم" }
+    md: |
+      فرضية واحدة في المرة، وأرخص اختبار يثبتها أو ينفيها. واكتب كل حاجة عملتها بوقتها: هتحتاجها بعد نص ساعة.
+  - h: الرسالة بتقول مين
+    diagram:
+      type: table
+      title: من الرسالة للطبقة
+      head: [الرسالة, الطبقة, أول حاجة تبص عليها]
+      rows:
+        - [Could not resolve host, DNS, "dig، و /etc/resolv.conf"]
+        - [Connection refused, مفيش حد على الـ Port, "العملية شغالة؟ ss -ltnp"]
+        - [Connection timed out, شبكة أو Firewall, "Security group، والتوجيه"]
+        - [certificate has expired, TLS, "openssl s_client"]
+        - ["502", "Proxy مش لاقي اللي وراه", "سجل الـ upstream"]
+        - ["504", "اللي وراه بطيء", "القاعدة أو خدمة خارجية"]
+        - ["503", "مفيش نسخ جاهزة", "readiness والحمل"]
+    md: |
+      الرسالة مش بتقولك السبب، بتقولك **تبدأ منين**. احفظ الجدول ده، هيوفر عليك نص الوقت.
+  - h: أسئلة أول 5 دقايق
+    md: |
+      - كل الناس ولا جزء؟ مكان واحد؟ متصفح واحد؟
+      - من إمتى **بالظبط**؟ وقارنها بآخر نشر.
+      - كله ولا صفحة واحدة؟
+      - بيزيد ولا ثابت؟
+      - حصل قبل كده؟ فيه Runbook؟
+  - h: احكيها صح
+    md: |
+      في الانترفيو استخدم **STAR**: الموقف، والمطلوب مني، واللي عملته، والنتيجة بالأرقام. وزود: اتعلمنا إيه وغيرنا إيه. الأعطال اللي هتحلها هنا تنفع قصص، بس قول إنها Lab.
+commands:
+  - c: curl -v
+    ex: curl -v --max-time 5 https://example.com
+    d: بيوريك وقف فين، ‏DNS ولا TCP ولا TLS ولا HTTP.
+  - c: journalctl --since
+    ex: "journalctl --since '15 min ago' -p err"
+    d: الأخطاء القريبة بس.
+  - c: docker logs --since
+    ex: docker logs --since 5m web
+    d: آخر 5 دقايق.
+  - c: docker inspect
+    ex: "docker inspect -f '{{.State.OOMKilled}} {{.State.ExitCode}}' web"
+    d: مات ليه؟
+lab:
+  title: لعبة الطوارئ
+  goal: "سكريبت بيكسر موقع بـ 7 طرق مختلفة من غير ما يقولك عمل إيه. دورك تلاقي السبب وتصلحه، وسكريبت تاني يحكم."
+  tools: [Docker]
+  minutes: 60
+  steps:
+    - do: الموقع السليم. ‏Proxy، وتطبيق، وقاعدة.
+      cmd: |
+        mkdir -p ~/adv/oncall && cd ~/adv/oncall
+        cat > app.py <<'EOF'
+        import http.server, os, socket
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                try:
+                    host, port = os.environ["DB"].split(":"); s = socket.create_connection((host, int(port)), 2); s.sendall(b"PING\r\n"); ok = s.recv(20).startswith(b"+PONG")
+                    with open("/data/visits", "a") as f: f.write("x" * 1000)
+                    code, body = (200, "shop is open\n") if ok else (500, "db error\n")
+                except Exception as e: print("ERROR", type(e).__name__, e, flush=True); code, body = 500, "internal error\n"
+                self.send_response(code); self.end_headers(); self.wfile.write(body.encode())
+            def log_message(self, *a): pass
+        http.server.ThreadingHTTPServer(("", int(os.getenv("PORT", 8000))), H).serve_forever()
+        EOF
+        cat > proxy.conf <<'EOF'
+        server {
+          listen 443 ssl; ssl_certificate /tls/tls.crt; ssl_certificate_key /tls/tls.key;
+          resolver 127.0.0.11 valid=1s; set $up http://app:8000;
+          location / { proxy_pass $up; proxy_connect_timeout 2s; proxy_read_timeout 3s; }
+        }
+        EOF
+        cat > compose.yaml <<'EOF'
+        name: oncall
+        services:
+          proxy: { image: "nginx:1.29-alpine", ports: ["8097:443"], volumes: ["./proxy.conf:/etc/nginx/conf.d/default.conf:ro", "./tls:/tls:ro"] }
+          app:
+            image: python:3.14-slim
+            command: python -u /app.py
+            init: true
+            environment: { DB: "${DB:-db:6379}", PORT: "${APP_PORT:-8000}" }
+            volumes: ["./app.py:/app.py:ro"]
+            tmpfs: ["/data:size=1m"]
+            mem_limit: 64m
+          db: { image: "redis:8-alpine" }
+        EOF
+        cat > cert.sh <<'EOF'
+        # cert.sh NOT_BEFORE NOT_AFTER : a certificate with any dates we like
+        mkdir -p tls; : > tls/index.txt; rm -f tls/*.attr tls/*.old
+        printf '[ca]\ndefault_ca=d\n[d]\ndatabase=tls/index.txt\nserial=tls/serial\nnew_certs_dir=tls\ndefault_md=sha256\npolicy=p\n[p]\ncommonName=supplied\n[e]\nsubjectAltName=DNS:shop.lab\n' > tls/ca.cnf
+        openssl req -newkey rsa:2048 -nodes -keyout tls/tls.key -out tls/req.pem -subj /CN=shop.lab 2>/dev/null
+        openssl ca -selfsign -batch -notext -rand_serial -config tls/ca.cnf -extensions e -keyfile tls/tls.key -in tls/req.pem -startdate "$1" -enddate "$2" -out tls/tls.crt 2>/dev/null
+        chmod 644 tls/tls.key
+        EOF
+        cat > check.sh <<'EOF'
+        # what a customer sees, three times
+        for i in 1 2 3; do curl -sS --noproxy '*' --max-time 6 --cacert tls/tls.crt --resolve shop.lab:8097:127.0.0.1 https://shop.lab:8097/ 2>&1 | grep -m1 -oE "shop is open|internal error|50[0-9] [A-Za-z -]+|curl: .*"; done | sort | uniq -c
+        EOF
+        bash cert.sh 20260101000000Z 20360101000000Z; docker compose up -d 2>&1 | tail -1; sleep 3; bash check.sh
+      explain: "‏check.sh هو العميل. مش بيهمه CPU ولا Pods، بيهمه shop is open."
+      expect: ‏3 shop is open
+    - do: السكريبت اللي بيكسر. متقراش جواه دلوقتي.
+      cmd: |
+        cat > break.sh <<'EOF'
+        # break.sh 1..7 : breaks the shop. do not read it before you try!
+        dc() { docker compose "$@" >/dev/null 2>&1; }
+        case $1 in
+          1) dc stop app;;
+          2) bash cert.sh 20250101000000Z 20260101000000Z; dc restart proxy;;
+          3) DB=database:6379 dc up -d app;;
+          4) dc exec app sh -c 'head -c 2M /dev/zero > /data/big';;
+          5) dc pause db;;
+          6) APP_PORT=8080 dc up -d app;;
+          7) dc exec proxy sh -c 'echo "nameserver 10.255.255.1" > /etc/resolv.conf'; sed -i 's/127.0.0.11/10.255.255.1/' proxy.conf; dc restart proxy;;
+        esac; sleep 3; echo "case $1: something is wrong. good luck"
+        EOF
+        cat > reset.sh <<'EOF'
+        docker compose down -v >/dev/null 2>&1; sed -i 's/resolver [0-9.]*/resolver 127.0.0.11/' proxy.conf; bash cert.sh 20260101000000Z 20360101000000Z; docker compose up -d 2>/dev/null; sleep 3; bash check.sh
+        EOF
+        echo ready
+      explain: "القاعدة: 10 دقايق محاولة لكل حالة قبل ما تبص على الحل."
+    - do: "الحالة 1 مع بعض، بالطريقة."
+      cmd: |
+        bash break.sh 1; bash check.sh
+        docker compose ps -a --format 'table {{.Service}}\t{{.State}}\t{{.Status}}'
+        docker compose logs proxy --since 30s | grep -o 'connect.*' | cut -c1-90 | tail -1; docker compose logs proxy --since 30s | grep -oE 'app could not be resolved.*' | head -1
+        docker compose start app 2>&1 | tail -1; sleep 2; bash check.sh
+      explain: "‏502 = الـ Proxy عايش واللي وراه لأ. ‏ps -a (بالـ a) بين إن app وقف. من غيرها مش هيظهر أصلًا."
+      expect: "‏502، و app ‏exited، وبعد start رجع."
+    - do: "جرب 2 لـ 7 لوحدك. وده كود يوريك العرض بس لكل حالة."
+      cmd: |
+        for n in 2 3 4 5 6 7; do bash break.sh $n; bash check.sh; docker compose logs app --since 20s 2>/dev/null | grep -o "ERROR.*" | tail -1; bash reset.sh >/dev/null; done
+      explain: "لاحظ: 3 و 4 و 5 نفس العرض (internal error)، والسجل هو اللي بيفرقهم. و 6 و 1 نفس الـ 502."
+      expect: "عرض مختلف أو سجل مختلف لكل واحدة."
+    - do: الحلول، بعد ما تحاول.
+      cmd: |
+        cat > answers.md <<'EOF'
+        1. app stopped.            docker compose start app
+        2. certificate expired.    openssl x509 -in tls/tls.crt -noout -enddate ; make a new one, reload the proxy
+        3. wrong DB host name.     docker compose exec app env | grep DB ; fix the variable, up -d
+        4. /data is full.          docker compose exec app df -h /data ; delete /data/big, then ask what filled it
+        5. db is up but frozen.    docker compose ps says paused ; docker compose unpause db
+        6. app moved to port 8080. docker compose exec app env | grep PORT ; the proxy and the app must agree
+        7. proxy asks a dead DNS.  proxy log: could not be resolved ; fix the resolver in proxy.conf
+        EOF
+        bash break.sh 2; openssl x509 -in tls/tls.crt -noout -enddate; bash cert.sh 20260101000000Z 20360101000000Z; docker compose restart proxy 2>/dev/null; sleep 2; bash check.sh
+        bash break.sh 5; docker compose ps -a --format '{{.Service}} {{.State}}'; docker compose unpause db 2>/dev/null; sleep 1; bash check.sh
+      explain: "لكل حالة اكتب سطر واحد: إيه اللي كان هيمنعها أو يكشفها بدري؟ (الشهادة: تنبيه قبل 14 يوم.)"
+      expect: "‏notAfter قديم وبعدها shop is open، و db paused وبعدها shop is open."
+  verify: "اختار حالة واكتبها كقصة STAR في 6 سطور، من غير ما تبالغ: ده Lab."
+  troubleshooting:
+    - p: "‏check.sh بيقول Connection refused من الأول."
+      s: "‏Port ‏8097 مشغول أو proxy وقع. ‏docker compose logs proxy"
+    - p: "‏proxy واقف وفي السجل cannot load certificate."
+      s: "ملف الشهادة ناقص. ‏bash cert.sh 20260101000000Z 20360101000000Z، وبعدها docker compose restart proxy"
+  extra: "خلي زميلك يضيف حالة 8 من عنده، وتحلها وأنت بتشرح بصوت عالي زي الانترفيو."
+  cleanup: "docker compose down -v"
+mistakes:
+  - m: "تعيد تشغيل كل حاجة وتمشي."
+    fix: "خد السجل والحالة قبلها، وإلا هترجع بكرة."
+  - m: "تدور على السبب والعملاء واقفين."
+    fix: "ارجع الأول."
+  - m: "تغير 3 حاجات مع بعض."
+    fix: "فرضية واحدة واختبار واحد."
+  - m: "تصدق إن مفيش حاجة اتغيرت."
+    fix: "دايمًا فيه: شهادة، أو حمل، أو طرف تالت."
+summary:
+  - عرض، وتغيير، ووقف النزيف، ومن بره لجوه.
+  - الرسالة بتحدد الطبقة.
+  - نفس العرض ليه أسباب كتير، والسجل بيفرق.
+  - كل حادثة تطلع منها منع أو كشف.
+terms:
+  - { t: Symptom, ar: "اللي العميل شايفه." }
+  - { t: Root cause, ar: "السبب اللي لو اتصلح مش هترجع." }
+  - { t: Mitigation, ar: "وقف الضرر قبل معرفة السبب." }
+  - { t: STAR, ar: "طريقة تحكي بيها موقف في الانترفيو." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: ‏Connection refused معناها؟
+    options: [الجهاز رد ومفيش حد على الـ Port, Firewall بيرمي الطلب, DNS غلط, شهادة منتهية]
+    explain: لو Firewall كان هيبقى Timeout غالبًا.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: ‏504 من Nginx.
+    options: [التطبيق استلم واتأخر, التطبيق واقف, الشهادة, DNS]
+    explain: ‏502 مش لاقيه، و 504 اتأخر.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: الأخطاء بدأت 14:02 وفيه نشر 14:01.
+    options: [ارجع النشر دلوقتي وبعدها حقق, اقرا الكود الأول, زود الأجهزة, استنى]
+    explain: وقف النزيف.
+  - kind: scenario
+    level: 3
+    ref: 2
+    q: الموقع واقع لعملاء شركة اتصالات واحدة بس.
+    options: [توجيه أو DNS عند الشبكة دي, الكود, القاعدة, الشهادة]
+    explain: مين متأثر بيحدد الطبقة.
+  - kind: command
+    level: 2
+    ref: 1
+    q: "اعرض تاريخ انتهاء شهادة في ملف tls.crt."
+    accept: ["openssl x509 -in tls.crt -noout -enddate", "openssl x509 -noout -enddate -in tls.crt", "openssl x509 -enddate -noout -in tls.crt", "openssl x509 -in tls.crt -enddate -noout", "openssl x509 -in tls.crt -noout -dates"]
+    explain: ومع الموقع نفسه، ‏s_client.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: "‏docker inspect قال ExitCode ‏137 و OOMKilled ‏true."
+    options: [عدى حد الذاكرة, خطأ في الكود, اتقفل باليد, Port مشغول]
+    explain: "137 = 128 + 9."
+  - kind: tf
+    level: 1
+    ref: 0
+    q: لازم أعرف السبب الجذري قبل ما أرجع النشر.
+    answer: false
+    explain: الرجوع الأول.
+  - kind: order
+    level: 2
+    ref: 0
+    q: رتب الفحص من بره لجوه.
+    items: [DNS, TCP و Port, TLS, HTTP, التطبيق والقاعدة]
+    explain: أول طبقة تقع هي مكانك.
+exercise:
+  q: "‏\"الموقع بطيء من الصبح.\" اكتب أول 8 أسئلة أو أوامر بالترتيب، وكل واحد هيفرق بين إيه وإيه."
+  answer: |
+    1. كله ولا صفحة؟ (عام ولا كود معين)
+    2. من إمتى، وإيه اللي نزل؟ (نشر ولا حمل)
+    3. ‏p95 والمعدل على الـ Dashboard: الحمل زاد ولا نفس الحمل بقى أبطأ؟
+    4. ‏`curl -w` بأوقات DNS و TCP و TLS وأول بايت. (شبكة ولا سيرفر)
+    5. ‏Trace لطلب بطيء: الوقت راح فين؟
+    6. القاعدة: ‏pg_stat_activity، واستنى على قفل ولا Query تقيلة؟
+    7. الأجهزة: ‏CPU و Memory و IO wait و Throttling.
+    8. خدمة خارجية: صفحة حالتها، ووقت الرد منها.
+sources:
+  - { t: "SRE Book: Effective troubleshooting", url: "https://sre.google/sre-book/effective-troubleshooting/" }
+  - { t: "Brendan Gregg: USE method", url: "https://www.brendangregg.com/usemethod.html" }

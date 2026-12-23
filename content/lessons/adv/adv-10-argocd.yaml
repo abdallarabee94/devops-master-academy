@@ -1,0 +1,330 @@
+id: adv-10
+title: "Argo CD: ‏GitOps للشغل الحقيقي"
+en: Argo CD
+level: advanced
+minutes: 35
+topics: [Argo CD]
+prereqs: [adv-09]
+objectives:
+  - تسطب Argo CD وتدخل الواجهة
+  - تعمل Application من Git
+  - تفهم Synced و Healthy و Self-heal
+  - تولد تطبيقات لكل البيئات بـ ApplicationSet
+simple: |
+  الـ Agent اللي كتبته في 25 سطر، بس للكبار: واجهة بترسم كل حاجة، وصلاحيات، ومئات التطبيقات، ويعرف إذا كان التطبيق **شغال فعلًا** مش اتطبق وبس.
+why: |
+  من أكتر أدوات GitOps المطلوبة في إعلانات شغل Kubernetes. وبيدي المطور يشوف تطبيقه من غير ما ياخد kubectl على الإنتاج.
+where: |
+  - نشر كل التطبيقات على Cluster أو عشرين.
+  - منصة داخلية للمطورين.
+example: |
+  شركة عندها 80 خدمة و 3 بيئات. ‏ApplicationSet واحد بيولد الـ 240 تطبيق من شكل الفولدرات. خدمة جديدة = فولدر جديد.
+sections:
+  - h: القطع
+    diagram:
+      type: layers
+      title: جوه Argo CD
+      items:
+        - { t: "argocd-server", s: "الواجهة والـ API" }
+        - { t: "repo-server", s: "يسحب Git ويبني Helm و Kustomize" }
+        - { t: "application-controller", s: "يقارن ويطبق. القلب" }
+        - { t: "applicationset-controller", s: "يولد Applications" }
+        - { t: "redis و dex", s: "Cache، ودخول بحساب الشركة" }
+    md: |
+      كله عبارة عن CRDs: ‏**Application** بتقول: خد الفولدر ده من الـ Repo ده، وحطه في الـ Namespace ده.
+  - h: حالتين مختلفتين
+    diagram:
+      type: table
+      title: اقراهم مع بعض
+      head: [Sync, Health, المعنى]
+      rows:
+        - [Synced, Healthy, تمام]
+        - [OutOfSync, Healthy, شغال بس غير Git]
+        - [Synced, Degraded, "اتطبق زي Git، واللي في Git غلط"]
+        - [Synced, Progressing, لسه بيقوم]
+    md: |
+      التالتة بتلخبط ناس كتير: ‏Synced مش معناها شغال.
+  - h: سياسة المزامنة
+    md: |
+      - **Manual:** يوريك الفرق ويستنى زرار.
+      - **automated:** يطبق لوحده بعد كل commit.
+      - **selfHeal:** يرجع التغيير اليدوي.
+      - **prune:** يمسح اللي اتشال من Git.
+
+      كتير بيخلوا dev أوتوماتيك كامل، و prod بموافقة على الـ PR (وبعدها أوتوماتيك برضه).
+  - h: الترتيب
+    md: |
+      ‏`argocd.argoproj.io/sync-wave: "1"` بيرتب: الرقم الأصغر الأول ويستنى يبقى Healthy. و `hook: PreSync` لـ Job يشتغل قبل كله، زي ترحيل القاعدة. لو فشل، النشر بيقف.
+  - h: أمان
+    md: |
+      - ‏**AppProject** يحدد كل فريق ينشر منين وفين.
+      - غير باسورد admin، وبعدها SSO واقفل الحساب.
+      - الواجهة مش على النت المفتوح.
+      - اللي معاه Argo CD معاه الـ Cluster كله. عامله زي مفتاح الإنتاج.
+commands:
+  - c: kubectl get applications -n argocd
+    d: كل التطبيقات وحالتها.
+  - c: kubectl annotate application
+    ex: kubectl annotate application shop -n argocd argocd.argoproj.io/refresh=normal --overwrite
+    d: قارن دلوقتي بدل ما تستنى.
+  - c: argocd app diff
+    ex: argocd app diff shop
+    d: الفرق بين Git والحقيقة.
+  - c: argocd app history
+    ex: argocd app history shop
+    d: كل نشر و commit بتاعه.
+lab:
+  title: ‏Argo CD و Git server جوه الـ Cluster بتاعك
+  goal: "هتسطب Argo CD، وتعمل Repo على Gitea، وتنشر منه، وتكسره وتشوفه بيرجع، وتخلي بيئة جديدة تتولد من فولدر."
+  tools: [Docker, Kind, kubectl, Git]
+  needs: [k8s-01, adv-09]
+  minutes: 55
+  steps:
+    - do: سطب Argo CD، وخليه يبص على Git كل 15 ثانية بدل 3 دقايق.
+      cmd: |
+        mkdir -p ~/adv/argo && cd ~/adv/argo
+        kubectl create ns argocd
+        curl -sfLO https://raw.githubusercontent.com/argoproj/argo-cd/v3.6.7/manifests/install.yaml
+        kubectl apply -n argocd --server-side -f install.yaml | tail -3
+        kubectl patch cm argocd-cm -n argocd --type merge -p '{"data":{"timeout.reconciliation":"15s","timeout.reconciliation.jitter":"0s"}}'
+        kubectl scale deploy argocd-dex-server -n argocd --replicas=0
+        kubectl rollout restart statefulset/argocd-application-controller deploy/argocd-repo-server -n argocd
+        kubectl rollout status deploy/argocd-server -n argocd --timeout=300s | tail -1
+        kubectl rollout status statefulset/argocd-application-controller -n argocd --timeout=300s | tail -1
+        kubectl rollout status deploy/argocd-repo-server -n argocd --timeout=300s | tail -1
+      explain: "‏--server-side لازمة لأن واحد من الـ CRDs أكبر من حد الـ annotation. و dex للدخول بحساب شركة، مش محتاجينه."
+      expect: "‏successfully rolled out تلات مرات تقريبًا. أول مرة ممكن تاخد دقايق للتحميل."
+    - do: ‏Git server صغير جوه الـ Cluster.
+      cmd: |
+        cat > gitea.yaml <<'EOF'
+        apiVersion: v1
+        kind: Namespace
+        metadata: { name: git }
+        ---
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata: { name: gitea, namespace: git }
+        spec:
+          selector: { matchLabels: { app: gitea } }
+          template:
+            metadata: { labels: { app: gitea } }
+            spec:
+              containers:
+                - name: gitea
+                  image: gitea/gitea:1.25-rootless
+                  env:
+                    - { name: GITEA__security__INSTALL_LOCK, value: "true" }
+                    - { name: GITEA__database__DB_TYPE, value: sqlite3 }
+                    - { name: GITEA__repository__ENABLE_PUSH_CREATE_USER, value: "true" }
+                    - { name: GITEA__repository__DEFAULT_PUSH_CREATE_PRIVATE, value: "false" }
+                  ports: [{ containerPort: 3000 }]
+                  readinessProbe: { httpGet: { path: /api/healthz, port: 3000 } }
+        ---
+        apiVersion: v1
+        kind: Service
+        metadata: { name: gitea, namespace: git }
+        spec: { selector: { app: gitea }, ports: [{ port: 3000 }] }
+        EOF
+        kubectl apply -f gitea.yaml && kubectl rollout status deploy/gitea -n git --timeout=180s | tail -1
+        kubectl exec -n git deploy/gitea -- gitea admin user create --username lab --password lab-pass-1 --email lab@example.com --must-change-password=false | tail -1
+        kubectl port-forward -n git svc/gitea 3030:3000 >/dev/null 2>&1 &
+        sleep 3; curl -s localhost:3030/api/v1/version; echo
+      explain: "في الشغل ده GitHub أو GitLab. هنا عشان كل حاجة تفضل على جهازك من غير حساب."
+      expect: "‏successfully created، ورقم إصدار Gitea."
+    - do: ‏Repo الإعدادات، وارفعه.
+      cmd: |
+        git init -q -b main config && cd config; git config user.name lab; git config user.email lab@example.com
+        mkdir -p base envs/dev
+        cat > base/web.yaml <<'EOF'
+        apiVersion: v1
+        kind: ConfigMap
+        metadata: { name: page }
+        data: { index.html: "hello from git\n" }
+        ---
+        apiVersion: batch/v1
+        kind: Job
+        metadata: { name: migrate, annotations: { argocd.argoproj.io/hook: PreSync, argocd.argoproj.io/hook-delete-policy: BeforeHookCreation } }
+        spec:
+          backoffLimit: 0
+          template: { spec: { restartPolicy: Never, containers: [{ name: migrate, image: busybox:1.37, command: [sh, -c, "echo migrating; sleep 2"] }] } }
+        ---
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata: { name: web }
+        spec:
+          replicas: 2
+          selector: { matchLabels: { app: web } }
+          template:
+            metadata: { labels: { app: web } }
+            spec:
+              containers: [{ name: web, image: nginx, ports: [{ containerPort: 80 }], readinessProbe: { httpGet: { path: /, port: 80 } }, volumeMounts: [{ name: page, mountPath: /usr/share/nginx/html }] }]
+              volumes: [{ name: page, configMap: { name: page } }]
+        EOF
+        echo 'resources: [web.yaml]' > base/kustomization.yaml
+        printf 'resources: [../../base]\nimages: [{ name: nginx, newTag: 1.29-alpine }]\n' > envs/dev/kustomization.yaml
+        git add -A; git commit -qm "shop"; git remote add origin http://lab:lab-pass-1@localhost:3030/lab/config.git; git push -q -u origin main 2>/dev/null; sleep 2
+        curl -s localhost:3030/api/v1/repos/lab/config | grep -o '"full_name":"[^"]*"'
+      explain: "الباسورد في العنوان عشان ده تدريب محلي. في الحقيقة: ‏SSH key أو Token."
+      expect: "\"full_name\":\"lab/config\""
+    - do: ‏Application.
+      cmd: |
+        cd ~/adv/argo; cat > app.yaml <<'EOF'
+        apiVersion: argoproj.io/v1alpha1
+        kind: Application
+        metadata: { name: shop, namespace: argocd }
+        spec:
+          project: default
+          source: { repoURL: "http://gitea.git.svc:3000/lab/config.git", targetRevision: main, path: envs/dev }
+          destination: { server: https://kubernetes.default.svc, namespace: shop }
+          syncPolicy: { automated: { prune: true, selfHeal: true }, syncOptions: [CreateNamespace=true] }
+        EOF
+        kubectl apply -f app.yaml
+        kubectl wait application/shop -n argocd --for=jsonpath='{.status.sync.status}'=Synced --timeout=120s
+        kubectl wait application/shop -n argocd --for=jsonpath='{.status.health.status}'=Healthy --timeout=120s
+        kubectl get application shop -n argocd; kubectl get pods -n shop
+      explain: "الـ Job ‏migrate اشتغل وخلص **قبل** الـ Deployment. ده الـ PreSync."
+      expect: "‏Synced و Healthy، و migrate ‏Completed، و 2 web."
+    - do: افتح الواجهة.
+      cmd: |
+        kubectl port-forward -n argocd svc/argocd-server 8443:443 >/dev/null 2>&1 &
+        sleep 3; echo "https://localhost:8443  user: admin"
+        kubectl get secret argocd-initial-admin-secret -n argocd -o jsonpath='{.data.password}' | base64 -d | wc -c
+        curl -sk https://localhost:8443/api/version | cut -c1-40; echo
+      explain: "شيل `| wc -c` عشان يبان الباسورد. المتصفح هيحذرك من الشهادة لأنها مولدة محليًا. ادخل على shop وشوف الشجرة: ‏Deployment وتحته ReplicaSet وتحته Pods."
+      expect: "‏16 حرف، ورقم الإصدار."
+    - do: اكسره باليد، وبعدها commit غلط.
+      cmd: |
+        kubectl scale deploy web -n shop --replicas=0; sleep 5
+        echo "after 5s: $(kubectl get deploy web -n shop -o jsonpath='{.spec.replicas}') replicas"
+        cd ~/adv/argo/config
+        sed -i 's/newTag: .*/newTag: 9.9-nope }]/' envs/dev/kustomization.yaml; git commit -qam "bad tag"; git push -q 2>/dev/null
+        for i in $(seq 40); do kubectl get deploy web -n shop -o jsonpath='{.spec.template.spec.containers[0].image}' 2>/dev/null | grep -q nope && break; sleep 2; done; sleep 4
+        kubectl get application shop -n argocd; kubectl get pods -n shop -l app=web
+        git revert --no-edit HEAD >/dev/null; git push -q 2>/dev/null
+        for i in $(seq 40); do kubectl get deploy web -n shop -o jsonpath='{.spec.template.spec.containers[0].image}' 2>/dev/null | grep -q 1.29 && break; sleep 2; done
+        kubectl rollout status deploy/web -n shop --timeout=60s | tail -1
+      explain: "مع الـ tag الغلط: ‏**Synced بس مش Healthy**. ‏Argo طبق اللي في Git بالظبط. والموقع فضل شغال لأن الـ Rolling update مستني الـ Pod الجديد يبقى جاهز."
+      expect: "رجع 2 نسخ، وبعدها Synced و Progressing مع ImagePullBackOff، وبعد الـ Revert رجع."
+    - do: بيئة جديدة من فولدر.
+      cmd: |
+        cd ~/adv/argo; cat > set.yaml <<'EOF'
+        apiVersion: argoproj.io/v1alpha1
+        kind: ApplicationSet
+        metadata: { name: envs, namespace: argocd }
+        spec:
+          goTemplate: true
+          generators: [{ git: { repoURL: "http://gitea.git.svc:3000/lab/config.git", revision: main, directories: [{ path: envs/* }], requeueAfterSeconds: 10 } }]
+          template:
+            metadata: { name: "shop-{{ .path.basename }}" }
+            spec:
+              project: default
+              source: { repoURL: "http://gitea.git.svc:3000/lab/config.git", targetRevision: main, path: "{{ .path.path }}" }
+              destination: { server: https://kubernetes.default.svc, namespace: "shop-{{ .path.basename }}" }
+              syncPolicy: { automated: { prune: true, selfHeal: true }, syncOptions: [CreateNamespace=true] }
+        EOF
+        kubectl apply -f set.yaml
+        cd config; cp -r envs/dev envs/staging; echo 'replicas: [{ name: web, count: 1 }]' >> envs/staging/kustomization.yaml
+        git add -A; git commit -qm "staging"; git push -q 2>/dev/null
+        for i in $(seq 40); do kubectl get application shop-staging -n argocd >/dev/null 2>&1 && break; sleep 2; done
+        kubectl wait application/shop-dev application/shop-staging -n argocd --for=jsonpath='{.status.sync.status}'=Synced --timeout=120s
+        kubectl wait application/shop-dev application/shop-staging -n argocd --for=jsonpath='{.status.health.status}'=Healthy --timeout=120s
+        kubectl get applications -n argocd; kubectl get deploy -A | grep shop-
+      explain: "مكتبتش Application لـ staging. الفولدر كفاية."
+      expect: ‏shop-dev و shop-staging، ‏Synced و Healthy.
+  verify: "خلي الـ Job ‏migrate يفشل (`exit 1`) وارفع معاه tag جديد. الإصدار الجديد نزل؟ ليه ده كويس؟"
+  troubleshooting:
+    - p: "‏Application حالته Unknown."
+      s: "‏kubectl describe application shop -n argocd، وبص على Conditions. غالبًا عنوان الـ Repo أو الـ path."
+    - p: "‏argocd-repo-server بيعيد التشغيل."
+      s: "الذاكرة قليلة. اقفل أي Labs تانية، وزود ذاكرة Docker."
+    - p: "الـ commit مش بيوصل."
+      s: "استنى 15 ثانية، أو اعمل annotate بـ refresh من قسم الأوامر."
+  extra: "سطب الـ CLI من صفحة الإصدارات الرسمية، وجرب argocd app history و argocd app diff."
+  cleanup: "kill %1 %2; kubectl delete applicationset,application --all -n argocd; kubectl delete ns shop shop-dev shop-staging git argocd"
+mistakes:
+  - m: "‏Synced يعني تمام."
+    fix: "بص على Health برضه."
+  - m: "‏prune أول يوم على الإنتاج."
+    fix: "راجع الفرق يدوي الأول."
+  - m: "تمسح Application وتستغرب إن الخدمة وقعت."
+    fix: "لو عليها finalizer بتمسح كل اللي تحتها. راجع قبل المسح."
+  - m: "كل الفرق في project ‏default."
+    fix: "‏AppProject لكل فريق بحدوده."
+summary:
+  - ‏Application = من فين، ولفين، وبأنهي سياسة.
+  - ‏Sync عن المطابقة، و Health عن الشغل.
+  - ‏PreSync للترحيل، و waves للترتيب.
+  - ‏ApplicationSet بيولد من الفولدرات.
+terms:
+  - { t: Application, ar: "ربط بين فولدر في Git و Namespace." }
+  - { t: ApplicationSet, ar: "قالب بيولد Applications كتير." }
+  - { t: Self-heal, ar: "يرجع أي تغيير يدوي." }
+  - { t: Sync wave, ar: "ترتيب التطبيق." }
+  - { t: AppProject, ar: "حدود فريق: منين وفين." }
+quiz:
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: ‏Synced و Degraded. المشكلة فين؟
+    options: [في اللي مكتوب في Git, Argo واقع, حد غير باليد, مفيش مشكلة]
+    explain: اتطبق صح، بس هو نفسه غلط.
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: مين اللي بيقارن ويطبق؟
+    options: [application-controller, argocd-server, dex, redis]
+    explain: الواجهة ممكن تقع والمزامنة شغالة.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: لازم الترحيل يخلص قبل التطبيق الجديد.
+    options: [Job بـ PreSync hook, sleep في الـ Deployment, باليد, CronJob]
+    explain: ولو فشل، النشر يقف.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: ‏selfHeal ‏false وحد عمل kubectl edit. اللي يحصل؟
+    options: [OutOfSync ويفضل كده, يرجع فورًا, يتمسح, مش هيبان]
+    explain: بيبلغك بس.
+  - kind: tf
+    level: 2
+    ref: 4
+    q: مطور عايز يشوف تطبيقه بس، ينفع نديله صلاحية قراية على Project واحد.
+    answer: true
+    explain: ‏RBAC و AppProject.
+  - kind: command
+    level: 2
+    ref: 0
+    q: اعرض كل الـ Applications في Namespace ‏argocd.
+    accept: ["kubectl get applications -n argocd", "kubectl get application -n argocd", "kubectl get app -n argocd", "kubectl get apps -n argocd", "kubectl -n argocd get applications", "argocd app list"]
+    explain: هي CRD عادية.
+  - kind: scenario
+    level: 3
+    ref: 0
+    q: ‏60 خدمة × 3 بيئات، وكل مرة حد بينسخ Application وبيغلط.
+    options: [ApplicationSet من الفولدرات, سكريبت bash, Application واحد للكل, نوظف حد]
+    explain: قالب واحد.
+  - kind: bug
+    level: 2
+    ref: 2
+    q: "حذفنا web.yaml من Git من أسبوع ولسه شغال. ليه؟"
+    code: |
+      syncPolicy:
+        automated: { selfHeal: true }
+    options: [ناقص prune, ناقص namespace, selfHeal غلط, project غلط]
+    explain: من غير prune بيعلم عليها بس.
+exercise:
+  q: "صمم فولدرات Repo الإعدادات لشركة عندها 3 فرق و 12 خدمة و 3 بيئات. ومين يوافق على إيه؟"
+  answer: |
+    ```
+    teams/payments/api/{base,envs/dev,envs/staging,envs/prod}
+    teams/orders/...
+    platform/{ingress,monitoring,projects}
+    ```
+
+    - ‏ApplicationSet بيمشي على `teams/*/*/envs/*`.
+    - ‏AppProject لكل فريق: ينشر في Namespaces بتبدأ باسمه بس.
+    - ‏CODEOWNERS: ‏dev بيوافق عليها أي حد من الفريق، و `envs/prod` اتنين، و `platform/` فريق المنصة.
+sources:
+  - { t: "Argo CD documentation", url: "https://argo-cd.readthedocs.io/en/stable/" }
+  - { t: "ApplicationSet: Git generator", url: "https://argo-cd.readthedocs.io/en/stable/operator-manual/applicationset/Generators-Git/" }

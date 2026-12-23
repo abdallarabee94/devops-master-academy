@@ -1,0 +1,273 @@
+id: adv-08
+title: "الأداء: قيس، لاقي الزحمة، صلح حاجة واحدة"
+en: Performance optimization
+level: advanced
+minutes: 35
+topics: [Performance Optimization]
+prereqs: [adv-07]
+objectives:
+  - تعمل Load test وتقرا نتيجته
+  - تلاقي الـ Bottleneck بدل ما تخمن
+  - تصلح Query بطيئة و N+1
+  - تستخدم Cache من غير ما تكدب على الناس
+simple: |
+  طريق زحمة عند كوبري ضيق. لو وسعت الطريق كله وسبت الكوبري، مفيش حاجة هتتغير. الأداء كله هو إنك تلاقي الكوبري.
+why: |
+  نص ثانية زيادة بتطرد عملاء، والحل المعتاد "كبر السيرفر" بيدفعك أكتر من غير ما يصلح. ‏Index واحد ممكن يعمل اللي 10 سيرفرات مايعملوهوش.
+where: |
+  - قبل موسم أو إعلان كبير.
+  - صفحة العملاء بيشتكوا منها.
+  - فاتورة بتكبر أسرع من المستخدمين.
+example: |
+  صفحة بتاخد 4 ثواني. الفريق زود الأجهزة من 4 لـ 12 ومفيش فايدة. الـ Trace وراهم 200 استعلام في الصفحة. اتغيروا لواحد، ورجعوا 3 أجهزة.
+sections:
+  - h: الطريقة
+    diagram:
+      type: flow
+      title: لفة واحدة، تغيير واحد
+      items:
+        - { t: "هدف", s: "p95 أقل من 200ms على 100 طلب/ث" }
+        - { t: "قيس", s: "Load test" }
+        - { t: "لاقي الزحمة", s: "Trace و EXPLAIN و top" }
+        - { t: "غير حاجة واحدة", s: "وقيس تاني" }
+    md: |
+      لو غيرت 3 حاجات مع بعض، مش هتعرف مين اللي نفع ومين اللي ضر.
+  - h: أرقام تقيسها
+    md: |
+      - **Throughput:** طلبات في الثانية.
+      - **Latency:** ‏p50 و p95 و p99، **مش المتوسط**.
+      - **Errors:** سريع بس بيرجع 500 مش سريع.
+
+      وقانون Little: عدد الشغالين في نفس اللحظة = المعدل × الزمن. ‏100 طلب/ث × 0.2 ثانية = 20 اتصال مشغول.
+  - h: أنواع الاختبار
+    diagram:
+      type: table
+      title: كل واحد بيجاوب سؤال
+      head: [النوع, الشكل, السؤال]
+      rows:
+        - [Load, الحمل المتوقع, بنحقق الهدف؟]
+        - [Stress, نزود لحد ما يقع, حدنا فين؟ وبيقع إزاي؟]
+        - [Spike, قفزة مفاجئة, بنستحمل إعلان؟]
+        - [Soak, ساعات طويلة, فيه تسريب ذاكرة؟]
+    md: |
+      ‏**متختبرش حاجة مش بتاعتك**، ومتختبرش الإنتاج من غير اتفاق. اختبار الحمل على موقع غيرك هجوم.
+  - h: المتهمين المعتادين
+    md: |
+      1. ‏**Query من غير Index:** بتقرا الجدول كله.
+      2. ‏**N+1:** استعلام للقايمة، وواحد لكل صف فيها.
+      3. اتصال جديد لكل طلب بدل Pool.
+      4. نداء خارجي في وسط الطلب: وديه لـ Queue.
+      5. صور كبيرة ومن غير CDN.
+  - h: الـ Cache وتمنه
+    md: |
+      أسرع طلب هو اللي متعملش. بس خد بالك:
+
+      - **قديم لحد إمتى؟** ‏TTL قرار بيزنس.
+      - متحطش بيانات شخص في مفتاح مشترك. دي مصيبة خصوصية.
+      - **Stampede:** المفتاح انتهى و 1000 طلب راحوا للقاعدة مع بعض. عشوائية في الـ TTL، أو واحد بس يجدد.
+      - ضيفه بعد ما تصلح الاستعلام، مش بداله.
+commands:
+  - c: k6 run
+    ex: "k6 run --vus 20 --duration 30s test.js"
+    d: يشغل اختبار الحمل.
+  - c: EXPLAIN ANALYZE
+    ex: "EXPLAIN (ANALYZE, BUFFERS) SELECT ..."
+    d: القاعدة نفذت الاستعلام إزاي وفي كام.
+  - c: CREATE INDEX CONCURRENTLY
+    ex: "CREATE INDEX CONCURRENTLY orders_customer ON orders(customer_id);"
+    d: ‏Index من غير ما توقف الكتابة.
+  - c: pg_stat_statements
+    ex: "SELECT calls, mean_exec_time, query FROM pg_stat_statements ORDER BY total_exec_time DESC LIMIT 5;"
+    d: أكتر استعلامات بتاكل وقت.
+lab:
+  title: من 80 طلب في الثانية لأكتر من 2000
+  goal: "هتشغل API فيه عيبين، وتقيسه بـ k6، وتصلح Index وبعده N+1 وبعده Cache، وتشوف الرقم بعد كل تغيير."
+  tools: [Docker, k6]
+  minutes: 45
+  steps:
+    - do: ‏API وقاعدة فيها مليون طلب.
+      cmd: |
+        mkdir -p ~/adv/perf && cd ~/adv/perf
+        cat > app.py <<'EOF'
+        import json, os, redis
+        from flask import Flask
+        from psycopg_pool import ConnectionPool
+        app = Flask(__name__); pool = ConnectionPool("host=db user=postgres password=lab", min_size=4, max_size=8)
+        cache = redis.Redis(host="cache", decode_responses=True); FIXED, CACHED = os.getenv("FIXED"), os.getenv("CACHED")
+        def load(cid):
+            with pool.connection() as c:
+                if FIXED: return c.execute("select o.id, o.total, count(i.order_id) from orders o left join items i on i.order_id = o.id where o.customer_id = %s group by o.id, o.total order by o.id desc limit 20", (cid,)).fetchall()
+                rows = c.execute("select id, total from orders where customer_id = %s order by id desc limit 20", (cid,)).fetchall()
+                return [(i, t, c.execute("select count(*) from items where order_id = %s", (i,)).fetchone()[0]) for i, t in rows]
+        @app.get("/customers/<int:cid>/orders")
+        def orders(cid):
+            if CACHED and (hit := cache.get(f"orders:{cid}")): return hit, 200, {"content-type": "application/json", "x-cache": "hit"}
+            body = json.dumps([{"id": i, "total": t, "items": n} for i, t, n in load(cid)])
+            if CACHED: cache.set(f"orders:{cid}", body, ex=30)
+            return body, 200, {"content-type": "application/json"}
+        EOF
+        cat > Dockerfile <<'EOF'
+        FROM python:3.14-slim
+        RUN pip install --no-cache-dir flask==3.* gunicorn==23.* "psycopg[binary,pool]==3.*" redis==7.*
+        COPY app.py .
+        CMD ["gunicorn", "-b", "0.0.0.0:8000", "-w", "2", "--threads", "8", "app:app"]
+        EOF
+        cat > init.sql <<'EOF'
+        create table orders as select g id, 1 + (random() * 19999)::int customer_id, (random() * 900)::int total from generate_series(1, 1000000) g;
+        create table items as select 1 + (random() * 999999)::int order_id, (random() * 500)::int product_id from generate_series(1, 2000000);
+        create index items_order on items(order_id);
+        analyze;
+        EOF
+        cat > compose.yaml <<'EOF'
+        name: perflab
+        services:
+          api:
+            build: .
+            environment: { FIXED: "${FIXED:-}", CACHED: "${CACHED:-}" }
+            ports: ["8095:8000"]
+            depends_on: { db: { condition: service_healthy } }
+          db:
+            image: postgres:18
+            environment: { POSTGRES_PASSWORD: lab }
+            shm_size: 256m
+            volumes: ["./init.sql:/docker-entrypoint-initdb.d/init.sql:ro"]
+            healthcheck: { test: "psql -h 127.0.0.1 -U postgres -c 'select 1 from items limit 1'", interval: 2s, retries: 60 }
+          cache: { image: "redis:8-alpine" }
+        EOF
+        docker compose up -d --build --wait 2>&1 | tail -2
+        curl -s localhost:8095/customers/7/orders | head -c 120; echo
+      explain: "جدول الطلبات مليون صف ومن غير Index على customer_id. وده بيحصل كتير، لأن على جهازك كان فيه 50 صف."
+      expect: ‏JSON فيه طلبات.
+    - do: القياس الأول.
+      cmd: |
+        cat > test.js <<'EOF'
+        import http from 'k6/http'; import { check } from 'k6';
+        export const options = { scenarios: { load: { executor: 'constant-vus', vus: 20, duration: '10s' } },
+          thresholds: { http_req_duration: ['p(95)<200'], http_req_failed: ['rate<0.01'] }, summaryTrendStats: ['med', 'p(95)', 'p(99)'] };
+        export default function () { const r = http.get(`http://api:8000/customers/${1 + Math.floor(Math.random() * 500)}/orders`); check(r, { ok: (x) => x.status === 200 }); }
+        EOF
+        cat > load.sh <<'EOF'
+        docker run --rm -i --network perflab_default grafana/k6:1.3.0 run --quiet - < test.js 2>&1 | grep -E "http_req_duration\.|http_reqs\.|✓|✗|http_req_failed\."
+        EOF
+        bash load.sh
+      explain: "الـ thresholds بتخلي k6 يخرج بفشل لو الهدف متحققش، فينفع يبقى خطوة في الـ CI."
+      expect: "علامة ✗ جنب p(95)<200."
+    - do: ليه بطيء؟ اسأل القاعدة.
+      cmd: |
+        docker compose exec -T db psql -U postgres -c "explain (analyze, costs off, timing off) select id, total from orders where customer_id = 7 order by id desc limit 20" | grep -E "Scan|Removed|Execution"
+        docker compose exec -T db psql -U postgres -c "create index concurrently orders_customer on orders(customer_id, id desc)"
+        docker compose exec -T db psql -U postgres -c "explain (analyze, costs off, timing off) select id, total from orders where customer_id = 7 order by id desc limit 20" | grep -E "Scan|Removed|Execution"
+        bash load.sh
+      explain: "‏Seq Scan قرا مليون صف عشان يرجع 20. الـ Index فيه العمودين بترتيب الاستعلام، فالقاعدة بتقرا 20 صف مترتبين وتقف."
+      expect: "من Seq Scan لـ Index Scan، والهدف اتحقق."
+    - do: ‏N+1.
+      cmd: |
+        docker compose exec -T db psql -U postgres -qc "alter system set log_statement = 'all'" -c "select pg_reload_conf()" >/dev/null; sleep 1
+        curl -s localhost:8095/customers/9/orders >/dev/null; sleep 1
+        echo "queries for one page: $(docker compose logs db --since 3s | grep -c 'execute.*select\|statement: select')"
+        docker compose exec -T db psql -U postgres -qc "alter system reset log_statement" -c "select pg_reload_conf()" >/dev/null
+        FIXED=1 docker compose up -d --wait api 2>&1 | tail -1
+        bash load.sh
+      explain: "كل استعلام لوحده سريع، فمش هيبان في قايمة الاستعلامات البطيئة. اللي بيكشفه عدد الاستعلامات في الصفحة، أو Trace شبه السلم. وفي الإنتاج القاعدة على جهاز تاني، فكل استعلام عليه مشوار شبكة، والفرق أكبر من هنا."
+      expect: "‏21 استعلام أو قريب، وبعد التصليح الأرقام أحسن."
+    - do: ‏Cache لمدة 30 ثانية.
+      cmd: |
+        FIXED=1 CACHED=1 docker compose up -d --wait api 2>&1 | tail -1
+        bash load.sh
+        curl -sI -X GET localhost:8095/customers/7/orders | grep -i x-cache
+        docker compose exec -T cache redis-cli info stats | grep keyspace_
+      explain: "‏500 عميل بس في الاختبار، فالـ Hit rate عالي. في الحقيقة احسبه: لو 10% بس، الـ Cache تعقيد من غير فايدة. وعميل عمل طلب دلوقتي ممكن مايشوفوش 30 ثانية: امسح المفتاح وقت الكتابة."
+      expect: "أعلى رقم طلبات في الثانية، و hits أكتر بكتير من misses."
+  verify: "شيل الـ Index وسيب الـ Cache. شكل p50 و p99 إيه؟ ليه الـ p99 فضح المشكلة؟"
+  troubleshooting:
+    - p: "‏db مش healthy."
+      s: "بيعمل 3 مليون صف. استنى دقيقة، أو قلل الأرقام في init.sql وابدأ من جديد بـ docker compose down -v."
+    - p: "الأرقام عندك غير اللي عند غيرك."
+      s: "طبيعي. المهم الفرق بين قبل وبعد على نفس الجهاز."
+  extra: "غير vus لـ 200. مين بقى الزحمة دلوقتي؟ (بص على max_size في الـ Pool.)"
+  cleanup: "docker compose down -v"
+mistakes:
+  - m: "تقيس بالمتوسط."
+    fix: "‏p95 و p99."
+  - m: "‏Index على كل عمود."
+    fix: "كل Index بيبطأ الكتابة. على قد الاستعلامات الحقيقية."
+  - m: "تختبر على جدول فاضي."
+    fix: "بيانات بحجم الإنتاج."
+  - m: "‏Cache يغطي على Query وحشة."
+    fix: "صلحها الأول."
+summary:
+  - هدف، قياس، زحمة واحدة، تغيير واحد.
+  - ‏EXPLAIN ANALYZE بيقول الحقيقة.
+  - ‏N+1 بيبان من العدد مش من البطء.
+  - ‏Cache آخر حل، وليه تمن.
+terms:
+  - { t: Bottleneck, ar: "أضيق حتة، وهي اللي بتحدد السرعة." }
+  - { t: Throughput, ar: "شغل في الثانية." }
+  - { t: N+1, ar: "استعلام للقايمة وواحد لكل صف." }
+  - { t: Seq Scan, ar: "قراية الجدول كله." }
+  - { t: TTL, ar: "عمر المعلومة في الـ Cache." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: الصفحة بطيئة. أول خطوة؟
+    options: [أقيس وألاقي فين الوقت, أكبر السيرفر, أضيف Cache, أعيد كتابته]
+    explain: من غير قياس بتخمن.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: المتوسط 100ms و p99 ‏5 ثواني. ده معناه؟
+    options: [1 من كل 100 طلب بيستنى 5 ثواني أو أكتر, كله تمام, السيرفر واقع, القياس غلط]
+    explain: المتوسط بيخبي.
+  - kind: bug
+    level: 2
+    ref: 3
+    q: "المشكلة؟"
+    code: |
+      for order in orders:
+          order.items = db.query("SELECT * FROM items WHERE order_id = %s", order.id)
+    options: [N+1, ناقص Index, SQL injection, مفيش]
+    explain: استعلام واحد بـ JOIN أو IN.
+  - kind: fill
+    level: 3
+    ref: 1
+    q: "‏200 طلب في الثانية، وكل واحد 0.1 ثانية. كام طلب شغال في نفس اللحظة؟"
+    accept: ["20", "٢٠"]
+    explain: قانون Little.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: السيرفر تمام أول ساعة، وبعد 10 ساعات بيقع. أنهي اختبار كان هيكشفها؟
+    options: [Soak, Spike, Load دقيقة, Unit]
+    explain: غالبًا تسريب ذاكرة.
+  - kind: tf
+    level: 2
+    ref: 4
+    q: صفحة "حسابي" ينفع تتحط في CDN بمفتاح واحد للكل.
+    answer: false
+    explain: واحد هيشوف بيانات غيره.
+  - kind: command
+    level: 2
+    ref: 3
+    q: كلمة تتحط قبل الاستعلام في PostgreSQL عشان ينفذه ويوريك خطته ووقته الحقيقي.
+    accept: ["EXPLAIN ANALYZE", "explain analyze", "EXPLAIN (ANALYZE)", "explain (analyze)", "EXPLAIN (ANALYZE, BUFFERS)"]
+    explain: من غير ANALYZE هتاخد تقدير بس.
+  - kind: scenario
+    level: 3
+    ref: 4
+    q: كل ساعة بالظبط القاعدة بتتخنق 5 ثواني. الـ Cache عمره ساعة.
+    options: [Stampede، أضيف عشوائية للـ TTL, القاعدة صغيرة, Backup, هجوم]
+    explain: كل المفاتيح بتنتهي مع بعض.
+exercise:
+  q: "‏Endpoint بيبعت إيميل ويعمل PDF ويحفظ الطلب، وبياخد 3 ثواني. هتخليه أقل من 200ms إزاي؟"
+  answer: |
+    العميل محتاج الطلب يتحفظ بس.
+
+    1. احفظ الطلب، ومعاه رسالة في جدول outbox، في معاملة واحدة.
+    2. رد بـ 202 ورقم الطلب.
+    3. ‏Worker ياخد الرسالة: PDF وبعده إيميل، ومع كل واحد Retry و Idempotency.
+    4. راقب طول الـ Queue، لأن البطء اتنقل هناك وبقى مستخبي.
+sources:
+  - { t: "k6 documentation", url: "https://grafana.com/docs/k6/latest/" }
+  - { t: "PostgreSQL: Using EXPLAIN", url: "https://www.postgresql.org/docs/current/using-explain.html" }
+  - { t: "Use The Index, Luke", url: "https://use-the-index-luke.com/" }

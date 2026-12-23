@@ -1,0 +1,237 @@
+id: adv-13
+title: "إدارة الإنتاج: تغيير من غير ما حد يحس"
+en: Production environment management
+level: advanced
+minutes: 35
+topics: [Production Environment Management]
+prereqs: [adv-12]
+objectives:
+  - تقارن البيئات وتلاقي الاختلاف
+  - تغير قاعدة بيانات شغالة من غير وقوف
+  - تفصل النشر عن التشغيل بـ Feature flag
+  - تجهز تغيير بخطة رجوع
+simple: |
+  بتغير كاوتش عربية وهي ماشية. مينفعش تفك القديم وبعدها تدور على الجديد. لازم الاتنين يشتغلوا مع بعض شوية، وبعدها تشيل القديم.
+why: |
+  أغلب الوقوع سببه تغيير **إحنا** عملناه. فالمهارة مش إنك متغيرش، المهارة إن كل تغيير يبقى صغير وليه رجوع.
+where: |
+  - أي نشر أو ترحيل قاعدة.
+  - الفرق بين staging والإنتاج.
+  - المواسم والصيانة.
+example: |
+  فريق غير اسم عمود، ونشر الكود الجديد بعده بدقيقتين. في الدقيقتين، كل النسخ القديمة وقعت. ‏3 خطوات بدل واحدة كانت هتعدي من غير ما حد يحس.
+sections:
+  - h: البيئات
+    diagram:
+      type: table
+      title: كل واحدة ليها سبب
+      head: [البيئة, الغرض, البيانات]
+      rows:
+        - [dev, تجربة سريعة, وهمية]
+        - [staging, آخر بروفة بنفس شكل الإنتاج, متنضفة من الشخصي]
+        - [production, الناس, حقيقية، وصلاحيات قليلة]
+    md: |
+      نفس الصورة **بالظبط** بتعدي عليهم (متبنيش مرتين)، واللي بيختلف إعدادات بس. وأي اختلاف مش مقصود هو مفاجأة مستنياك.
+  - h: ‏Expand و Contract
+    diagram:
+      type: flow
+      title: تغيير اسم عمود من غير وقوف
+      items:
+        - { t: "1. Expand", s: "ضيف العمود الجديد جنب القديم" }
+        - { t: "2. اكتب في الاتنين", s: "وانقل القديم على دفعات" }
+        - { t: "3. اقرا من الجديد", s: "كود جديد، والقديم لسه شغال" }
+        - { t: "4. Contract", s: "شيل القديم بعد ما تطمن" }
+    md: |
+      القاعدة: وقت النشر فيه **نسختين من الكود** شغالين مع بعض، فالقاعدة لازم تعجب الاتنين. وكل خطوة نشر لوحده وليها رجوع.
+  - h: ‏Feature flags
+    md: |
+      النشر = الكود وصل. التشغيل = الناس شافته. افصلهم: انشر وهو مقفول، وافتحه لـ 1% وبعدها 10%، ولو فيه مشكلة اقفله في ثانية من غير نشر.
+
+      بس نضف: كل flag ليه تاريخ وفاة. ‏50 flag قديم = 50 مفاجأة.
+  - h: خطة التغيير
+    md: |
+      1. إيه اللي هيتغير وليه.
+      2. مين هيتأثر، وإمتى أهدى وقت.
+      3. الخطوات بالأوامر، **متجربة على staging**.
+      4. هنعرف إزاي إنه نجح؟ رقم مش إحساس.
+      5. نقطة القرار والرجوع: "لو الأخطاء فوق 1% بعد 5 دقايق، نرجع".
+
+      والتجميد في المواسم مفيد لأيام، ومؤذي لشهور: التغييرات بتتراكم وتنزل كبيرة.
+  - h: قفل القاعدة
+    md: |
+      ‏`ALTER TABLE` ممكن يستنى Query طويلة، وكل اللي بعده يستنوه، والموقع يقف كله. الحماية: `SET lock_timeout = '2s'` وعيد بعد شوية. و `CREATE INDEX CONCURRENTLY`، وتحديث الملايين على دفعات.
+commands:
+  - c: SET lock_timeout
+    ex: "SET lock_timeout = '2s'; ALTER TABLE users ADD COLUMN phone text;"
+    d: يفشل بسرعة بدل ما يوقف الموقع.
+  - c: diff
+    ex: "diff <(kubectl kustomize envs/staging) <(kubectl kustomize envs/prod)"
+    d: الفرق الحقيقي بين بيئتين.
+  - c: pg_blocking_pids
+    ex: "SELECT pid, pg_blocking_pids(pid), query FROM pg_stat_activity WHERE cardinality(pg_blocking_pids(pid)) > 0;"
+    d: مين واقف ورا مين.
+  - c: kubectl rollout pause
+    ex: kubectl rollout pause deploy/web
+    d: يوقف النشر في نصه وتتفرج.
+lab:
+  title: غير اسم عمود وفيه ناس بتستخدمه
+  goal: "هتشغل ضغط مستمر على قاعدة، وتجرب التغيير السريع وتعد اللي وقعوا، وبعدها الطريقة الصح بصفر، وتشوف قفل بيوقف كله، و flag بيفتح لـ 10%."
+  tools: [Docker, Python]
+  minutes: 45
+  steps:
+    - do: قاعدة، وتطبيق بيكتب ويقرا طول الوقت.
+      cmd: |
+        mkdir -p ~/adv/prod && cd ~/adv/prod
+        docker run -d --name proddb -e POSTGRES_PASSWORD=lab postgres:18 >/dev/null
+        until docker exec proddb psql -h 127.0.0.1 -U postgres -c "select 1" >/dev/null 2>&1; do sleep 1; done
+        docker exec proddb psql -U postgres -qc "create table users(id serial primary key, tel text); insert into users(tel) select '010' || g from generate_series(1, 200000) g"
+        cat > client.sh <<'EOF'
+        #!/bin/bash
+        # client.sh SECONDS "SQL" ; keeps asking, like a server that is still running the old code
+        end=$((SECONDS + $1)); ok=0; bad=0
+        while (( SECONDS < end )); do
+          if docker exec proddb psql -U postgres -qtAc "set statement_timeout='1s'" -c "$2" >/dev/null 2>&1; then ok=$((ok + 1)); else bad=$((bad + 1)); fi
+        done
+        echo "$3: ok=$ok failed=$bad"
+        EOF
+        chmod +x client.sh; ./client.sh 3 "select tel from users where id = 5" "old code"
+      explain: "السكريبت بيمثل سيرفر لسه شغال بالكود القديم."
+      expect: "‏failed=0"
+    - do: "الطريقة السريعة: ‏RENAME."
+      cmd: |
+        ./client.sh 6 "select tel from users where id = 5" "old code during a rename" & sleep 3
+        docker exec proddb psql -U postgres -qc "alter table users rename column tel to phone"; wait %1
+        docker exec proddb psql -U postgres -qc "alter table users rename column phone to tel"
+      explain: "الأمر نفسه خد مللي ثانية، بس كل النسخ القديمة وقعت من اللحظة دي لحد ما النشر يخلص."
+      expect: "‏failed حوالي نص الطلبات."
+    - do: ‏Expand، ونقل على دفعات، وبعدها Contract.
+      cmd: |
+        (./client.sh 14 "insert into users(tel) values ('011'); select tel from users where id = 5" "old code"; ) &
+        sql() { docker exec proddb psql -U postgres -qtAc "set lock_timeout='2s'" -c "$1"; }
+        sql "alter table users add column phone text"
+        sql "create function sync_phone() returns trigger language plpgsql as 'begin if new.phone is null then new.phone := new.tel; else new.tel := new.phone; end if; return new; end'"
+        sql "create trigger sync_phone before insert or update on users for each row execute function sync_phone()"
+        while n=$(sql "with b as (select id from users where phone is null limit 50000 for update skip locked) update users u set phone = u.tel from b where u.id = b.id returning 1" | wc -l); [ "$n" -gt 0 ]; do echo "moved $n rows"; sleep .3; done
+        ./client.sh 3 "insert into users(phone) values ('012'); select phone from users where id = 5" "new code" 
+        echo "different: $(sql "select count(*) from users where tel is distinct from phone")"
+        wait
+        echo "old code is gone, contract:"; sql "drop trigger sync_phone on users"; sql "alter table users drop column tel"
+        ./client.sh 2 "select phone from users where id = 5" "new code after"
+      explain: "الكودين اشتغلوا مع بعض على نفس الجدول. الـ Trigger بيخلي العمودين واحد. وآخر خطوة (المسح) هي الوحيدة اللي مالهاش رجوع، فبتتعمل بعد أيام مش دقايق."
+      expect: "‏failed=0 في التلاتة، و different: 0."
+    - do: القفل اللي بيوقف الموقع كله.
+      cmd: |
+        docker exec proddb psql -U postgres -qc "begin; select count(*) from users; select pg_sleep(9); commit" >/dev/null & sleep 1
+        docker exec proddb psql -U postgres -qc "alter table users add column note text" & sleep 1
+        ./client.sh 4 "select phone from users where id = 5" "a simple read behind the ALTER"
+        docker exec proddb psql -U postgres -c "select pid, pg_blocking_pids(pid) as waits_for, left(query, 40) as query from pg_stat_activity where cardinality(pg_blocking_pids(pid)) > 0"
+        wait; echo "--- the same, with lock_timeout"
+        docker exec proddb psql -U postgres -qc "begin; select count(*) from users; select pg_sleep(7); commit" >/dev/null & sleep 1
+        docker exec proddb psql -U postgres -c "set lock_timeout='1s'" -c "alter table users add column note2 text" & 
+        sleep 2; ./client.sh 3 "select phone from users where id = 5" "a simple read"; wait
+      explain: "الـ ALTER كان مستني تقرير طويل، وكل القراية وقفت ورا الـ ALTER. مع lock_timeout فشل لوحده، والموقع ولا حس. وبعدها تعيد المحاولة لما التقرير يخلص."
+      expect: "‏failed في الأول، وبعدها canceling statement due to lock timeout، و failed=0."
+    - do: ‏Feature flag بنسبة.
+      cmd: |
+        cat > flags.py <<'EOF'
+        import hashlib, json, sys
+        flags = json.load(open("flags.json"))
+        def on(flag, user):
+            f = flags[flag]; bucket = int(hashlib.sha256(f"{flag}:{user}".encode()).hexdigest(), 16) % 100
+            return user in f.get("allow", []) or bucket < f["percent"]
+        n = sum(on("new-checkout", f"user{i}") for i in range(10000))
+        print(f"new-checkout: {n / 100:.1f}% of users, user7 always the same answer: {len({on('new-checkout', 'user7') for _ in range(50)}) == 1}, tester: {on('new-checkout', 'tester')}")
+        EOF
+        for p in 0 10 50 0; do echo "{\"new-checkout\": {\"percent\": $p, \"allow\": [\"tester\"], \"remove_after\": \"2027-02-01\"}}" > flags.json; python3 flags.py; done
+      explain: "الـ hash بيخلي نفس المستخدم ياخد نفس الإجابة كل مرة. ولو زودت النسبة، اللي كان جوه بيفضل جوه. والرجوع = صفر، من غير نشر."
+      expect: "‏0% و حوالي 10% و 50% و 0%، و tester دايمًا True."
+  verify: "اكتب خطة من 4 نشرات عشان تقسم عمود name لـ first_name و last_name."
+  troubleshooting:
+    - p: "‏The container name is already in use."
+      s: "docker rm -f proddb وابدأ من أول خطوة."
+    - p: "‏failed في التجربة الصح."
+      s: "بص مين شغال على الجهاز. الحد ثانية واحدة، ولو الجهاز مخنوق ممكن يعديها."
+  extra: "خلي CI يرفض أي ملف ترحيل فيه rename column أو drop column من غير كلمة contract في اسمه."
+  cleanup: "docker rm -f proddb"
+mistakes:
+  - m: "الترحيل ونشر الكود في نفس الخطوة."
+    fix: "‏Expand، وبعده الكود، وبعده Contract."
+  - m: "‏UPDATE لمليون صف مرة واحدة."
+    fix: "دفعات بـ SKIP LOCKED."
+  - m: "بيانات عملاء حقيقية في staging."
+    fix: "نضفها أو ولد وهمية."
+  - m: "خطة رجوع \"هنرجع الـ Backup\"."
+    fix: "ده بيضيع بيانات. الرجوع = كود قديم على قاعدة لسه تنفعله."
+summary:
+  - نسختين كود شغالين مع بعض دايمًا.
+  - ‏Expand، وانقل، و Contract.
+  - ‏lock_timeout مع كل ALTER.
+  - النشر حاجة والتشغيل حاجة.
+terms:
+  - { t: Expand/contract, ar: "ضيف الجديد، انقل، وبعدها شيل القديم." }
+  - { t: Feature flag, ar: "زرار يفتح ميزة من غير نشر." }
+  - { t: Parity, ar: "البيئات شبه بعض." }
+  - { t: Change freeze, ar: "وقف التغييرات مدة قصيرة." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: الصح مع الصورة (Image) بين البيئات؟
+    options: [نفس الصورة والإعدادات تختلف, نبني لكل بيئة, latest للكل, صورة للإنتاج بس]
+    explain: اللي اختبرته هو اللي نزل.
+  - kind: order
+    level: 2
+    ref: 1
+    q: رتب تغيير اسم عمود.
+    items: [ضيف العمود الجديد, اكتب في الاتنين, انقل القديم على دفعات, كود يقرا من الجديد, امسح القديم]
+    explain: كل واحدة نشر لوحدها.
+  - kind: mcq
+    level: 2
+    ref: 4
+    q: ليه lock_timeout مع ALTER؟
+    options: [يفشل بدل ما يوقف كل الطلبات وراه, يسرعه, يمنع الأخطاء, يعمل Backup]
+    explain: وتعيد بعدها.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: ميزة جديدة خطرة، والمدير عايزها "جاهزة" الأحد.
+    options: [نشر مقفول بـ flag وفتح بالتدريج, نشر الأحد للكل, نأجل شهر, نسخة تانية من الموقع]
+    explain: النشر اتعمل قبلها وهادي.
+  - kind: tf
+    level: 2
+    ref: 3
+    q: تجميد التغييرات 3 شهور بيقلل المخاطر دايمًا.
+    answer: false
+    explain: بتنزل كلها مرة واحدة بعدها.
+  - kind: bug
+    level: 3
+    ref: 4
+    q: "جدول فيه 80 مليون صف وشغال. المشكلة؟"
+    code: |
+      UPDATE orders SET status = 'old' WHERE created < '2025-01-01';
+    options: [قفل ومعاملة ضخمة، يتعمل دفعات, ناقص SELECT, WHERE غلط, مفيش]
+    explain: وبيضخم الـ WAL والنسخ التانية تتأخر.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: "شغال على staging وبيقع على الإنتاج. أول حاجة تقارنها؟"
+    options: [الإعدادات والإصدارات بين البيئتين, الكود, المتصفح, الـ DNS]
+    explain: الصورة واحدة، فالفرق في الباقي.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: أحسن شرط رجوع؟
+    options: [أخطاء فوق 1% بعد 5 دقايق, لو حسينا بحاجة, لو حد اشتكى, آخر اليوم]
+    explain: رقم متفق عليه قبلها.
+exercise:
+  q: "اكتب خطة تغيير كاملة: ترقية PostgreSQL من 17 لـ 18 على الإنتاج."
+  answer: |
+    - **الطريقة:** نسخة 18 جديدة بـ Logical replication من القديمة، وبعدها تحويل.
+    - **قبلها:** تجربة على نسخة من الإنتاج، وقياس الوقت، والإضافات والـ Drivers متوافقة.
+    - **اليوم:** 1) التأخير صفر. 2) وقف الكتابة. 3) مزامنة الـ sequences. 4) حول العنوان. 5) افتح الكتابة. المتوقع أقل من دقيقتين.
+    - **النجاح:** الأخطاء أقل من 0.1%، و p95 مش أعلى من 20% زيادة.
+    - **الرجوع:** قبل فتح الكتابة: رجع العنوان. بعدها: لازم Replication عكسي متجهز من الأول، وإلا مفيش رجوع من غير فقد.
+sources:
+  - { t: "PostgreSQL: Explicit locking", url: "https://www.postgresql.org/docs/current/explicit-locking.html" }
+  - { t: "Martin Fowler: Parallel change", url: "https://martinfowler.com/bliki/ParallelChange.html" }
+  - { t: "The Twelve-Factor App", url: "https://12factor.net/" }

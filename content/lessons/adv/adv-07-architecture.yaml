@@ -1,0 +1,266 @@
+id: adv-07
+title: "تصميم البنية: من طلب المدير لرسمة تتنفذ"
+en: Infrastructure architecture
+level: advanced
+minutes: 35
+topics: [Infrastructure Architecture]
+prereqs: [adv-03]
+objectives:
+  - تحول طلب مبهم لأرقام
+  - تقسم الشبكة لطبقات
+  - تراجع تصميم وتلاقي نقط ضعفه
+  - تكتب قرار معماري (ADR)
+simple: |
+  قبل ما تبني عمارة بتسأل: كام دور؟ كام ساكن؟ فين السلم والمواسير؟ لو بدأت بالطوب، هتهد بعدين. هنا نفس الكلام: الأسئلة والأرقام قبل Terraform.
+why: |
+  التغيير في الرسمة بدقيقة، وبعد التشغيل بشهور. وأغلب التصميمات الغلط سببها سؤال ماتسألش: كام مستخدم؟ ولو وقع نستحمل قد إيه؟ والميزانية كام؟
+where: |
+  - أول أي مشروع.
+  - قبل النقل للـ Cloud.
+  - انترفيو أي وظيفة Senior: "صمم لي ...".
+example: |
+  شركة طلبت "زي أمازون". بعد الأسئلة: 3 آلاف زيارة في اليوم، وميزانية 200 دولار. التصميم الصح كان سيرفرين وقاعدة مُدارة، مش 40 خدمة على Kubernetes.
+sections:
+  - h: الأسئلة قبل الرسمة
+    md: |
+      1. **الحمل:** كام مستخدم؟ وأعلى ساعة كام ضعف المتوسط؟
+      2. **التوفر:** الوقوع بيكلف إيه؟ كام 9؟
+      3. **البيانات:** حجمها؟ وتستحمل تضيع قد إيه (RPO)؟
+      4. **القوانين:** لازم تفضل في بلد معين؟
+      5. **الفلوس والناس:** الميزانية؟ ومين هيشغلها بالليل؟
+
+      الأخير بيتنسي. تصميم فريقك مش عارف يشغله تصميم غلط.
+  - h: طبقات الشبكة
+    diagram:
+      type: layers
+      title: كل طبقة بتكلم اللي بعدها بس
+      items:
+        - { t: "الحافة: DNS و CDN و WAF", s: "ملفات ثابتة وحماية" }
+        - { t: "Public subnets: Load Balancer و NAT", s: "الحاجة الوحيدة اللي ليها IP عام" }
+        - { t: "Private subnets: التطبيق", s: "بيطلع للنت، ومحدش بيدخله" }
+        - { t: "Data subnets: القاعدة والـ Cache", s: "مالهاش طريق للنت أصلًا" }
+    md: |
+      نفس الطبقات متكررة في كل Zone. واختار عناوين **مبتتداخلش** مع المكتب أو أي شبكة تانية، عشان لو احتجت توصلهم بعدين.
+  - h: حسبة سريعة
+    md: |
+      - طلبات في الثانية = طلبات اليوم ÷ 86400 × معامل الذروة (3 لـ 10).
+      - عدد الأجهزة = الذروة ÷ (قدرة الجهاز × 60%)، **وزود Zone كاملة** عشان لو وقعت.
+      - سعة = يومي × أيام الاحتفاظ × عدد النسخ.
+
+      رقم تقريبي مكتوب أحسن من إحساس.
+  - h: مبادئ
+    md: |
+      - **أبسط حاجة تكفي.** كل قطعة زيادة هتقع يوم.
+      - ‏**Stateless** بره، والحالة في مكان واحد معروف.
+      - مُدار (Managed) إلا لو عندك سبب مكتوب.
+      - كل حاجة كود، وتتبني من الصفر.
+      - صمم للفشل: "لو دي وقعت، إيه اللي يحصل؟" على كل مربع.
+  - h: اكتب القرار
+    md: |
+      **ADR** (Architecture Decision Record): صفحة لكل قرار مهم: السياق، والقرار، والبدايل، والتمن اللي هندفعه. بعد سنة حد هيسأل "ليه عملتوا كده؟"، والإجابة هتبقى في Git جنب الكود.
+commands:
+  - c: python3 -m ipaddress
+    ex: "python3 -c \"import ipaddress as i; print(*i.ip_network('10.20.0.0/16').subnets(new_prefix=20))\""
+    d: يقسم شبكة لشبكات أصغر.
+  - c: aws ec2 describe-subnets
+    ex: "aws ec2 describe-subnets --query 'Subnets[].[CidrBlock,AvailabilityZone]' --output table"
+    d: إيه الموجود فعلًا قبل ما تضيف.
+  - c: terraform graph
+    ex: "terraform graph | dot -Tsvg > g.svg"
+    d: رسمة للعلاقات من الكود.
+lab:
+  title: صمم متجر وخلي سكريبت يراجعك
+  goal: "هتحول طلب المدير لأرقام، وتقسم الشبكة، وتكتب التصميم في ملف، وسكريبت مراجعة يطلع عيوبه لحد ما ينجح."
+  tools: [WSL Ubuntu, Python]
+  minutes: 40
+  steps:
+    - do: "الطلب: \"متجر، 2 مليون طلب في اليوم، ومينفعش يقع\". حوله لأرقام."
+      cmd: |
+        mkdir -p ~/adv/arch && cd ~/adv/arch
+        python3 - <<'EOF'
+        import math
+        day, peak_factor, per_server, zones = 2_000_000, 6, 60, 3
+        avg = day / 86400; peak = avg * peak_factor
+        need = math.ceil(peak / (per_server * .6))
+        per_zone = math.ceil(need / (zones - 1))
+        print(f"average {avg:.0f}/s, peak {peak:.0f}/s")
+        print(f"servers for the peak at 60% load: {need}")
+        print(f"to survive losing a zone: {per_zone} in each of {zones} = {per_zone * zones}")
+        print(f"orders: 2% of requests, 2 KB each, 1 year, 3 copies = {day * .02 * 2 * 365 * 3 / 1e6:.0f} GB")
+        for n in (99, 99.9, 99.99): print(f"{n}%  =  {(100 - n) / 100 * 30 * 24 * 60:.0f} minutes down a month")
+        EOF
+      explain: "\"مينفعش يقع\" مش رقم. اعرض عليه الجدول الأخير واسأله يختار، وقوله كل 9 زيادة بكام."
+      expect: "ذروة 139 في الثانية، و 4 أجهزة، و 6 مع حساب وقوع Zone."
+    - do: قسم الشبكة.
+      cmd: |
+        cat > plan.py <<'EOF'
+        import ipaddress as ip, json
+        vpc = ip.ip_network("10.20.0.0/16"); big = vpc.subnets(new_prefix=20); out = {}
+        for tier in ("app", "data", "public"):
+            for z in "abc":
+                n = next(big); out[f"{tier}-{z}"] = str(n if tier == "app" else next(n.subnets(new_prefix=24)))
+        office = ip.ip_network("10.0.0.0/20")
+        assert not vpc.overlaps(office), "overlaps the office"
+        for k, v in out.items(): print(f"{k:9} {v:15} {ip.ip_network(v).num_addresses - 5} usable")
+        json.dump(out, open("subnets.json", "w"))
+        EOF
+        python3 plan.py
+      explain: "‏AWS بياخد 5 عناوين من كل Subnet. والتطبيق أكبر، لأن كل Pod في EKS بياخد عنوان لوحده. وسايبين مسافات للمستقبل."
+      expect: "‏9 شبكات، والـ app فيها 4091 عنوان."
+    - do: أول تصميم، وفيه عيوب.
+      cmd: |
+        cat > design.json <<'EOF'
+        {
+          "name": "shop", "budget": 900, "target": 99.9,
+          "parts": [
+            {"name": "lb",    "tier": "public", "zones": ["a","b","c"], "count": 1, "managed": true, "sla": 99.99, "cost": 25,  "needs": ["app"]},
+            {"name": "app",   "tier": "public", "zones": ["a","b"],     "count": 4, "sla": 99.5,  "cost": 35, "needs": ["db","cache"]},
+            {"name": "db",    "tier": "public", "zones": ["a"],         "count": 1, "sla": 99.5,  "cost": 180, "state": true},
+            {"name": "cache", "tier": "data",   "zones": ["a"],         "count": 1, "sla": 99.5,  "cost": 45, "optional": true},
+            {"name": "nat",   "tier": "public", "zones": ["a"],         "count": 1, "managed": true, "sla": 99.9, "cost": 35, "optional": true}
+          ]
+        }
+        EOF
+        cat > review.py <<'EOF'
+        import json, sys
+        d = json.load(open(sys.argv[1])); bad = []; total = 1; cost = 0
+        def say(p, m): bad.append(f"{p['name']}: {m}")
+        for p in d["parts"]:
+            z = len(p["zones"]); cost += p["cost"] * p["count"]
+            copies = 1 if p.get("managed") else min(z, p["count"])
+            up = 1 - (1 - p["sla"] / 100) ** copies
+            if not p.get("optional"): total *= up
+            if copies == 1 and not p.get("managed") and not p.get("optional"): say(p, "single point of failure")
+            if p["tier"] == "public" and p["name"] not in ("lb", "nat"): say(p, "reachable from the internet, move it to a private subnet")
+            if p.get("state") and not p.get("backup_days"): say(p, "holds data and has no backup")
+            if p["name"] == "app" and p["count"] - p["count"] // z < 4: say(p, "losing a zone leaves less than the 4 servers the peak needs")
+        print(f"availability {total:.4%} (target {d['target']}%), about ${cost} a month (budget ${d['budget']})")
+        if total * 100 < d["target"]: bad.append("availability is under the target")
+        if cost > d["budget"]: bad.append("over the budget")
+        print("\n".join("  x " + b for b in bad) or "  design accepted"); sys.exit(bool(bad))
+        EOF
+        python3 review.py design.json || echo "back to the drawing"
+      explain: "السكريبت بيضرب توفر القطع اللازمة في بعض: كل قطعة في السكة **بتقلل** الرقم. والنسخ بتزوده. القطع الاختيارية زي الـ Cache مش محسوبة، بشرط التطبيق يعيش من غيرها."
+      expect: "‏99.48% وتحت الهدف، و 6 ملاحظات."
+    - do: صلح التصميم.
+      cmd: |
+        python3 - <<'EOF'
+        import json
+        d = json.load(open("design.json")); p = {x["name"]: x for x in d["parts"]}
+        p["app"].update(tier="app", zones=["a", "b", "c"], count=6)
+        p["db"].update(tier="data", zones=["a", "b"], count=2, backup_days=14)
+        json.dump(d, open("design2.json", "w"), indent=1)
+        EOF
+        python3 review.py design2.json
+      explain: "الرقم ده نظري: بيفترض إن القطع بتقع كل واحدة لوحدها. في الحقيقة أغلب الوقوع من تغيير غلط بيضرب النسخ كلها مع بعض. فاعتبره سقف مش وعد."
+      expect: design accepted
+    - do: اكتب القرار.
+      cmd: |
+        mkdir -p docs/adr && cat > docs/adr/0001-managed-database.md <<'EOF'
+        # 1. Managed PostgreSQL with a standby in a second zone
+
+        Date: 2026-12-23   Status: accepted
+
+        ## Context
+        139 requests/s at peak, target 99.9%, two people on the team, $900 a month.
+
+        ## Decision
+        A managed PostgreSQL, primary in zone a, standby in zone b, 14 days of backups.
+
+        ## Options we refused
+        - PostgreSQL on our own servers: cheaper by about $120, but failover and patching are on us.
+        - A distributed database: solves a size we do not have.
+
+        ## Price we pay
+        $360 a month, about a minute of failed writes in a failover, and we follow the provider's versions.
+        EOF
+        sed -n '1,8p' docs/adr/0001-managed-database.md
+      explain: "أهم جزئين: **البدايل اللي رفضناها** و **التمن**. من غيرهم الورقة إعلان مش قرار."
+  verify: "ضيف قطعة payments بـ SLA ‏99.0 لازمة ومُدارة. التصميم لسه بيعدي؟ لو لأ، إيه الحل من غير ما تغير المورد؟ (فكر في Queue.)"
+  troubleshooting:
+    - p: ‏json.decoder.JSONDecodeError
+      s: "فاصلة زيادة أو ناقصة في design.json. الرسالة فيها رقم السطر."
+  extra: "ارسم التصميم بأداة diagrams.net المجانية: مربع لكل قطعة، وسهم لكل اتصال مكتوب عليه الـ Port."
+  cleanup: "مفيش حاجة شغالة ولا بفلوس. الملفات تنفع في الـ Portfolio."
+  cost: "أسعار الملف مثال للتدريب. قبل أي قرار استخدم AWS Pricing Calculator أو Azure Pricing Calculator."
+mistakes:
+  - m: "‏Kubernetes و Microservices لمشروع بـ 100 مستخدم."
+    fix: "ابدأ بأبسط حاجة تحقق الأرقام."
+  - m: "‏10.0.0.0/16 لكل VPC."
+    fix: "خطة عناوين واحدة للشركة، من غير تداخل."
+  - m: "تصميم من غير ميزانية."
+    fix: "الفلوس شرط زي التوفر."
+  - m: "القاعدة في Public subnet عشان أوصلها من جهازي."
+    fix: "‏VPN أو Session Manager."
+summary:
+  - الأسئلة، وبعدها الأرقام، وبعدها الرسمة.
+  - "طبقات: عام، وتطبيق، وبيانات."
+  - كل قطعة لازمة بتقلل التوفر، وكل نسخة بتزوده.
+  - اكتب القرار والبدايل والتمن.
+terms:
+  - { t: ADR, ar: "ورقة بتشرح قرار معماري واحد." }
+  - { t: Stateless, ar: "مبيحتفظش بحاجة، فأي نسخة تنفع." }
+  - { t: Single point of failure, ar: "قطعة واحدة، لو وقعت كله يقع." }
+  - { t: Peak factor, ar: "الذروة كام ضعف المتوسط." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: قاعدة البيانات تتحط فين؟
+    options: [Data subnet من غير طريق للنت, Public subnet, على جهاز المدير, في الـ CDN]
+    explain: التطبيق بس اللي يكلمها.
+  - kind: fill
+    level: 2
+    ref: 2
+    q: "‏864000 طلب في اليوم، والذروة 5 أضعاف. الذروة كام في الثانية؟"
+    accept: ["50", "٥٠"]
+    explain: "10 في المتوسط × 5."
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: المدير قال "لازم 100% توفر". ترد إزاي؟
+    options: [أعرض دقايق الوقوع والتكلفة لكل مستوى ويختار, موافق, مستحيل وخلاص, أحط 10 نسخ]
+    explain: القرار بيزنس، وأنت بتجيب الأرقام.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: محتاج 8 أجهزة للذروة وعندك 3 Zones، وعايز تستحمل وقوع واحدة. الإجمالي؟
+    options: ["12", "8", "9", "24"]
+    explain: "كل Zone فيها 4، فيفضل 8."
+  - kind: tf
+    level: 2
+    ref: 3
+    q: كل ما زودنا قطع لازمة في السكة، التوفر الكلي بيزيد.
+    answer: false
+    explain: بتتضرب في بعض، فبيقل.
+  - kind: mcq
+    level: 1
+    ref: 4
+    q: أهم جزء في الـ ADR بعد القرار؟
+    options: [البدايل والتمن, لون الرسمة, أسماء الموظفين, السعر بالجنيه]
+    explain: عشان اللي بعدك يفهم ليه.
+  - kind: scenario
+    level: 3
+    ref: 1
+    q: اشتريتوا شركة، وشبكتها 10.0.0.0/16 زي شبكتكم بالظبط، وعايزين توصلوهم.
+    options: [Peering مش هينفع، يا نقل عناوين يا خدمة وسيطة, Peering عادي, DNS يحلها, نقفل واحدة]
+    explain: التداخل بيمنع التوجيه.
+  - kind: order
+    level: 2
+    ref: 0
+    q: رتب.
+    items: [أسئلة ومتطلبات, أرقام الحمل, رسمة وتصميم, مراجعة نقط الضعف, تنفيذ بـ Terraform]
+    explain: الكود آخر حاجة.
+exercise:
+  q: "صمم على ورقة: موقع نتايج امتحانات، هادي طول السنة، ويوم النتيجة مليون واحد في ساعة، وميزانية قليلة."
+  answer: |
+    الصفحات بتتقري بس ومبتتغيرش: فولد النتايج **ملفات ثابتة** (ملف لكل رقم جلوس) على Object storage وقدامها CDN.
+
+    - مليون في ساعة = 280 في الثانية، ولو اتجمعوا في 10 دقايق يبقوا 1700. ‏CDN بيشيلها من غير سيرفر واحد.
+    - مفيش قاعدة بيانات تقع.
+    - التكلفة تقريبًا صفر طول السنة.
+    - رقم الجلوس سهل يتخمن: لو النتيجة خاصة، لازم معاه رقم سري في اسم الملف.
+sources:
+  - { t: "AWS Well-Architected Framework", url: "https://docs.aws.amazon.com/wellarchitected/latest/framework/welcome.html" }
+  - { t: "Azure Architecture Center", url: "https://learn.microsoft.com/en-us/azure/architecture/" }
+  - { t: "Architecture decision records", url: "https://adr.github.io/" }

@@ -1,0 +1,262 @@
+id: adv-14
+title: "أتمتة متقدمة: سكريبت تنام وهو شغال"
+en: Advanced automation
+level: advanced
+minutes: 30
+topics: [Advanced Automation]
+prereqs: [adv-06, prog-11]
+objectives:
+  - تكتب أتمتة آمنة لو اتكررت أو وقفت في النص
+  - تعمل علاج تلقائي بحدود
+  - تعرف امتى لازم إنسان يوافق
+  - تسجل كل فعل
+simple: |
+  الأتمتة عامل سريع جدًا ومبيفكرش. لو قلتله الغلط، هيعمل الغلط ألف مرة في الدقيقة. فالشغل الحقيقي مش السرعة، الشغل في الفرامل.
+why: |
+  أكبر الحوادث المعروفة سببها أتمتة شغالة تمام على معلومة غلط. الفرق بين سكريبت وأتمتة إنتاج: حدود، وقفل، وتجربة جافة، وسجل.
+where: |
+  - علاج مشاكل معروفة لوحدها.
+  - تنضيف دوري، وتجديد شهادات.
+  - ‏ChatOps وطلبات الفريق.
+example: |
+  سكريبت بيمسح السيرفرات "القديمة" من قايمة. القايمة رجعت فاضية يوم بسبب عطل، فالسكريبت اعتبر الكل قديم. سطر واحد كان هيمنعها: لو هتمسح أكتر من 10%، اقف واسأل.
+sections:
+  - h: ‏5 فرامل
+    md: |
+      1. **Dry-run** هو الافتراضي، والتنفيذ محتاج `--apply`.
+      2. **Idempotent:** شغله مرتين، نفس النتيجة.
+      3. **قفل:** نسخة واحدة بس في نفس الوقت.
+      4. **حد أقصى:** لو التغيير كبير زيادة، اقف.
+      5. **سجل:** مين وإمتى وإيه وليه.
+  - h: علاج تلقائي
+    diagram:
+      type: flow
+      title: لفة العلاج
+      items:
+        - { t: "اكتشف", s: "فحص صحة فشل 3 مرات" }
+        - { t: "افحص الحدود", s: "عالجنا كام مرة الساعة دي؟" }
+        - { t: "عالج", s: "فعل واحد معروف" }
+        - { t: "اتأكد", s: "رجع؟ سجل. مرجعش؟ صحي حد" }
+    md: |
+      العلاج بيدي وقت، مش بيحل. لو نفس العلاج اشتغل 5 مرات في اليوم، محتاج تذكرة للسبب. من غيرها الأتمتة بتخبي المشكلة.
+  - h: مين يوافق؟
+    diagram:
+      type: table
+      title: حسب اللي ممكن يضيع
+      head: [الفعل, الرجوع, القرار]
+      rows:
+        - [إعادة تشغيل Container, سهل, لوحده]
+        - [زيادة أجهزة لحد 10, سهل وبفلوس, لوحده بسقف]
+        - [نقل القاعدة للاحتياطي, صعب, إنسان أو نظام متخصص]
+        - [مسح بيانات, مستحيل, إنسانين]
+    md: |
+      السؤال مش "البوت يعرف يعملها؟"، السؤال "لو عملها غلط، هنرجع إزاي؟". كل ما الرجوع أصعب، الموافقة أقرب لإنسان.
+  - h: ‏Event-driven
+    md: |
+      بدل cron كل 5 دقايق: اسمع الحدث (Webhook، أو EventBridge، أو ‏docker events). أسرع، بس الأحداث بتضيع وبتتكرر. فخلي معاها لفة مطابقة كل ساعة تلم اللي فات.
+  - h: الأتمتة كود
+    md: |
+      ‏Git ومراجعة واختبارات ومراقبة: ‏**لو السكريبت الليلي وقف، مين هيعرف؟** ‏Dead man's switch: ابعت إشارة بعد كل نجاح، والتنبيه لما الإشارة **متجيش**.
+commands:
+  - c: flock
+    ex: "flock -n /tmp/clean.lock ./clean.sh"
+    d: نسخة واحدة بس، والتانية تخرج.
+  - c: timeout
+    ex: timeout 60 ./job.sh
+    d: محدش يفضل معلق للأبد.
+  - c: docker events
+    ex: "docker events --filter event=health_status --format '{{.Actor.Attributes.name}} {{.Action}}'"
+    d: يسمع اللي بيحصل لحظة بلحظة.
+  - c: trap
+    ex: "trap 'rm -f lock' EXIT"
+    d: ينضف وراه حتى لو وقع.
+lab:
+  title: بوت بيعالج لوحده، وبيعرف امتى يسكت
+  goal: "هتعمل بوت بيسمع Docker ويعيد تشغيل المريض بحد أقصى، وبعدها يصعد لإنسان، وسكريبت تنضيف بكل الفرامل، و Dead man's switch."
+  tools: [Docker, Python]
+  minutes: 45
+  steps:
+    - do: خدمة بتمرض، وخدمة مالهاش علاج.
+      cmd: |
+        mkdir -p ~/adv/auto && cd ~/adv/auto
+        cat > compose.yaml <<'EOF'
+        name: autolab
+        x-check: &check { interval: 1s, timeout: 1s, retries: 2, start_period: 1s }
+        services:
+          web:                                # gets sick when /tmp/sick exists. a restart cleans it
+            image: busybox:1.37
+            command: sh -c "rm -f /tmp/sick; sleep 9999"
+            init: true
+            labels: { autoheal: "true" }
+            healthcheck: { <<: *check, test: "[ ! -e /tmp/sick ]" }
+          broken:                             # always sick. a restart does not help
+            image: busybox:1.37
+            command: sleep 9999
+            init: true
+            labels: { autoheal: "true" }
+            healthcheck: { <<: *check, test: "false" }
+            profiles: [broken]
+        EOF
+        docker compose up -d --wait 2>&1 | tail -1
+      explain: "الـ Label ‏autoheal هو الموافقة: البوت مبيلمسش حاجة مش مكتوب عليها."
+      expect: Healthy
+    - do: البوت.
+      cmd: |
+        cat > heal.py <<'EOF'
+        import collections, datetime, json, subprocess, sys, time
+        LIMIT, WINDOW = 3, 600; seen = collections.defaultdict(list); quiet = set()
+        def log(**k):
+            k = {"time": datetime.datetime.now().isoformat(timespec="seconds"), **k}; print(json.dumps(k), flush=True); open("audit.jsonl", "a").write(json.dumps(k) + "\n")
+        p = subprocess.Popen(["docker", "events", "--filter", "event=health_status", "--filter", "label=autoheal=true", "--format", "{{.Actor.Attributes.name}}|{{.Action}}"], stdout=subprocess.PIPE, text=True)
+        print("listening", flush=True)
+        for line in p.stdout:
+            name, action = line.strip().split("|")
+            if "unhealthy" not in action:
+                if name in quiet or seen[name]: log(service=name, action="none", result="healthy again")
+                continue
+            now = time.time(); seen[name] = [t for t in seen[name] if now - t < WINDOW]
+            if len(seen[name]) >= LIMIT:
+                if name not in quiet: quiet.add(name); log(service=name, action="page a human", why=f"{LIMIT} restarts did not fix it")
+                continue
+            seen[name].append(now); r = subprocess.run(["docker", "restart", "-t", "1", name], capture_output=True)
+            log(service=name, action="restart", attempt=len(seen[name]), result="ok" if r.returncode == 0 else r.stderr.decode()[-80:])
+        EOF
+        python3 heal.py > heal.log 2>&1 &
+        sleep 2; docker compose exec web touch /tmp/sick; sleep 8; cat heal.log
+      explain: "اتكلم مع Docker بالأحداث، مش بيسأل كل شوية."
+      expect: "‏restart مرة، وبعدها healthy again."
+    - do: المريض اللي مالوش علاج.
+      cmd: |
+        docker compose --profile broken up -d 2>&1 | tail -1; sleep 20
+        grep broken audit.jsonl; echo "restarts after the limit: $(grep -c 'broken.*"restart"' audit.jsonl)"
+        docker compose --profile broken rm -sf broken 2>&1 | tail -1; kill %1
+      explain: "من غير الحد كان هيفضل يعيد التشغيل للأبد، والمشكلة مستخبية. الحد حولها لبني آدم."
+      expect: "‏3 مرات restart وبعدها page a human."
+    - do: تنضيف بكل الفرامل.
+      cmd: |
+        cat > clean.py <<'EOF'
+        #!/usr/bin/env python3
+        """clean.py DIR --days 30 [--apply] [--max-percent 20] : old files, safely"""
+        import argparse, fcntl, pathlib, sys, time
+        a = argparse.ArgumentParser(); a.add_argument("dir", type=pathlib.Path); a.add_argument("--days", type=int, default=30); a.add_argument("--apply", action="store_true"); a.add_argument("--max-percent", type=int, default=20); o = a.parse_args()
+        lock = open("/tmp/clean.lock", "w")
+        try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError: sys.exit("another copy is running")
+        files = [f for f in o.dir.rglob("*.log") if f.is_file()]; old = [f for f in files if time.time() - f.stat().st_mtime > o.days * 86400]
+        if not files: sys.exit(f"{o.dir}: no files at all, that looks wrong. stopping")
+        pct = 100 * len(old) / len(files)
+        if pct > o.max_percent: sys.exit(f"would remove {len(old)} of {len(files)} ({pct:.0f}%), over the {o.max_percent}% limit. stopping")
+        for f in old:
+            if o.apply: f.unlink()
+        print(f"{'removed' if o.apply else 'DRY RUN, would remove'} {len(old)} of {len(files)}")
+        EOF
+        mkdir -p logs; for i in $(seq 20); do echo x > logs/$i.log; done; touch -d '60 days ago' logs/1.log logs/2.log
+        python3 clean.py logs; python3 clean.py logs --apply; python3 clean.py logs --apply
+        echo "--- someone's clock is wrong, now everything looks old"; touch -d '90 days ago' logs/*.log; python3 clean.py logs --apply
+        echo "--- wrong folder"; mkdir -p empty; python3 clean.py empty --apply
+        ls logs | wc -l
+      explain: "آخر حالتين هما اللي بيعملوا الكوارث: المدخلات غلط والسكريبت سليم."
+      expect: "‏DRY RUN، و removed 2، و 0، وبعدها رفض مرتين، و 18 ملف لسه موجودين."
+    - do: ‏Dead man's switch.
+      cmd: |
+        cat > watch.sh <<'EOF'
+        # watch.sh FILE MAX_SECONDS : alert when a job has NOT reported
+        age=$(( $(date +%s) - $(stat -c %Y "$1" 2>/dev/null || echo 0) ))
+        (( age > $2 )) && echo "ALERT: $1 silent for more than $2s" || echo "ok: reported ${age}s ago"
+        EOF
+        python3 clean.py logs --days 365 --apply && touch clean.ok; bash watch.sh clean.ok 5
+        sleep 6; python3 clean.py empty --apply && touch clean.ok; bash watch.sh clean.ok 5
+      explain: "السكريبت الفاشل مبيبعتش \"أنا فشلت\" دايمًا. ممكن يكون الجهاز كله واقع. فالصمت هو التنبيه."
+      expect: "‏ok، وبعدها ALERT."
+  verify: "خلي البوت يفتح تذكرة (ملف في tickets/) لو نفس الخدمة اتعالجت 3 مرات في اليوم حتى لو رجعت كل مرة."
+  troubleshooting:
+    - p: "‏heal.log فيه listening بس."
+      s: "الـ Label مش على الـ Container. ‏docker inspect -f '{{.Config.Labels}}' autolab-web-1"
+    - p: "‏another copy is running"
+      s: "ده القفل شغال صح. استنى أو اقفل النسخة التانية."
+  extra: "حول clean.py لـ systemd timer من مرحلة Linux، وخلي watch.sh يبعت على ntfy زي درس التنبيهات."
+  cleanup: "docker compose --profile broken down"
+mistakes:
+  - m: "أتمتة عملية محدش فاهمها."
+    fix: "اعملها باليد ووثقها، وبعدها أتمتها."
+  - m: "إعادة تشغيل من غير حد."
+    fix: "حد وبعده إنسان."
+  - m: "السكريبت بينفذ على طول."
+    fix: "‏Dry-run الافتراضي."
+  - m: "بوت بصلاحية admin."
+    fix: "صلاحية للفعل ده بس."
+summary:
+  - ‏Dry-run، و Idempotent، وقفل، وحد، وسجل.
+  - العلاج التلقائي بحد وبعده إنسان.
+  - المستحيل رجوعه محتاج موافقة.
+  - الصمت تنبيه.
+terms:
+  - { t: Auto-remediation, ar: "النظام بيعالج مشكلة معروفة لوحده." }
+  - { t: Dry-run, ar: "يوريك هيعمل إيه من غير ما يعمله." }
+  - { t: Dead man's switch, ar: "ينبهك لما الإشارة متجيش." }
+  - { t: Blast radius, ar: "أقصى ضرر ممكن." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: السلوك الافتراضي لسكريبت بيمسح؟
+    options: [Dry-run, تنفيذ, يسأل كل ملف, يبعت إيميل]
+    explain: والتنفيذ بـ --apply.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: قايمة السيرفرات رجعت فاضية، وسكريبت بيمسح اللي مش فيها.
+    options: [حد أقصى للنسبة يوقفه, يمسح الكل, يعيد بعد دقيقة, Backup]
+    explain: مدخل غريب = اقف.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: العلاج اشتغل 3 مرات ومنفعش.
+    options: [يقف ويصحي إنسان, يكمل, يمسح الـ Container, يستنى يوم]
+    explain: الحد مهم زي العلاج.
+  - kind: mcq
+    level: 2
+    ref: 4
+    q: سكريبت الـ Backup الليلي وقف من شهر ومحدش عرف. ناقص إيه؟
+    options: [تنبيه لما إشارة النجاح متجيش, سجل أكبر, cron أسرع, إيميل كل ليلة]
+    explain: الإيميل اليومي محدش بيقراه، ومحدش بيلاحظ غيابه.
+  - kind: tf
+    level: 2
+    ref: 3
+    q: الأحداث (Events) مضمون توصل مرة واحدة بالظبط.
+    answer: false
+    explain: بتضيع وبتتكرر.
+  - kind: command
+    level: 2
+    ref: 0
+    q: "شغل ./clean.sh بقفل /tmp/c.lock، ولو فيه نسخة شغالة يخرج فورًا."
+    accept: ["flock -n /tmp/c.lock ./clean.sh", "flock --nonblock /tmp/c.lock ./clean.sh", "flock -n /tmp/c.lock -c ./clean.sh"]
+    explain: ‏-n يعني متستناش.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: أنهي فعل محتاج موافقة إنسان؟
+    options: [مسح بيانات عملاء, إعادة تشغيل Worker, زيادة نسخة, تنضيف Cache]
+    explain: مالوش رجوع.
+  - kind: bug
+    level: 3
+    ref: 0
+    q: "إيه الخطر؟"
+    code: |
+      cd $BACKUP_DIR
+      find . -name '*.gz' -mtime +30 -delete
+    options: ["لو cd فشل هيمسح من مكان تاني", find بطيء, ناقص sudo, 30 كتير]
+    explain: ‏set -euo pipefail، وعلامات تنصيص، والمسار جوه find نفسه.
+exercise:
+  q: "صمم أتمتة \"القرص قرب يتملي\" على 50 سيرفر: الخطوات والحدود."
+  answer: |
+    1. تنبيه تنبؤي: هيتملي خلال 4 ساعات.
+    2. البوت ينضف المعروف بس: سجلات مضغوطة أقدم من 14 يوم، و docker image prune للي مش مستخدم. قايمة مسموحات، مش ممنوعات.
+    3. الحدود: سيرفر واحد في المرة، ومرتين في اليوم للسيرفر، ومبيلمسش مسار فيه بيانات.
+    4. لو فضل فوق 85%: زود القرص لحد سقف، ولو مينفعش صحي إنسان.
+    5. تذكرة تلقائية لو نفس السيرفر اتكرر 3 مرات في الأسبوع.
+    6. سجل لكل ملف اتمسح وحجمه.
+sources:
+  - { t: "SRE Book: Evolution of automation", url: "https://sre.google/sre-book/automation-at-google/" }
+  - { t: "flock(1)", url: "https://man7.org/linux/man-pages/man1/flock.1.html" }
+  - { t: "docker events", url: "https://docs.docker.com/reference/cli/docker/system/events/" }

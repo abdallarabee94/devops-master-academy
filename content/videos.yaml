@@ -349,3 +349,25 @@ adv-05:
   - { id: "rv4LlmLmVWk", title: "Microservices explained - the What, Why and How?", channel: "TechWorld with Nana", lang: en, level: 1, about: "الفكرة والمميزات والعيوب." }
 adv-06:
   - { id: "DpzMkfhV4Tg", title: "CAP Theorem Explained in 6 Minutes - System Design Interview Prep", channel: "Monis Yousuf", lang: en, level: 2, about: "‏CAP في 6 دقايق." }
+adv-08:
+  - { id: "gvounvDSDGg", title: "Basics of load testing with k6 and Grafana in 20 minutes", channel: "k6", lang: en, level: 2, about: "أول اختبار حمل." }
+adv-10:
+  - { id: "MeU5_k9ssrs", title: "ArgoCD Tutorial for Beginners | GitOps CD for Kubernetes", channel: "TechWorld with Nana", lang: en, level: 2, about: "الفكرة والتركيب بالتطبيق." }
+adv-11:
+  - { id: "fIUiy21IRM0", title: "DevOps vs SRE vs Platform Engineering: Who Does What?", channel: "Anton Putra", lang: en, level: 1, about: "مين بيعمل إيه." }
+  - { id: "3eYOu5RjVQI", title: "Platform Engineering Explained | Build an Internal Developer Platform", channel: "Joshua Moses | Cybertrace Foundation", lang: en, level: 2, about: "فكرة المنصة الداخلية." }
+adv-15:
+  - { id: "u_tHthuyQ-Q", title: "AWS re:Invent 2023 - FinOps tips for optimizing your cloud infrastructure and data costs (COP224)", channel: "AWS Events", lang: en, level: 3, about: "نصايح توفير من AWS نفسها." }
+adv-07:
+  - { id: "kP4as1SZsyg", title: "Designing Multi-tier VPC Architecture for Beginners in 2024", channel: "TS4U", lang: en, level: 2, about: "تقسيم الشبكة لطبقات على AWS." }
+adv-09:
+  - { id: "f85XlAjbS5w", title: "What is Git-Ops and why? بالعربي - GitOps and k8s ch1", channel: "Ahmed Elemam - أحمد الإمام", lang: ar, level: 1, about: "يعني إيه GitOps وليه، بالعربي." }
+  - { id: "X2IOo1IqYOc", title: "What is GitOps? | GitOps Explained in 1 hour | HandsOn", channel: "Oluwaseun Alausa", lang: en, level: 2, about: "ساعة عملي." }
+adv-12:
+  - { id: "gWTUX6FLCfs", title: "SRE - Using Error Budgets to Prioritize Work - Nathen Harvey", channel: "AI Security Engineers Community", lang: en, level: 3, about: "إزاي ميزانية الأخطاء بتحدد الأولويات." }
+adv-13:
+  - { id: "ONSCQWLD9d0", title: "Every engineer should know this.. (Expand-Contract Pattern)", channel: "Software Developer Diaries", lang: en, level: 2, about: "نفس فكرة الـ Lab: تغيير القاعدة من غير وقوف." }
+adv-14:
+  - { id: "14Z4hVhlkWE", title: "Self-Healing Kubernetes: Log-Driven Monitoring and Remediation", channel: "Robusta", lang: en, level: 3, about: "علاج تلقائي على Kubernetes." }
+adv-16:
+  - { id: "yC5Hod1TfH0", title: "Devops Realtime Challenges/Scenarios | EP - 01", channel: "Deekshith SN", lang: en, level: 2, about: "مواقف حقيقية من الشغل." }

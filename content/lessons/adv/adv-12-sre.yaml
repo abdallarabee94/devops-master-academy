@@ -1,0 +1,247 @@
+id: adv-12
+title: "SRE: الموثوقية بالحساب مش بالإحساس"
+en: Site reliability engineering
+level: advanced
+minutes: 35
+topics: [Site Reliability Engineering]
+prereqs: [obs-11]
+objectives:
+  - تكتب سياسة لميزانية الأخطاء
+  - تقيس الـ Toil وتقلله
+  - تصمم On-call إنساني
+  - تكتب Postmortem من غير لوم
+simple: |
+  مصروف الشهر: لو معاك فلوس، تخرج وتجرب. لو قرب يخلص، تهدا لآخر الشهر. ميزانية الأخطاء نفس الفكرة: طول ما فيها، ننزل إصدارات. خلصت؟ نثبت.
+why: |
+  المطور عايز ينزل بسرعة، والتشغيل عايز ثبات، فبيتخانقوا. ‏SRE بيحول الخناقة لرقم الاتنين موافقين عليه من الأول.
+where: |
+  - أي خدمة عليها ناس كتير.
+  - فرق بتصحى كتير بالليل.
+example: |
+  فريق كان بيصحى 11 مرة في الأسبوع. قاسوا، لقوا 8 من تنبيه واحد مالوش فعل. مسحوه، وصلحوا سبب اتنين تانيين. بقوا مرة كل أسبوعين.
+sections:
+  - h: الفكرة
+    md: |
+      **"‏SRE هو اللي يحصل لما تطلب من مبرمج يصمم التشغيل."** والمبدأ: ‏100% هدف غلط. النت عند المستخدم نفسه أقل من كده، وكل 9 زيادة بتكلف أضعاف.
+
+      في درس الـ SLO حسبت الرقم. هنا هتخلي الرقم **يقرر**.
+  - h: سياسة مكتوبة
+    diagram:
+      type: table
+      title: متفقين عليها قبل المشكلة
+      head: [الباقي من الميزانية, النشر, الأولوية]
+      rows:
+        - [أكتر من 50%, عادي وكمان تجارب, ميزات]
+        - [من 10% لـ 50%, بـ Canary وفي وقت الشغل, نص ونص]
+        - [أقل من 10%, تصليحات بس, موثوقية]
+        - [صفر, تجميد لحد ما تتعافى, سبب المشكلة]
+    md: مين يقدر يكسر التجميد؟ اكتب اسم وظيفة واحدة، مع سبب مكتوب. من غيرها السياسة ورق.
+  - h: ‏Toil
+    md: |
+      شغل **يدوي، ومتكرر، وينفع يتأتمت، ومبيسيبش أثر، وبيكبر مع الخدمة**. تنضيف القرص كل أسبوع Toil. كتابة Postmortem لأ.
+
+      الحد المشهور: **أقل من 50%** من الوقت. قيسه، لأن اللي متقاسش محدش هيصلحه.
+  - h: ‏On-call إنساني
+    md: |
+      - كل صفارة: مستعجلة، وليها فعل، ومحتاجة إنسان. غير كده تذكرة.
+      - أقصاه حادثتين في الوردية.
+      - أساسي وبديل، وبديل اليوم اللي بعد ليلة وحشة.
+      - ‏Runbook في كل تنبيه.
+      - الوقت بمقابل: فلوس أو راحة.
+  - h: ‏Postmortem من غير لوم
+    diagram:
+      type: flow
+      title: من الحادثة لتغيير حقيقي
+      items:
+        - { t: "تسلسل بالدقيقة", s: "من السجلات مش الذاكرة" }
+        - { t: "الأثر بالأرقام", s: "كام عميل وكام من الميزانية" }
+        - { t: "ليه النظام سمح؟", s: "مش مين غلط" }
+        - { t: "أفعال", s: "صاحب وميعاد لكل واحد" }
+    md: |
+      بدل "أحمد مسح الجدول": "الأمر بيقبل الإنتاج من غير تأكيد، وصلاحية المسح مع 14 شخص". الأولى نهايتها أحمد يخاف ويخبي. التانية نهايتها إصلاح.
+commands:
+  - c: "1 - (errors / total)"
+    ex: "1 - sum(rate(http_requests_total{code=~\"5..\"}[30d])) / sum(rate(http_requests_total[30d]))"
+    d: ‏SLI التوفر بـ PromQL.
+  - c: git log --since
+    ex: "git log --since='2 hours ago' --all --oneline"
+    d: أول سؤال في أي حادثة، إيه اللي اتغير؟
+  - c: kubectl rollout undo
+    ex: kubectl rollout undo deploy/web
+    d: وقف النزيف الأول، وبعدها دور على السبب.
+lab:
+  title: شهر كامل من حياة SRE، بالأرقام
+  goal: "هتولد شهر حوادث، وتحسب الميزانية وتاخد منها قرار النشر، وتحلل صفارات الـ On-call وتذاكر الـ Toil، وتطلع Postmortem من سجل."
+  tools: [WSL Ubuntu, Python]
+  minutes: 40
+  steps:
+    - do: شهر فيه 3 حوادث، والميزانية يوم بيوم.
+      cmd: |
+        mkdir -p ~/adv/sre && cd ~/adv/sre
+        cat > budget.py <<'EOF'
+        # SLO 99.9% of requests over 30 days. prints what the policy says each time it changes
+        SLO, PER_DAY = 99.9, 1_000_000
+        bad = {4: 9000, 12: 5500, 19: 12500}                 # day: failed requests in an incident
+        budget = PER_DAY * 30 * (100 - SLO) / 100; used = 0; last = None
+        def policy(left): return "features + experiments" if left > 50 else "canary, office hours" if left > 10 else "fixes only" if left > 0 else "FREEZE"
+        print(f"budget for the month: {budget:,.0f} failed requests")
+        for day in range(1, 31):
+            used += bad.get(day, 120); left = max(0, 100 * (1 - used / budget)); p = policy(left)
+            if p != last or day in bad: print(f"day {day:2}  used {used:6,}  left {left:5.1f}%  -> {p}" + ("   <- incident" if day in bad else ""))
+            last = p
+        EOF
+        python3 budget.py
+      explain: "حادثة يوم 12 صغيرة، بس غيرت السياسة لأن اللي قبلها أكل كتير. القرار جه من الرقم، مش من مين صوته أعلى."
+      expect: "من features لـ canary لـ fixes only، وبعدها FREEZE آخر الشهر."
+    - do: بوابة نشر بتقرا الميزانية.
+      cmd: |
+        cat > gate.sh <<'EOF'
+        #!/bin/bash
+        # gate.sh LEFT_PERCENT KIND(feature|fix) ; the CI calls this before a deploy
+        left=$1; kind=$2
+        if (( left > 10 )); then echo "deploy: yes ($left% left)"
+        elif [[ $kind == fix ]]; then echo "deploy: yes, it is a fix ($left% left)"
+        else echo "deploy: NO, $left% of the error budget left. fixes only, see docs/budget-policy.md"; exit 1; fi
+        EOF
+        chmod +x gate.sh; ./gate.sh 62 feature; ./gate.sh 7 feature || true; ./gate.sh 7 fix
+      explain: "سطر واحد في الـ Pipeline بيخلي السياسة حقيقية."
+      expect: "‏yes و NO و yes."
+    - do: حلل 4 أسابيع صفارات.
+      cmd: |
+        python3 - <<'EOF'
+        import collections, random
+        random.seed(3); C = collections.Counter
+        kinds = [("DiskWillFill", .15, .9), ("CPUHigh", .45, .02), ("ShopErrors", .1, 1), ("PodRestarted", .3, .05)]     # name, share, chance that a human had to act
+        pages = [(n, random.random() < act, random.randrange(24)) for n, act, share in ((k[0], k[2], k[1]) for k in random.choices(kinds, [k[1] for k in kinds], k=60))]
+        total, acted, night = C(p[0] for p in pages), C(p[0] for p in pages if p[1]), C(p[0] for p in pages if p[2] < 7)
+        print(f"{'alert':14} pages  acted  at night  verdict")
+        for n, k in total.most_common(): print(f"{n:14} {k:5}  {100 * acted[n] // k:4}%  {night[n]:8}  {'keep' if acted[n] / k > .5 else 'delete or make it a ticket'}")
+        keep = sum(k for n, k in total.items() if acted[n] / k > .5); print(f"\n{len(pages)} pages in 4 weeks -> {keep} after the cleanup")
+        EOF
+      explain: "‏**acted%** أهم رقم في التنبيهات. لو 98% من المرات محدش عمل حاجة، الناس هتتعلم تتجاهل، وهتتجاهل المهم معاه."
+      expect: "‏CPUHigh و PodRestarted يتمسحوا، والعدد ينزل كتير."
+    - do: "الـ Toil: مين يتأتمت الأول؟"
+      cmd: |
+        python3 - <<'EOF'
+        # task, times a month, minutes each, hours to automate
+        tasks = [("restart stuck worker", 40, 10, 6), ("create db user", 25, 15, 8), ("clean disk", 8, 20, 2), ("yearly certificate", .08, 120, 10), ("rotate passwords by hand", 1, 240, 30)]
+        month = sum(n * m for _, n, m, _ in tasks) / 60; print(f"toil: {month:.0f} hours a month, {100 * month / 160:.0f}% of one engineer\n")
+        print(f"{'task':26} hours/month  pays back in")
+        for t, n, m, build in sorted(tasks, key=lambda x: x[3] / (x[1] * x[2] / 60)): print(f"{t:26} {n * m / 60:11.1f}  {build / (n * m / 60):.1f} months")
+        EOF
+      explain: "الحساب مش كل حاجة: الشهادة السنوية مبتوفرش وقت، بس لو اتنست الموقع بيقع. أتمتها عشان **الخطر** مش الوقت."
+      expect: "حوالي 20 ساعة في الشهر، و clean disk و restart أول القايمة."
+    - do: ‏Postmortem من سجل حقيقي الشكل.
+      cmd: |
+        cat > incident.log <<'EOF'
+        14:02 deploy  orders v2.4 to production by ci
+        14:09 alert   ShopErrors 4.1% of requests failing
+        14:11 human   ack by mona
+        14:19 human   cause unknown, checking database
+        14:26 human   noticed the 14:02 deploy
+        14:28 action  rollout undo orders
+        14:31 metric  errors back to 0.02%
+        EOF
+        python3 - <<'EOF'
+        rows = [l.split(None, 2) for l in open("incident.log")]
+        t = {}
+        for r in rows:
+            for k, w in (("start", "deploy orders"), ("alert", "alert"), ("ack", "human ack"), ("fix", "action rollout undo"), ("end", "metric errors back")):
+                if " ".join(" ".join(r[1:]).split()).startswith(w): t.setdefault(k, int(r[0][:2]) * 60 + int(r[0][3:]))
+        print("# Orders failed for 29 minutes after a deploy\n\n## Numbers\n")
+        for name, a, b in (("time to detect", "start", "alert"), ("time to acknowledge", "alert", "ack"), ("time to find and fix", "ack", "fix"), ("time to recover", "fix", "end"), ("total", "start", "end")): print(f"- {name}: {t[b] - t[a]} min")
+        print("\n## Timeline\n"); [print(f"- {r[0]} {r[2].strip()}") for r in rows]
+        print("\n## Why the system allowed it\n\n- The deploy went to 100% at once, no canary.\n- The alert did not show the last deploy, so 15 minutes went to the database.\n\n## Actions\n\n| action | owner | due |\n|---|---|---|\n| canary with automatic rollback for orders | platform | 2 weeks |\n| deploy marks on the dashboard and in the alert | mona | 3 days |")
+        EOF
+      explain: "أطول جزء كان **البحث** (17 دقيقة)، مش الاكتشاف ولا التصليح. فالأفعال بتستهدفه. ومنى مذكورة كصاحبة فعل مش كمتهمة."
+      expect: "‏29 دقيقة، منهم 17 في البحث والتصليح."
+  verify: "غير الـ SLO لـ 99.5 و 99.99 وشوف نفس الشهر. أنهي هدف يناسب متجر صغير؟ وليه؟"
+  troubleshooting:
+    - p: "‏KeyError في آخر خطوة."
+      s: "السجل اتكتب ناقص. لازم فيه السطور السبعة زي ما هي."
+  extra: "اعمل قالب Postmortem في Repo، وخلي كل حادثة PR."
+  cleanup: "مفيش حاجة شغالة."
+mistakes:
+  - m: "‏SLO ‏99.99% لأن شكله حلو."
+    fix: "اللي العميل بيحس بيه، واللي تقدر تدفع تمنه."
+  - m: "‏SRE = اسم جديد لنفس فريق التشغيل."
+    fix: "وقت مضمون للهندسة، وحق يقولوا لأ."
+  - m: "أفعال Postmortem من غير ميعاد."
+    fix: "صاحب وميعاد، ومراجعة كل أسبوعين."
+  - m: "صفارة لكل حاجة."
+    fix: "أعراض عند العميل بس."
+summary:
+  - ميزانية الأخطاء بتقرر النشر، مش الصوت العالي.
+  - ‏Toil يتقاس ويتقلل.
+  - كل صفارة ليها فعل.
+  - ‏Postmortem بيصلح النظام مش البني آدم.
+terms:
+  - { t: Error budget, ar: "الأخطاء المسموحة في المدة." }
+  - { t: Toil, ar: "شغل يدوي متكرر ينفع يتأتمت." }
+  - { t: MTTR, ar: "متوسط الوقت من الوقوع للرجوع." }
+  - { t: Blameless, ar: "نسأل ليه النظام سمح، مش مين غلط." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: ميزانية الأخطاء خلصت. اللي يحصل؟
+    options: [نوقف الميزات ونشتغل على الثبات, نغير الـ SLO, نكمل عادي, نطفي المراقبة]
+    explain: زي السياسة المكتوبة.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: أنهي Toil؟
+    options: [إعادة تشغيل Worker كل يوم, تصميم بنية جديدة, كتابة Postmortem, مراجعة كود]
+    explain: يدوي ومتكرر وينفع يتأتمت.
+  - kind: tf
+    level: 1
+    ref: 0
+    q: هدف SRE الموثوقية 100%.
+    answer: false
+    explain: مكلفة ومحدش هيحس بيها.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: تنبيه بيصحي حد كل ليلة، وكل مرة بيقفله ويكمل نوم.
+    options: [يتمسح أو يبقى تذكرة, نعلي الصوت, نضيف شخص, نسيبه]
+    explain: مفيش فعل يبقى مفيش صفارة.
+  - kind: fill
+    level: 2
+    ref: 1
+    q: "‏SLO ‏99.9% و 2 مليون طلب في الشهر. كام طلب فاشل مسموح؟"
+    accept: ["2000", "2,000", "٢٠٠٠"]
+    explain: واحد من كل ألف.
+  - kind: mcq
+    level: 2
+    ref: 4
+    q: أنهي جملة تنفع Postmortem؟
+    options: [الأمر اشتغل على الإنتاج من غير تأكيد, أحمد مهمل, لازم الكل يركز, حظ وحش]
+    explain: حاجة نقدر نغيرها.
+  - kind: scenario
+    level: 3
+    ref: 1
+    q: المدير عايز ينزل ميزة والميزانية صفر.
+    options: [الشخص المحدد في السياسة يوافق بسبب مكتوب, ننزلها من غير ما نقول, نرفض للأبد, نزود الـ SLO]
+    explain: الاستثناء موجود، بس ظاهر.
+  - kind: order
+    level: 2
+    ref: 4
+    q: رتب وقت الحادثة.
+    items: [تأكيد الاستلام, وقف النزيف بالرجوع, إبلاغ الناس, السبب الجذري, Postmortem وأفعال]
+    explain: الرجوع قبل الفهم.
+exercise:
+  q: "اكتب سياسة ميزانية أخطاء في نص صفحة لخدمة الدفع."
+  answer: |
+    **الهدف:** ‏99.95% من طلبات الدفع تنجح في أقل من 2 ثانية، على 30 يوم. الميزانية = 0.05%.
+
+    - أكتر من 50%: نشر عادي في أي يوم شغل.
+    - من 10% لـ 50%: ‏Canary ‏5% لمدة ساعة، ومفيش نشر الخميس.
+    - أقل من 10%: تصليحات بس، ونص الفريق على الموثوقية.
+    - صفر: تجميد لحد ما ترجع فوق 10%.
+    - حادثة واحدة أكلت أكتر من 20%: ‏Postmortem خلال 3 أيام.
+
+    **الاستثناء:** مدير الهندسة بس، ومكتوب في التذكرة. **المراجعة:** كل 3 شهور مع المنتج.
+sources:
+  - { t: "Google SRE Book", url: "https://sre.google/sre-book/table-of-contents/" }
+  - { t: "SRE Workbook: Error budget policy", url: "https://sre.google/workbook/error-budget-policy/" }
+  - { t: "Eliminating toil", url: "https://sre.google/sre-book/eliminating-toil/" }

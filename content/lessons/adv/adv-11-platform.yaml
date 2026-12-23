@@ -1,0 +1,270 @@
+id: adv-11
+title: "Platform Engineering: طريق ممهد للمطورين"
+en: Platform engineering
+level: advanced
+minutes: 30
+topics: [Platform Engineering]
+prereqs: [adv-09]
+objectives:
+  - تعرف امتى الشركة محتاجة منصة
+  - تصمم Golden path
+  - تبني Self-service لخدمة جديدة
+  - تقيس المنصة زي منتج
+simple: |
+  في مدينة من غير شوارع، كل واحد بيمهد طريقه لوحده. فريق المنصة بيعمل شارع أسفلت منور: مش إجباري، بس أسهل طريق، فالكل بيختاره.
+why: |
+  لما الفرق تكتر، كل فريق بيعيد نفس الشغل: ‏Dockerfile و Pipeline ومراقبة وصلاحيات. والمطور بيستنى تذكرة 5 أيام عشان قاعدة بيانات. المنصة بتخلي "خدمة جديدة" أمر واحد في دقيقة، ومعمولة صح من أول يوم.
+where: |
+  - شركات فيها 5 فرق أو أكتر.
+  - لما أكتر تذاكر فريق الـ DevOps تبقى متكررة.
+example: |
+  شركة كانت بتاخد أسبوعين من أول commit لأول نشر. بعد قالب جاهز وبوابة، بقوا 40 دقيقة. وفريق الـ DevOps بطل يرد على تذاكر "اعملي Repo".
+sections:
+  - h: ‏DevOps و SRE و Platform
+    diagram:
+      type: table
+      title: مش أعداء
+      head: [الاسم, بيسأل, بيسلم]
+      rows:
+        - [DevOps, نقلل المسافة بين الكود والتشغيل؟, ثقافة وأتمتة]
+        - [SRE, الخدمة موثوقة كفاية؟, SLO وميزانية أخطاء]
+        - [Platform, المطور يعملها لوحده؟, منتج داخلي]
+    md: |
+      ‏"المنصة منتج، والمطورين عملاء." ده الفرق الحقيقي. لو محدش عايز يستخدمها، العيب فيها مش فيهم.
+  - h: ‏Golden path
+    md: |
+      طريق **مدعوم ومجرب** من فكرة لإنتاج: قالب، و Pipeline، ومراقبة، وتنبيهات، وصلاحيات. مش قفص: اللي عنده سبب يطلع بره، بس يشيل مسئوليته.
+  - h: قطع المنصة
+    diagram:
+      type: layers
+      title: من فوق لتحت
+      items:
+        - { t: "الواجهة: بوابة أو CLI", s: "Backstage أو سكريبت صغير" }
+        - { t: "كتالوج الخدمات", s: "مين صاحبها، وفين الـ Runbook" }
+        - { t: "قوالب و Pipelines", s: "بداية صح" }
+        - { t: "سياسات", s: "حدود وأمان تلقائي" }
+        - { t: "بنية تحتية بطلب", s: "Terraform أو Crossplane" }
+    md: |
+      ابدأ من تحت لفوق: قالب كويس من غير بوابة مفيد، وبوابة من غير قوالب ديكور.
+  - h: ابدأ صغير
+    md: |
+      1. اسأل 5 مطورين: إيه أكتر حاجة بتعطلك؟
+      2. حل **واحدة** لفريق واحد متحمس.
+      3. وثق في صفحة.
+      4. قيس، وبعدها وسع.
+
+      متبدأش بتسطيب Backstage. ده آخر خطوة مش أولها.
+  - h: قيس
+    md: |
+      - وقت من خدمة جديدة لأول نشر.
+      - نسبة الخدمات على الطريق الذهبي، **باختيارهم**.
+      - ‏DORA: معدل النشر، ووقت التغيير، ونسبة الفشل، ووقت الرجوع.
+      - تذاكر لكل فريق في الشهر.
+      - سؤال واحد كل 3 شهور: "تنصح زميلك بيها؟"
+commands:
+  - c: kubectl create quota
+    ex: kubectl create quota team --hard=cpu=4,memory=8Gi,pods=20 -n team-a
+    d: حد لكل فريق من غير موافقات.
+  - c: kubectl auth can-i --list
+    ex: kubectl auth can-i --list --as=dev -n team-a
+    d: المطور يقدر يعمل إيه فعلًا.
+  - c: git ls-remote
+    ex: git ls-remote --tags TEMPLATE_URL
+    d: إصدارات القالب.
+lab:
+  title: ‏CLI صغير بيعمل خدمة كاملة في دقيقة
+  goal: "هتعمل قالب، وأمر `platform new`، وتنشر خدمة على Kind بحدودها، وكتالوج بيدي كل خدمة درجة."
+  tools: [Docker, Kind, kubectl, Python]
+  needs: [k8s-01]
+  minutes: 45
+  steps:
+    - do: "القالب: كل خدمة جديدة بتتولد بالصحة والمراقبة والحدود."
+      cmd: |
+        mkdir -p ~/adv/platform/template/k8s && cd ~/adv/platform
+        cat > template/app.py <<'EOF'
+        import http.server, json, os
+        hits = 0
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                global hits; hits += self.path == "/"
+                body = {"/healthz": "ok", "/metrics": f"requests_total {hits}\n"}.get(self.path) or json.dumps({"service": "__NAME__", "team": "__TEAM__"})
+                self.send_response(200); self.end_headers(); self.wfile.write(body.encode())
+            def log_message(self, *a): pass
+        http.server.ThreadingHTTPServer(("", 8000), H).serve_forever()
+        EOF
+        cat > template/Dockerfile <<'EOF'
+        FROM python:3.14-slim
+        COPY app.py /app.py
+        USER 10001
+        CMD ["python", "-u", "/app.py"]
+        EOF
+        cat > template/service.json <<'EOF'
+        { "name": "__NAME__", "team": "__TEAM__", "tier": 3, "runbook": "docs/runbook.md", "template": "1.0" }
+        EOF
+        mkdir -p template/docs; printf '# __NAME__\n\nOwner: __TEAM__\n\n## It is down\n\n1. kubectl get pods -n __TEAM__ -l app=__NAME__\n2. kubectl logs -n __TEAM__ deploy/__NAME__\n3. kubectl rollout undo -n __TEAM__ deploy/__NAME__\n' > template/docs/runbook.md
+        cat > template/k8s/app.yaml <<'EOF'
+        apiVersion: apps/v1
+        kind: Deployment
+        metadata: { name: __NAME__, labels: { app: __NAME__ }, annotations: { prometheus.io/scrape: "true" } }
+        spec:
+          replicas: 2
+          selector: { matchLabels: { app: __NAME__ } }
+          template:
+            metadata: { labels: { app: __NAME__ } }
+            spec:
+              securityContext: { runAsNonRoot: true, seccompProfile: { type: RuntimeDefault } }
+              containers:
+                - name: app
+                  image: __NAME__:1
+                  ports: [{ containerPort: 8000 }]
+                  readinessProbe: { httpGet: { path: /healthz, port: 8000 } }
+                  resources: { requests: { cpu: 20m, memory: 32Mi }, limits: { memory: 128Mi } }
+                  securityContext: { allowPrivilegeEscalation: false, capabilities: { drop: [ALL] } }
+        ---
+        apiVersion: v1
+        kind: Service
+        metadata: { name: __NAME__ }
+        spec: { selector: { app: __NAME__ }, ports: [{ port: 80, targetPort: 8000 }] }
+        EOF
+        find template -type f | sort
+      explain: "المطور مش هيفكر في probes ولا securityContext ولا Runbook. موجودين من الأول."
+      expect: ‏5 ملفات.
+    - do: الأمر نفسه.
+      cmd: |
+        cat > platform <<'EOF'
+        #!/bin/bash
+        # platform new NAME TEAM | platform ship NAME | platform score
+        set -e; cd "$(dirname "$0")"
+        case $1 in
+          new) [[ $2 =~ ^[a-z][a-z0-9-]{2,20}$ && $3 =~ ^team-[a-z]+$ ]] || { echo "name: small letters. team: team-something"; exit 2; }
+            [ -e "services/$2" ] && { echo "services/$2 already exists"; exit 2; }
+            mkdir -p services; cp -r template "services/$2"; grep -rl __ "services/$2" | xargs sed -i "s/__NAME__/$2/g; s/__TEAM__/$3/g"; echo "created services/$2 for $3";;
+          ship) dir=services/$2; team=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))['team'])" "$dir/service.json")
+            docker build -q -t "$2:1" "$dir" >/dev/null; kind load docker-image "$2:1" --name lab >/dev/null 2>&1
+            kubectl get ns "$team" >/dev/null 2>&1 || { kubectl create ns "$team"; kubectl create quota team -n "$team" --hard=requests.cpu=500m,requests.memory=512Mi,pods=10; kubectl label ns "$team" pod-security.kubernetes.io/enforce=restricted; } >/dev/null
+            kubectl apply -n "$team" -f "$dir/k8s" >/dev/null; kubectl rollout status -n "$team" "deploy/$2" --timeout=90s | tail -1;;
+          score) python3 score.py;;
+          *) sed -n 2p "$0";;
+        esac
+        EOF
+        chmod +x platform; ./platform; ./platform new Bad_Name payments; ./platform new wallet team-pay
+        time ./platform ship wallet
+      explain: "لاحظ إن الـ Namespace بياخد Quota وسياسة أمان لوحده. ده أحسن من ورقة بتقول \"من فضلكم حطوا حدود\"."
+      expect: "رفض الاسم الغلط، وبعدها successfully rolled out في أقل من دقيقة."
+    - do: اتأكد إن الحدود شغالة.
+      cmd: |
+        kubectl run try -n team-pay --image=busybox:1.37 --command -- sleep 60 2>&1 | tail -1 | cut -c1-150
+        kubectl port-forward -n team-pay svc/wallet 8096:80 >/dev/null 2>&1 & sleep 3
+        curl -s localhost:8096/; echo; curl -s localhost:8096/metrics; kill %1
+        kubectl get quota team -n team-pay
+      explain: "‏Pod من غير إعدادات أمان اترفض، والرسالة بتقول ناقصه إيه. الحارس تلقائي ومبيستناش مراجعة."
+      expect: "‏Forbidden، وبعدها JSON من الخدمة و requests_total، والاستهلاك من الحد."
+    - do: ‏Scorecard. مين ماشي على الطريق ومين لأ؟
+      cmd: |
+        ./platform new invoices team-pay; ./platform new search team-web
+        sed -i 's/USER 10001//' services/search/Dockerfile; rm services/search/docs/runbook.md; sed -i '/readinessProbe/d' services/search/k8s/app.yaml
+        cat > score.py <<'EOF'
+        import json, pathlib
+        checks = {
+          "owner":   lambda d, m: m["team"].startswith("team-"),
+          "runbook": lambda d, m: (d / m["runbook"]).exists(),
+          "probe":   lambda d, m: "readinessProbe" in (d / "k8s/app.yaml").read_text(),
+          "limits":  lambda d, m: "limits:" in (d / "k8s/app.yaml").read_text(),
+          "nonroot": lambda d, m: "\nUSER " in (d / "Dockerfile").read_text(),
+        }
+        print(f"{'service':10} {'team':9} " + " ".join(f"{c:8}" for c in checks) + " score")
+        for f in sorted(pathlib.Path("services").glob("*/service.json")):
+            m = json.loads(f.read_text()); r = [c(f.parent, m) for c in checks.values()]
+            print(f"{m['name']:10} {m['team']:9} " + " ".join(f"{'ok' if x else '-':8}" for x in r) + f" {sum(r) * 100 // len(r)}%")
+        EOF
+        ./platform score
+      explain: "الدرجة بتبين من غير ما تجبر حد. شغلها كل ليلة وانشرها، والفرق هتصلح لوحدها."
+      expect: "‏wallet و invoices ‏100%، و search ‏40%."
+  verify: "ضيف فحص جديد: الصورة مش latest. وضيفه للقالب برضه، مش للـ Score بس."
+  troubleshooting:
+    - p: "‏rollout status وقف."
+      s: "‏kubectl get events -n team-pay --sort-by=.lastTimestamp. غالبًا Quota خلصت أو kind load فشل."
+    - p: "‏platform: Permission denied"
+      s: "chmod +x platform"
+  extra: "خلي `platform new` يعمل Repo ويحط ‏.github/workflows من درس الـ CI/CD."
+  cleanup: "kubectl delete ns team-pay team-web --ignore-not-found"
+mistakes:
+  - m: "منصة إجبارية من أول يوم."
+    fix: "خليها أسهل، وهيختاروها."
+  - m: "‏Backstage قبل أول قالب."
+    fix: "حل مشكلة واحدة الأول."
+  - m: "قالب بيتنسخ ومحدش بيحدثه."
+    fix: "رقم إصدار في القالب، وتحديث تلقائي بـ PR."
+  - m: "فريق المنصة بقى فريق تذاكر بإسم جديد."
+    fix: "كل تذكرة متكررة تتحول لـ Self-service."
+summary:
+  - المنصة منتج، والمطور عميل.
+  - ‏Golden path أسهل طريق مش الطريق الوحيد.
+  - الأمان والحدود جوه القالب.
+  - ابدأ بمشكلة واحدة وقيس.
+terms:
+  - { t: IDP, ar: "منصة داخلية للمطورين." }
+  - { t: Golden path, ar: "طريق مدعوم وجاهز من الفكرة للإنتاج." }
+  - { t: Self-service, ar: "المطور يعملها لوحده من غير تذكرة." }
+  - { t: Scorecard, ar: "درجة لكل خدمة على معايير ثابتة." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: مين عميل فريق المنصة؟
+    options: [المطورين جوه الشركة, زوار الموقع, قسم المالية, AWS]
+    explain: ولازم يتعامل كمنتج.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: فريق من 4 مطورين وخدمة واحدة. يعملوا منصة؟
+    options: [لأ، Pipeline كويس كفاية, أيوه Backstage, أيوه بفريق منفصل, Kubernetes الأول]
+    explain: المنصة بتيجي مع كتر الفرق.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: فريق عنده سبب يخرج عن الـ Golden path.
+    options: [يخرج ويشيل مسئولية التشغيل, ممنوع, نغير القالب للكل, يستنى سنة]
+    explain: طريق مش قفص.
+  - kind: mcq
+    level: 2
+    ref: 4
+    q: أصدق مقياس لنجاح المنصة؟
+    options: [فرق بتختارها من غير إجبار, عدد الأدوات, عدد الصفحات, شكل البوابة]
+    explain: مع وقت أول نشر.
+  - kind: tf
+    level: 1
+    ref: 2
+    q: البوابة الجميلة أهم من القوالب.
+    answer: false
+    explain: من غير حاجة وراها ديكور.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: ‏40% من التذاكر "اعملي قاعدة بيانات تجربة".
+    options: [Self-service بحدود ومدة انتهاء, نوظف اتنين, نرفض, نأجلها]
+    explain: أكتر تذكرة متكررة = أول ميزة.
+  - kind: command
+    level: 3
+    ref: 2
+    q: "شوف كل اللي يقدر يعمله المستخدم dev في Namespace ‏team-a."
+    accept: ["kubectl auth can-i --list --as=dev -n team-a", "kubectl auth can-i --list --as dev -n team-a", "kubectl auth can-i --list -n team-a --as=dev", "kubectl auth can-i --list -n team-a --as dev"]
+    explain: جرب بعين المطور.
+  - kind: order
+    level: 2
+    ref: 3
+    q: رتب.
+    items: [اسأل المطورين, اختار مشكلة واحدة, قالب لفريق متحمس, قيس واجمع آراء, وسع لباقي الفرق]
+    explain: صغير وبعدها يكبر.
+exercise:
+  q: "اكتب صفحة واحدة تقنع بيها المدير بفريق منصة من شخصين لمدة 3 شهور."
+  answer: |
+    - **الألم بالأرقام:** ‏8 فرق، وكل خدمة جديدة 9 أيام انتظار، و 60 تذكرة في الشهر × 2 ساعة = 120 ساعة.
+    - **الوعد:** بعد 3 شهور، خدمة جديدة في ساعة، والتذاكر المتكررة تقل للنص.
+    - **مش هنعمل:** بوابة، ولا نقل الخدمات القديمة.
+    - **القياس:** كل أسبوعين الرقمين دول، وفريقين تجربة.
+    - **لو فشلنا:** نقف، والقوالب والـ Pipelines بتفضل مفيدة.
+sources:
+  - { t: "CNCF Platforms white paper", url: "https://tag-app-delivery.cncf.io/whitepapers/platforms/" }
+  - { t: "Backstage", url: "https://backstage.io/docs/overview/what-is-backstage" }
+  - { t: "DORA metrics", url: "https://dora.dev/guides/dora-metrics/" }
