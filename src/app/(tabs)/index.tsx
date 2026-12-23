@@ -77,7 +77,7 @@ export default function Home() {
         <T size={13} color={c.sub}>{s.pace.measured ? t(`محسوب من متوسطك الحقيقي: ${count(Math.round(s.pace.minutes), 'minute')} في اليوم.`, `Based on your real pace: ${Math.round(s.pace.minutes)} min a day.`) : t(`محسوب على هدفك: ${count(prefs.dailyMinutes, 'minute')} في اليوم. بعد 3 أيام دراسة هيتحسب من وقتك الحقيقي.`, `Based on your goal of ${prefs.dailyMinutes} min a day. After 3 study days it uses your real pace.`)}</T>
         <T size={13} color={c.sub}>{t('ساعات المراحل اللي لسه ما اتكتبتش تقدير مبدئي.', 'Hours for stages not written yet are a rough estimate.')}</T>
       </Card>
-      {!Object.keys(placement).length ? <Card onPress={() => router.push('/placement')}><Row><Icon n="speedometer" color={c.accent} /><View style={{ flex: 1 }}><T w="b">{t('اختبار تحديد المستوى', 'Placement test')}</T><T size={13} color={c.sub}>{t('يعرف نقطة بدايتك ويفتح اللي أنت عارفه.', 'Finds where you should start.')}</T></View></Row></Card> : null}
+      {!Object.keys(placement).length ? <Card onPress={() => router.push('/placement')}><Row><Icon n="speedometer" color={c.accent} /><View style={{ flex: 1 }}><T w="b">{t('اختبار تحديد المستوى', 'Placement test')}</T><T size={13} color={c.sub}>{t('يعرف نقطة بدايتك ويقترح تبدأ منين.', 'Finds where you should start.')}</T></View></Row></Card> : null}
       </></Columns>
     </Screen>
   );

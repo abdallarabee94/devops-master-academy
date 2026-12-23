@@ -73,7 +73,7 @@ function Report({ again }: { again: () => void }) {
       <Group title={t('عارف جزء ومحتاج تكمل', 'Partly known')} list={by('partial')} color={c.warn} icon="contrast" />
       <Group title={t('محتاج تتعلمه', 'To learn')} list={by('new')} color={c.accent} icon="school" />
       {start ? <><H icon="flag">{t('ابدأ من هنا', 'Start here')}</H><Card><T size={13} color={c.sub}>{t(stageById.get(start.stage)!.ar, stageById.get(start.stage)!.en)}</T><T w="b" size={18}>{t(start.title, start.en)}</T><Btn icon="play" title={t('افتح الدرس', 'Open the lesson')} onPress={() => router.replace({ pathname: '/lesson/[id]', params: { id: start.id } })} /></Card></> : null}
-      {quick.length ? <Card><T w="b">{t('مفتوحة لك تراجعها بسرعة', 'Open for a quick review')}</T><T color={c.sub}>{quick.map((l) => t(l.title, l.en)).join(t('، ', ', '))}</T></Card> : null}
+      {quick.length ? <Card><T w="b">{t('راجعها بسرعة', 'Worth a quick review')}</T><T color={c.sub}>{quick.map((l) => t(l.title, l.en)).join(t('، ', ', '))}</T></Card> : null}
       <Card><Row><T style={{ flex: 1 }}>{t('الوقت المتوقع لـ Junior DevOps', 'Estimated time to Junior DevOps')}</T><T w="b">{etaText(hoursLeft(junior, lessons, snap.progress, rules), prefs.dailyMinutes, t)}</T></Row>
         <T size={13} color={c.sub}>{t(`تقدير على أساس ${count(prefs.dailyMinutes, 'minute')} في اليوم، ومن غير المجالات اللي أنت عارفها.`, `An estimate at ${prefs.dailyMinutes} minutes a day, without the areas you know.`)}</T></Card>
       <Btn kind="soft" icon="refresh" title={t('أعد الاختبار', 'Take it again')} onPress={again} />
