@@ -295,3 +295,40 @@ k8s-15:
 k8s-17:
   - { id: "kTQ66kImZzw", title: "Deploying Node.js Application in Kubernetes | Kubernetes شرح", channel: "Codographia", lang: ar, level: 2, duration: "16:39", about: "تطبيق حقيقي من الكود للـ Cluster." }
   - { id: "_4uQI4ihGVU", title: "Learn Kubernetes in 6 Hours – Full Course with Real-World Project", channel: "freeCodeCamp.org", lang: en, level: 3, about: "كورس بمشروع كامل." }
+obs-01:
+  - { id: "LEephCzy2Iw", title: "Intro to Observability بالعربي | Prometheus & Grafana Course #01", channel: "Infra Inspector with Alaa", lang: ar, level: 1, duration: "4:29", about: "الفرق بين Monitoring و Observability." }
+  - { id: "vf5MJLoXUG0", title: "دليل Grafana للمبتدئين | ما هو Grafana | مراقبة Prometheus و Grafana (2026)", channel: "Tech With Diego", lang: ar, level: 1, duration: "6:02", about: "الصورة كلها في 6 دقايق." }
+obs-02:
+  - { id: "G6_PO6rQ-aM", title: "Prometheus Monitoring Explained - شرح Prometheus", channel: "Mostafa Magdy", lang: ar, level: 1, duration: "12:31", about: "الفكرة والمكونات." }
+  - { id: "PmCFjv9p8VI", title: "Prometheus Architecture Explained | Prometheus & Grafana Course #04", channel: "Infra Inspector with Alaa", lang: ar, level: 2, duration: "7:37", about: "جوه Prometheus." }
+  - { id: "-hmvmcaO11Q", title: "How to Run Prometheus as a Systemd Service in Arabic | Prometheus & Grafana Course #06", channel: "Infra Inspector with Alaa", lang: ar, level: 2, duration: "17:22", about: "تثبيت على Linux من غير Docker." }
+  - { id: "h4Sl21AKiDg", title: "How Prometheus Monitoring works | Prometheus Architecture explained", channel: "TechWorld with Nana", lang: en, level: 1, duration: "21:31", about: "شرح مرسوم ومشهور." }
+obs-03:
+  - { id: "RC1ivt-ZN_U", title: "PromQL Tutorial: A COMPLETE Guide to Prometheus Queries", channel: "Rayan Slim", lang: en, level: 2, about: "اللغة من الأول." }
+  - { id: "7uy_yovtyqw", title: "Understanding Counter Rates and Increases in PromQL | Reset Handling, Extrapolation, Edge Cases", channel: "Prometheus Monitoring with Julius | PromLabs", lang: en, level: 3, about: "‏rate و increase بالتفصيل، من واحد من مؤسسي Prometheus." }
+obs-04:
+  - { id: "9TJx7QTrTyo", title: "Server Monitoring // Prometheus and Grafana Tutorial", channel: "Christian Lempa", lang: en, level: 2, about: "بناء اللوحات بالتطبيق في Docker." }
+  - { id: "i-_n7ee_u2E", title: "دورة ديف أوبس (DevOps) مكثفة لمدة ساعتين (Prometheus + Grafana + Slack)", channel: "LearnwithDevOpsEngineer", lang: ar, level: 3, about: "ساعتين تطبيق، من اللوحة للتنبيه. العنوان مختصر." }
+obs-05:
+  - { id: "czddtsR6X6o", title: "Prometheus Alerting Explained | Alert Rules & Alertmanager Tutorial", channel: "Skillfyme", lang: en, level: 2, about: "قواعد التنبيه." }
+obs-06:
+  - { id: "GiaYg19-OTM", title: "Prometheus - How to setup AlertManager in Prometheus", channel: "DevopsGuru", lang: en, level: 2, about: "التركيب خطوة خطوة." }
+obs-07:
+  - { id: "TLnH7efQNd0", title: "Intro to Logging | Zero to Hero: Loki | Grafana", channel: "Grafana", lang: en, level: 1, about: "اللوج من الأول." }
+obs-08:
+  - { id: "yu6mquUy3WI", title: "How to visualize log files easily using Grafana Loki | Complete Tutorial", channel: "Free Linux Tutorials", lang: en, level: 2, about: "‏Loki بالتطبيق." }
+  - { id: "VEGYgPiAazk", title: "Grafana Loki querying basics, log based metrics and setting alerts on logs", channel: "Laszlo Fogas", lang: en, level: 2, about: "‏LogQL والتنبيه من اللوج." }
+obs-09:
+  - { id: "T1iDEnkjTkw", title: "ELK Stack Basics: Elasticsearch, Logstash, & Kibana Made Simple!", channel: "MasterLAB Systems", lang: en, level: 1, about: "الحروف التلاتة." }
+obs-10:
+  - { id: "azyVG0T1aVc", title: "OpenTelemetry: How distributed tracing really works with Python, FastAPI and requests", channel: "Adam Gardner", lang: en, level: 2, about: "إزاي الرقم بيتنقل بين الخدمات." }
+  - { id: "R1-9L8hr1dw", title: "Distributed Tracing with Jaeger | Microservices Deep Dive | OpenTelemetry", channel: "Code with tkssharma", lang: en, level: 3, about: "‏Jaeger بالتفصيل." }
+obs-11:
+  - { id: "JM-Uk-UtKUA", title: "SLI vs SLO vs SLA Explained | Prometheus & Grafana Course #02", channel: "Infra Inspector with Alaa", lang: ar, level: 1, duration: "5:53", about: "التلات حروف بالعربي." }
+  - { id: "tEylFyxbDLE", title: "SLIs, SLOs, SLAs, oh my! (class SRE implements DevOps)", channel: "Google Cloud Tech", lang: en, level: 1, about: "من اللي طلعوا الفكرة." }
+obs-12:
+  - { id: "NUmOZ3nnS7I", title: "Incident Management in SRE Explained (Google SRE Book)", channel: "Tech Tutorials with Piyush", lang: en, level: 2, about: "الأدوار والخطوات." }
+obs-13:
+  - { id: "qgHWzQ2zcqQ", title: "Postmortem Culture at Google | Ramon Medrano Llamas | Conf42 SRE 2022", channel: "Conf42", lang: en, level: 2, about: "إزاي بيكتبوه من غير لوم." }
+obs-14:
+  - { id: "uTEL8Ff1Zvk", title: "What's the Difference Between DevOps and SRE? (class SRE implements DevOps)", channel: "Google Cloud Tech", lang: en, level: 1, about: "الفرق والعلاقة." }

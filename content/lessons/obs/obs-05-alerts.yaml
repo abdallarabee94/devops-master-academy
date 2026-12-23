@@ -1,0 +1,259 @@
+id: obs-05
+title: "التنبيهات: يصحيك بس لو يستاهل"
+en: Alerts worth waking up for
+level: intermediate
+minutes: 25
+topics: [Alerts]
+prereqs: [obs-04]
+objectives:
+  - تختار إيه اللي يستاهل تنبيه
+  - تكتب قاعدة بـ for و severity
+  - تختبر القاعدة قبل ما تنزل
+  - تكتب Runbook قصير
+simple: |
+  جرس الحريق. لو بيضرب كل ما حد يعمل شاي، الناس هتبطل تقوم. ويوم الحريق الحقيقي محدش هيتحرك. اللي بيخلي الجرس مفيد إنه نادر وصادق.
+why: |
+  أكتر سبب للأعطال الطويلة مش غياب التنبيه. ده إن فيه 200 تنبيه، والمهم ضاع وسطهم. اسمها **Alert fatigue**.
+where: |
+  - كل خدمة عليها ناس.
+  - حاجات بطيئة بس أكيدة: شهادة هتخلص، وديسك هيتملي.
+example: |
+  فريق كان بيجيله 90 تنبيه في اليوم. سألوا على كل واحد "آخر مرة عملنا إيه لما ضرب؟". الإجابة على 80 كانت "ولا حاجة". اتمسحوا، ووقت الاستجابة نزل من 40 دقيقة لـ 5.
+sections:
+  - h: 3 أسئلة قبل أي تنبيه
+    md: |
+      1. **المستخدم متأثر، أو هيتأثر قريب؟**
+      2. **فيه حاجة أعملها دلوقتي؟**
+      3. **لازم دلوقتي، ولا الصبح ينفع؟**
+
+      لو التلاتة أيوه: Page (تليفون). لو الصبح ينفع: Ticket. لو مفيش حاجة تتعمل: لوحة بس.
+  - h: الأعراض قبل الأسباب
+    diagram:
+      type: table
+      title: نبه على اللي المستخدم حاسه
+      head: [بدل ما تنبه على, نبه على]
+      rows:
+        - ["CPU ‏90%", "p95 أكبر من ثانية"]
+        - ["Pod عمل restart", "نسبة الأخطاء أكبر من 5%"]
+        - ["الديسك 80%", "الديسك هيتملي في أقل من 4 ساعات"]
+        - ["الـ Backup اشتغل", "مفيش Backup ناجح من 26 ساعة"]
+    md: |
+      الـ CPU ممكن يكون 90% وكل الناس مبسوطة. و الـ 100 سبب المختلفين بيطلعوا في الآخر في نفس العرضين: أخطاء أو بطء.
+  - h: القاعدة نفسها
+    md: |
+      - **expr:** سؤال PromQL. أي سلسلة بترجع = تنبيه.
+      - **for:** لازم يفضل كده مدة. قبلها **Pending** وبعدها **Firing**.
+      - **keep_firing_for:** متقفلش بسرعة لو بيطلع وينزل.
+      - **labels:** ‏severity والفريق، وعليها بيتحدد مين يعرف.
+      - **annotations:** كلام للبني آدم، ومعاه لينك Runbook ولوحة.
+  - h: Runbook
+    md: |
+      الساعة 3 الفجر محدش بيفكر كويس. صفحة قصيرة:
+
+      1. معناه إيه، ومين متأثر.
+      2. أول 3 أوامر.
+      3. إزاي توقف النزيف (رجوع، أو قفل ميزة).
+      4. تكلم مين.
+  - h: اللي بينسوه
+    md: |
+      - `absent(up{job="shop"})`: السلسلة اختفت، وأي تنبيه تاني مبني عليها **هيسكت**.
+      - **Watchdog:** تنبيه شغال دايمًا. لو وقف، نظام التنبيه نفسه واقع. وبيتراقب من مكان برة.
+commands:
+  - c: promtool check rules
+    ex: "promtool check rules alerts.yml"
+    d: فحص الكتابة.
+  - c: promtool test rules
+    ex: "promtool test rules alerts.test.yml"
+    d: اختبار بأرقام وهمية وزمن وهمي.
+  - c: curl /api/v1/alerts
+    ex: "curl -s localhost:9090/api/v1/alerts | jq '.data.alerts[].state'"
+    d: التنبيهات الشغالة.
+lab:
+  title: 4 تنبيهات متجربة قبل ما تنزل
+  goal: "هتكتب 4 قواعد، وتختبرهم في ثانية من غير ما تستنى عطل، وتشوف واحد بيتحول من Pending لـ Firing في عطل حقيقي."
+  tools: [WSL Ubuntu, Docker]
+  needs: ["المعمل من الدروس اللي فاتت"]
+  minutes: 35
+  steps:
+    - do: القواعد.
+      cmd: |
+        cd ~/obs/shop && docker compose up -d 2>&1 | grep -c Error
+        cat > alerts.yml <<'EOF'
+        groups:
+          - name: shop-alerts
+            rules:
+              - alert: ShopHighErrors
+                expr: route:http_errors:ratio_rate1m > 0.05
+                for: 30s
+                labels: { severity: page, team: shop }
+                annotations:
+                  summary: "{{ $labels.route }} is failing for {{ $value | humanizePercentage }} of customers"
+                  runbook: "runbooks/ShopHighErrors.md"
+              - alert: ShopSlow
+                expr: histogram_quantile(0.95, sum by (le, route) (rate(http_request_duration_seconds_bucket[1m]))) > 1
+                for: 1m
+                labels: { severity: page, team: shop }
+                annotations: { summary: "{{ $labels.route }} p95 is {{ $value | humanizeDuration }}" }
+              - alert: ShopDown
+                expr: up{job="shop"} == 0 or absent(up{job="shop"})
+                for: 15s
+                labels: { severity: page, team: shop }
+                annotations: { summary: "The shop does not answer" }
+              - alert: DiskFillsSoon
+                expr: predict_linear(node_filesystem_avail_bytes{mountpoint="/"}[1h], 4 * 3600) < 0
+                for: 10m
+                labels: { severity: ticket, team: platform }
+                annotations: { summary: "{{ $labels.instance }} disk will be full in under 4 hours" }
+        EOF
+        sed -i 's/^rule_files:.*/rule_files: [rules.yml, alerts.yml]/' prometheus.yml
+        docker compose exec prometheus promtool check rules /etc/prometheus/alerts.yml | grep SUCCESS
+      explain: "الـ `for` قصير عشان المعمل. العادي 2 لـ 10 دقايق. والديسك Ticket مش Page: لسه فيه 4 ساعات."
+      expect: "0، و SUCCESS: 4 rules found."
+    - do: اختبرهم من غير عطل.
+      cmd: |
+        cat > alerts.test.yml <<'EOF'
+        rule_files: [rules.yml, alerts.yml]
+        evaluation_interval: 5s
+        tests:
+          - name: ten percent of checkouts fail
+            interval: 5s
+            input_series:
+              - { series: 'http_requests_total{route="/checkout",code="200"}', values: "0+9x60" }
+              - { series: 'http_requests_total{route="/checkout",code="500"}', values: "0+1x60" }
+              - { series: 'up{job="shop"}', values: "1x60" }
+            alert_rule_test:
+              - { eval_time: 20s, alertname: ShopHighErrors, exp_alerts: [] }
+              - eval_time: 2m
+                alertname: ShopHighErrors
+                exp_alerts:
+                  - exp_labels: { severity: page, team: shop, route: /checkout }
+                    exp_annotations: { summary: "/checkout is failing for 10% of customers", runbook: runbooks/ShopHighErrors.md }
+          - name: the shop disappears completely
+            interval: 5s
+            input_series: [{ series: 'up{job="other"}', values: "1x60" }]
+            alert_rule_test:
+              - eval_time: 1m
+                alertname: ShopDown
+                exp_alerts: [{ exp_labels: { severity: page, team: shop, job: shop }, exp_annotations: { summary: "The shop does not answer" } }]
+        EOF
+        t() { docker compose exec prometheus promtool test rules /etc/prometheus/alerts.test.yml 2>&1 | grep -E "SUCCESS|FAILED|exp:|got:" | cut -c1-150; }
+        t; sed -i 's/> 0.05$/> 0.5/' alerts.yml; echo "--- someone changed 0.05 to 0.5"; t; sed -i 's/> 0.5$/> 0.05/' alerts.yml
+      explain: "‏`0+9x60` يعني ابدأ من صفر وزود 9 كل 5 ثواني، 60 مرة. 5 دقايق اتجربوا في لحظة. ولما حد غير الرقم، الاختبار وقع. حطه في الـ CI."
+      expect: "‏SUCCESS، وبعد التغيير FAILED و exp و got."
+    - do: عطل حقيقي.
+      cmd: |
+        curl -s -X POST localhost:9090/-/reload; sleep 3; curl -s "localhost:8000/fault?error=0.4"
+        for i in 1 2 3 4 5 6 7; do sleep 10; echo "$((i*10))s $(curl -s localhost:9090/api/v1/alerts | jq -c '[.data.alerts[] | select(.labels.team=="shop") | .labels.alertname + " " + .state]')"; done
+        curl -s localhost:9090/api/v1/alerts | jq -r '.data.alerts[] | select(.labels.alertname=="ShopHighErrors") | .annotations.summary'
+      explain: "‏Pending الأول، وبعد 30 ثانية Firing. لو العطل كان هزة 10 ثواني، مكانش حد هيصحى."
+      expect: "‏[] أو pending، وبعدها firing، وجملة مفهومة فيها النسبة."
+    - do: Runbook.
+      cmd: |
+        mkdir -p runbooks && cat > runbooks/ShopHighErrors.md <<'EOF'
+        # ShopHighErrors
+        **Means:** more than 5% of requests to one page fail. Customers cannot finish that action.
+        **Look first**
+        1. Dashboard `Shop: is it OK?`: which page, and is there a deploy line just before it?
+        2. `docker compose logs shop --since 5m | grep '"level": "error"' | tail`
+        **Stop the bleeding:** a deploy in the last 30 minutes? Roll it back first, investigate after.
+        **Still failing after 15 minutes:** call the payments owner.
+        EOF
+        docker compose logs shop --no-log-prefix --since 1m | grep '"level": "error"' | tail -1 | jq -c '{route, status, msg}'
+        curl -s "localhost:8000/fault?error=0"; sleep 75; curl -s localhost:9090/api/v1/alerts | jq -c '[.data.alerts[].labels.alertname]'
+      explain: "الأمر التاني في الـ Runbook جاب السبب فورًا: مزود الدفع. وبعد ما اتصلح، التنبيه اختفى لوحده."
+      expect: "msg فيها payment provider، وبعدها []."
+  verify: "ضيف اختبار لـ ShopSlow. استخدم سلسلتين `_bucket` بقيم `le` مختلفة."
+  troubleshooting:
+    - p: "التنبيه Pending للأبد."
+      s: "الـ for أطول من العطل، أو الـ Label بيتغير كل مرة فبيبدأ العد من الأول. متحطش `$value` في labels."
+    - p: "‏promtool بيقول FAILED والكلام شكله واحد."
+      s: "بص على exp و got: غالبًا Label زيادة أو مسافة."
+  extra: "اكتب قاعدة Watchdog: ‏`vector(1)` بـ severity اسمها none."
+  cleanup: |
+    ```Ubuntu
+    docker compose stop
+    ```
+mistakes:
+  - m: "تنبيه على كل رقم."
+    fix: "3 أسئلة، والباقي لوحة."
+  - m: "من غير `for`."
+    fix: "هزة صغيرة هتصحي ناس."
+  - m: "رسالة زي `HighErrorRate instance=10.2.3.4`."
+    fix: "مين متأثر، وقد إيه، ولينك Runbook."
+  - m: "قاعدة من غير اختبار."
+    fix: "‏promtool test rules في الـ CI."
+summary:
+  - "Page لو مؤثر، وفيه فعل، ودلوقتي."
+  - نبه على العرض مش السبب.
+  - ‏for بيمنع الإزعاج.
+  - اختبر القواعد، واكتب Runbook.
+terms:
+  - { t: Alert fatigue, ar: "الناس بتتجاهل التنبيهات من كترها." }
+  - { t: Pending, ar: "الشرط اتحقق ولسه مكملش مدة for." }
+  - { t: Firing, ar: "التنبيه شغال." }
+  - { t: Runbook, ar: "خطوات قصيرة للتعامل مع تنبيه." }
+  - { t: Watchdog, ar: "تنبيه دايم يثبت إن النظام شغال." }
+quiz:
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: شهادة TLS هتخلص بعد 14 يوم.
+    options: [Ticket, Page الساعة 3 الفجر, تجاهل, توقف الموقع]
+    explain: مهم بس الصبح ينفع.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: الـ CPU ‏95% والـ p95 ‏100ms ومفيش أخطاء. تصحي حد؟
+    options: ["لأ، المستخدم مش متأثر", أيوه فورًا, تعمل restart, تقفل المراقبة]
+    explain: لوحة، وتخطيط بعدين.
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: الشرط اتحقق من 10 ثواني، و `for` بدقيقة. الحالة؟
+    options: [Pending, Firing, Inactive, Resolved]
+    explain: لسه بيستنى.
+  - kind: bug
+    level: 3
+    ref: 2
+    q: "التنبيه عمره ما بيوصل Firing:"
+    code: |
+      for: 5m
+      labels:
+        severity: page
+        current: "{{ $value }}"
+    options: [الـ value في labels بيتغير فالعد بيبدأ من الأول, ناقص annotations, الـ for قصير, severity غلط]
+    explain: حطه في annotations.
+  - kind: scenario
+    level: 3
+    ref: 4
+    q: الخدمة اتمسحت بالغلط خالص، ومفيش ولا تنبيه ضرب.
+    options: [ناقص absent, الـ for طويل, Grafana واقع, محتاج p99]
+    explain: مفيش سلسلة تتقارن.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: أول حاجة في Runbook؟
+    options: [معناه إيه ومين متأثر, تاريخ الخدمة, أسماء كل المطورين, كود التطبيق]
+    explain: فهم في 10 ثواني.
+  - kind: tf
+    level: 1
+    ref: 0
+    q: كل ما التنبيهات تزيد، الخدمة تبقى أأمن.
+    answer: false
+    explain: المهم بيضيع.
+  - kind: command
+    level: 2
+    ref: 2
+    q: اكتب أمر يشغل اختبارات القواعد من `alerts.test.yml`.
+    accept: ["promtool test rules alerts.test.yml", "promtool test rules ./alerts.test.yml"]
+    explain: زمن وهمي، نتيجة في ثانية.
+exercise:
+  q: "عندك 5 تنبيهات: ذاكرة 85%، ومفيش طلبات خالص الساعة 2 الضهر، و Pod عمل restart مرة، و Backup فشل، و 8% أخطاء. وزعهم: Page أو Ticket أو لوحة."
+  answer: |
+    - **Page:** ‏8% أخطاء، ومفيش طلبات في عز اليوم (غالبًا الموقع مش واصل للناس).
+    - **Ticket:** ‏Backup فشل. ولو فشل يومين ورا بعض يبقى Page.
+    - **لوحة:** الذاكرة 85%، و restart مرة. ‏(restart كل شوية = Ticket).
+sources:
+  - { t: "Alerting rules", url: "https://prometheus.io/docs/prometheus/latest/configuration/alerting_rules/" }
+  - { t: "Unit testing rules", url: "https://prometheus.io/docs/prometheus/latest/configuration/unit_testing_rules/" }
+  - { t: "Alerting practices", url: "https://prometheus.io/docs/practices/alerting/" }

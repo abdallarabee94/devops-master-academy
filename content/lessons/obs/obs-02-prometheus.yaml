@@ -1,0 +1,221 @@
+id: obs-02
+title: "Prometheus: بيلف على الخدمات ويسجل"
+en: "Prometheus: scraping and storage"
+level: intermediate
+minutes: 25
+topics: [Prometheus]
+prereqs: [obs-01]
+objectives:
+  - تفهم Pull وليه Prometheus هو اللي بيروح
+  - تكتب prometheus.yml
+  - تراقب الجهاز نفسه بـ node-exporter
+  - تكشف Target واقع
+simple: |
+  محصل العدادات: كل 5 ثواني يخبط على كل شقة، يقرا العداد، ويكتب الرقم والساعة في دفتره. لو محدش فتح، يكتب "مفيش حد"، ودي لوحدها معلومة.
+why: |
+  ‏`/metrics` بيقولك دلوقتي بس. إنت محتاج امبارح الساعة 3، ومحتاج حد يلاحظ لما الخدمة تختفي خالص.
+where: |
+  - المعيار في عالم Kubernetes.
+  - أي سيرفر أو قاعدة بيانات عن طريق Exporter.
+example: |
+  خدمة وقعت بالليل. مفيش أخطاء في اللوجات، لأن مفيش خدمة تكتب! `up == 0` هو اللي صحى المناوب بعد دقيقة.
+sections:
+  - h: بيمشي إزاي
+    diagram:
+      type: flow
+      title: لفة كل 5 ثواني
+      items:
+        - { t: "shop:8000/metrics", s: "التطبيق بيعرض أرقامه" }
+        - { t: "Prometheus scrape", s: "بيروح يقرا بنفسه" }
+        - { t: "TSDB", s: "رقم + وقت + labels على الديسك" }
+        - { t: "PromQL", s: "إنت و Grafana والتنبيهات بتسألوا" }
+    md: |
+      ده اسمه **Pull**. ميزته: لو الخدمة وقعت، Prometheus يعرف فورًا لأن محدش رد. في الـ Push، السكوت ممكن يعني إن كله تمام.
+  - h: الكلمات المهمة
+    md: |
+      - **Target:** عنوان بيتقرا منه.
+      - **Job:** مجموعة targets من نفس النوع.
+      - **scrape_interval:** كل قد إيه. ‏15 ثانية عادي.
+      - **up:** بيتعمل لوحده لكل target. ‏1 رد، و 0 لأ.
+  - h: Exporters
+    md: |
+      ‏Linux مبيعرفش يطلع `/metrics`. ‏**Exporter** برنامج صغير بيترجم.
+
+      - **node-exporter:** الجهاز: CPU وذاكرة وديسك.
+      - **blackbox-exporter:** بيزور موقعك من برة زي العميل.
+      - **postgres_exporter** وإخواته.
+  - h: حدوده
+    md: |
+      - سيرفر واحد، وبيحفظ 15 يوم كبداية (`--storage.tsdb.retention.time`).
+      - لسنة أو لكذا Cluster: ‏**Thanos** أو **Mimir**.
+      - مش للحسابات المالية. لو فوت لفة، الرقم تقريبي.
+      - مفيهوش باسورد كبداية، فمتفتحوش على الإنترنت.
+commands:
+  - c: promtool check config prometheus.yml
+    ex: "docker compose exec prometheus promtool check config /etc/prometheus/prometheus.yml"
+    d: يفحص الملف قبل ما تحمله.
+  - c: curl -X POST /-/reload
+    ex: "curl -X POST localhost:9090/-/reload"
+    d: يعيد قراية الإعدادات من غير restart. محتاج `--web.enable-lifecycle`.
+  - c: promtool query instant
+    ex: "promtool query instant http://localhost:9090 'up'"
+    d: يسأل من الـ Terminal.
+lab:
+  title: Prometheus يراقب المتجر والجهاز
+  goal: "هتشغل Prometheus، وتخليه يقرا المتجر والجهاز، وتوقع المتجر وتشوف `up`، وتتأكد إن البيانات بتفضل بعد restart."
+  tools: [WSL Ubuntu, Docker]
+  needs: ["فولدر المتجر من أول درس في المرحلة", "بورت 9090 فاضي"]
+  minutes: 30
+  steps:
+    - do: الإعدادات والخدمتين.
+      cmd: |
+        cd ~/obs/shop
+        cat > prometheus.yml <<'EOF'
+        global:
+          scrape_interval: 5s
+          evaluation_interval: 5s
+        scrape_configs:
+          - job_name: shop
+            static_configs: [{ targets: ["shop:8000"] }]
+          - job_name: node
+            static_configs: [{ targets: ["node:9100"] }]
+          - job_name: prometheus
+            static_configs: [{ targets: ["localhost:9090"] }]
+        EOF
+        cat > compose.prom.yaml <<'EOF'
+        services:
+          prometheus:
+            image: prom/prometheus:v3.17.0
+            command: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.retention.time=7d, --web.enable-lifecycle]
+            ports: ["127.0.0.1:9090:9090"]
+            volumes: ["./:/etc/prometheus:ro", "prom:/prometheus"]
+          node:
+            image: prom/node-exporter:v1.13.1
+            pid: host
+            command: [--path.rootfs=/host]
+            volumes: ["/:/host:ro"]
+        volumes: { prom: {} }
+        EOF
+        echo 'COMPOSE_FILE=compose.yaml:compose.prom.yaml' > .env
+        docker compose up -d 2>&1 | grep -E "Started|Error"; docker compose exec prometheus promtool check config /etc/prometheus/prometheus.yml
+      explain: "‏`.env` بيخلي Compose يجمع الملفين. كل درس هيضيف ملفه. الـ 5 ثواني عشان المعمل، والعادي 15."
+      expect: "‏4 Started، و SUCCESS."
+    - do: مين بيرد؟
+      cmd: |
+        q() { curl -s localhost:9090/api/v1/query --data-urlencode "query=$1" | jq -r '.data.result[] | "\(.metric | del(.__name__) | to_entries | map("\(.key)=\(.value)") | join(" "))  \(.value[1])"'; }
+        sleep 12; q up
+      explain: "ممكن تعمل نفس الكلام من المتصفح على `localhost:9090`، من صفحة Query، و Status ثم Target health."
+      expect: "‏3 targets وكلهم 1."
+    - do: اسأل على المتجر والجهاز.
+      cmd: |
+        sleep 15; q 'sum by (route) (rate(http_requests_total[30s]))'
+        q 'round(100 * (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes))'
+        q 'round(100 * (1 - node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}))'
+      explain: "الأول طلبات في الثانية لكل صفحة. والتاني والتالت نسبة الذاكرة والديسك المستخدمين."
+      expect: "‏3 صفحات بأرقامهم، ونسبتين."
+    - do: وقع المتجر.
+      cmd: |
+        docker compose stop shop 2>&1 | grep Stopped; sleep 12; q up
+        curl -s localhost:9090/api/v1/targets | jq -r '.data.activeTargets[] | select(.health=="down") | .scrapeUrl, .lastError'
+      explain: "الخدمة مش موجودة عشان تكتب لوج، بس `up` بقى 0، ومعاه السبب."
+      expect: "‏job=shop بـ 0، ورسالة فيها dial أو lookup."
+    - do: التاريخ فاضل؟
+      cmd: |
+        docker compose start shop 2>&1 | grep -E "Started|Error"; docker compose restart prometheus >/dev/null 2>&1; sleep 15
+        q 'min_over_time(up{job="shop"}[2m])'; q 'up{job="shop"}'
+      explain: "البيانات في الـ volume، فالـ restart مضيعهاش. دلوقتي شغال، وأقل قيمة في الدقيقتين اللي فاتوا 0، يعني كان واقع."
+      expect: "0 وبعدها 1."
+  verify: "غير `scrape_interval` لـ 15s واعمل reload من غير restart، وتأكد من صفحة Status ثم Configuration."
+  troubleshooting:
+    - p: "الـ target مكتوب `connection refused`."
+      s: "جوه Compose استخدم اسم الخدمة وبورتها الداخلي (`shop:8000`)، مش localhost."
+    - p: "الرسم فاضي مع إن up بـ 1."
+      s: "‏`rate` محتاج قراءتين على الأقل. خلي المدة 4 أضعاف الـ scrape_interval."
+  extra: "ضيف blackbox-exporter يزور `http://shop:8000/` من برة، وقارن `probe_success` بـ `up`."
+  cleanup: |
+    ```Ubuntu
+    docker compose stop      # البيانات بتفضل، و start بيرجعها
+    ```
+mistakes:
+  - m: "‏`localhost` جوه الـ Container."
+    fix: "ده الـ Container نفسه. اسم الخدمة."
+  - m: "Prometheus مفتوح على الإنترنت."
+    fix: "‏127.0.0.1 أو ورا Proxy بباسورد."
+  - m: "من غير volume."
+    fix: "كل التاريخ بيروح مع الـ Container."
+summary:
+  - ‏Prometheus بيروح يقرا (Pull).
+  - "‏`up` بيقولك مين مبيردش."
+  - ‏Exporter بيترجم للي مبيعرفش.
+  - البيانات محلية ولمدة محددة.
+terms:
+  - { t: Scrape, ar: "قراية /metrics كل مدة." }
+  - { t: Target, ar: "عنوان بيتقرا منه." }
+  - { t: Exporter, ar: "مترجم من نظام لصيغة Prometheus." }
+  - { t: TSDB, ar: "قاعدة بيانات للأرقام مع الوقت." }
+  - { t: Retention, ar: "البيانات بتتحفظ قد إيه." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: مين بيبدأ الاتصال؟
+    options: [Prometheus, التطبيق, Grafana, المستخدم]
+    explain: Pull.
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: "`up == 0` يعني؟"
+    options: [Prometheus معرفش يقرا الـ target, مفيش زوار, الـ CPU صفر, التنبيه مقفول]
+    explain: الخدمة، أو الشبكة، أو العنوان غلط.
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: عاوز أرقام ديسك سيرفر Linux.
+    options: [node-exporter, blackbox-exporter, Alertmanager, cAdvisor]
+    explain: مترجم الجهاز.
+  - kind: bug
+    level: 2
+    ref: 1
+    q: "Prometheus في Container، والـ target دايمًا down:"
+    code: |
+      targets: ["localhost:8000"]
+    options: [اسم الخدمة بدل localhost, البورت غلط, ناقص http, ناقص labels]
+    explain: "localhost هو Container الـ Prometheus."
+  - kind: tf
+    level: 2
+    ref: 0
+    q: لو الخدمة وقعت، مش هنعرف غير لو كتبت لوج.
+    answer: false
+    explain: up بيبقى 0.
+  - kind: scenario
+    level: 3
+    ref: 3
+    q: محتاج مقاييس سنتين من 5 Clusters.
+    options: [Thanos أو Mimir فوق Prometheus, Prometheus واحد بديسك كبير, Excel, Alertmanager]
+    explain: مش مصمم للمدد دي لوحده.
+  - kind: command
+    level: 2
+    ref: 1
+    q: "اكتب أمر يفحص `prometheus.yml` (الملف في نفس الفولدر)."
+    accept: ["promtool check config prometheus.yml", "promtool check config ./prometheus.yml"]
+    explain: قبل كل reload.
+  - kind: scenario
+    level: 3
+    ref: 2
+    q: "up بـ 1 لكل الخدمات، والعملاء مش عارفين يفتحوا الموقع. ناقص إيه؟"
+    options: [فحص من برة بـ blackbox, scrape أسرع, Grafana, ذاكرة أكتر]
+    explain: DNS أو الشهادة أو الـ Load Balancer ممكن يكونوا المشكلة.
+exercise:
+  q: "اكتب `scrape_configs` لـ 3 سيرفرات عليهم node-exporter، مع Label اسمه `env` قيمته `prod` لاتنين و `dev` للتالت."
+  answer: |
+    ```yaml
+    - job_name: node
+      static_configs:
+        - targets: ["10.0.0.11:9100", "10.0.0.12:9100"]
+          labels: { env: prod }
+        - targets: ["10.0.0.21:9100"]
+          labels: { env: dev }
+    ```
+sources:
+  - { t: "Prometheus configuration", url: "https://prometheus.io/docs/prometheus/latest/configuration/configuration/" }
+  - { t: "node_exporter", url: "https://github.com/prometheus/node_exporter" }

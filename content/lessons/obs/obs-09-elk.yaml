@@ -1,0 +1,236 @@
+id: obs-09
+title: "ELK: لما البحث في كل كلمة هو المهم"
+en: The ELK Stack
+level: intermediate
+minutes: 25
+topics: [ELK Stack]
+prereqs: [obs-08]
+objectives:
+  - تعرف كل حرف في ELK بيعمل إيه
+  - تبعت لوج بـ Filebeat لـ Elasticsearch
+  - تبحث وتجمع
+  - تختار بينه وبين Loki
+simple: |
+  ‏Elasticsearch فهرس كتاب ضخم. قول أي كلمة، يقولك فورًا موجودة في أنهي صفحات من مليون. التمن: الفهرس نفسه بياخد مكان وذاكرة.
+why: |
+  منتشر جدًا في الشركات من زمان، وهيتسأل عنه في الانترفيو. وبيكسب لما البحث حر في النص، أو تحليل أمني، أو بحث جوه الموقع نفسه.
+where: |
+  - لوجات الشركات الكبيرة والأمن (SIEM).
+  - صندوق البحث في المتاجر.
+example: |
+  فريق أمن دور على IP مشبوه في لوج 3 شهور من 40 نظام مختلفين، مش عارفين هو مكتوب في أنهي حقل. رجعت النتيجة في ثانيتين.
+sections:
+  - h: الحروف
+    diagram:
+      type: flow
+      title: رحلة السطر في ELK
+      items:
+        - { t: "Beats", s: "وكيل خفيف على كل جهاز (Filebeat)" }
+        - { t: "L: Logstash", s: "تنضيف وتحويل، اختياري" }
+        - { t: "E: Elasticsearch", s: "تخزين وفهرسة وبحث" }
+        - { t: "K: Kibana", s: "الشاشة" }
+    md: |
+      ‏**Logstash** تقيل وقوي: بيقرا من أي مصدر ويفكك أي شكل (Grok). في الحالات البسيطة، ‏Filebeat بيبعت على طول، والتنضيف بيحصل في **Ingest pipeline** جوه Elasticsearch.
+
+      ‏**OpenSearch** نسخة متفرعة منه، وهي اللي على AWS.
+  - h: المفاهيم
+    md: |
+      - **Document:** سطر JSON.
+      - **Index:** مجموعة Documents. وللوج بنستخدم **Data stream**: ‏Indexes بتتبدل لوحدها.
+      - **Mapping:** نوع كل حقل. ‏`text` بيتقطع كلمات للبحث، و `keyword` زي ما هو للتجميع والمطابقة.
+      - **Shard:** حتة من الـ Index على سيرفر، و **Replica** نسختها.
+  - h: Elasticsearch ولا Loki؟
+    md: |
+      مش مين أحسن. السؤال: بتدور إزاي، ومعاك موارد قد إيه؟
+    diagram:
+      type: table
+      title: الاختيار
+      head: ["المقارنة", Elasticsearch, Loki]
+      rows:
+        - ["بيفهرس", "كل حقل وكلمة", "Labels بس"]
+        - ["بحث حر في شهور", "سريع", "بطيء"]
+        - ["ذاكرة وديسك", "كتير", "قليل"]
+        - ["الأنسب", "أمن، وتحليل، وبحث منتجات", "تحقيق يومي مع Grafana"]
+  - h: التشغيل
+    md: |
+      - ‏**Heap** نص ذاكرة الجهاز كحد أقصى، والباقي للـ Page cache.
+      - ‏**ILM:** سياسة: ساخن أسبوع، وبارد شهر، وبعدها مسح.
+      - الديسك فوق 95%؟ ‏Elasticsearch بيقفل الكتابة (read only).
+      - في المعمل قفلنا الأمان للتسهيل. في الحقيقة **إياك**: آلاف قواعد Elasticsearch اتسرقت لأنها كانت مفتوحة على الإنترنت.
+commands:
+  - c: curl /_cluster/health
+    ex: "curl -s localhost:9200/_cluster/health | jq .status"
+    d: "‏green تمام، yellow ناقص نسخ، red بيانات ناقصة."
+  - c: curl /_cat/indices?v
+    ex: "curl -s 'localhost:9200/_cat/indices?v'"
+    d: الـ Indexes وحجمها.
+  - c: curl /INDEX/_search
+    ex: "curl -s 'localhost:9200/shop-*/_search?q=status:500&size=1' | jq"
+    d: بحث سريع.
+lab:
+  title: لوج المتجر في Elasticsearch
+  goal: "هتشغل Elasticsearch و Filebeat و Kibana، وتبحث بكلمة، وتجمع بالأرقام، وتشوف فرق text و keyword، وتقارن الاستهلاك بـ Loki."
+  tools: [WSL Ubuntu, Docker]
+  needs: ["المتجر من الدروس اللي فاتت", "3GB ذاكرة فاضية و 6GB ديسك"]
+  minutes: 40
+  steps:
+    - do: شغلهم.
+      cmd: |
+        cd ~/obs/shop
+        cat > filebeat.yml <<'EOF'
+        filebeat.inputs:
+          - type: filestream
+            id: containers
+            paths: ["/var/lib/docker/containers/*/*-json.log"]
+            parsers: [{ container: { stream: stdout } }, { ndjson: { target: "", ignore_decoding_error: true } }]
+        processors:
+          - add_docker_metadata: ~
+          - drop_event.when.not.equals: { container.labels.com_docker_compose_service: shop }
+          - drop_fields: { fields: [agent, ecs, input, log, host, container, docker], ignore_missing: true }
+        output.elasticsearch: { hosts: ["http://elasticsearch:9200"], index: "shop-logs" }
+        setup.ilm.enabled: false
+        setup.template.enabled: false
+        logging.level: error
+        EOF
+        cat > compose.elk.yaml <<'EOF'
+        services:
+          elasticsearch:
+            image: elasticsearch:9.2.0
+            environment: { discovery.type: single-node, xpack.security.enabled: "false", ES_JAVA_OPTS: "-Xms1g -Xmx1g", cluster.routing.allocation.disk.threshold_enabled: "false" }
+            ports: ["127.0.0.1:9200:9200"]
+            volumes: ["es:/usr/share/elasticsearch/data"]
+          kibana:
+            image: kibana:9.2.0
+            environment: { ELASTICSEARCH_HOSTS: "http://elasticsearch:9200", TELEMETRY_OPTIN: "false" }
+            ports: ["127.0.0.1:5601:5601"]
+          filebeat:
+            image: elastic/filebeat:9.2.0
+            user: root
+            command: [filebeat, -e, --strict.perms=false]
+            volumes: ["./filebeat.yml:/usr/share/filebeat/filebeat.yml:ro", "/var/lib/docker/containers:/var/lib/docker/containers:ro", "/var/run/docker.sock:/var/run/docker.sock:ro"]
+            depends_on: [elasticsearch]
+        volumes: { es: {} }
+        EOF
+        elk() { docker compose -f compose.yaml -f compose.elk.yaml "$@"; }
+        elk up -d elasticsearch shop visitors 2>&1 | grep -E "elastic.*Started|Error"
+        until curl -sf 'localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s' >/dev/null; do sleep 3; done; curl -s localhost:9200 | jq -r .version.number
+      explain: "بنشغله لوحده من غير باقي المعمل عشان الذاكرة. الـ JVM واخدة 1GB، ومع اللي حواليها أكتر."
+      expect: "‏Started و 9.2.0."
+    - do: قول لـ Elasticsearch شكل البيانات، وابعت.
+      cmd: |
+        curl -s -X PUT localhost:9200/_index_template/shop -H 'Content-Type: application/json' -d '{"index_patterns":["shop-logs*"],"data_stream":{},"template":{"settings":{"number_of_replicas":0},"mappings":{"properties":{"route":{"type":"keyword"},"level":{"type":"keyword"},"request_id":{"type":"keyword"},"status":{"type":"short"},"ms":{"type":"integer"},"msg":{"type":"text"}}}}}' | jq -c .
+        elk up -d filebeat kibana 2>&1 | grep -E "(filebeat|kibana).*Started|Error"; curl -s "localhost:8000/fault?error=0.3&slow=0.2"; sleep 45
+        curl -s 'localhost:9200/shop-logs/_count' | jq .count; curl -s localhost:9200/_cluster/health | jq -r .status
+      explain: "‏Filebeat بيقرا ملفات كل الـ Containers، ويسيب بتاعة المتجر بس. من غير Mapping، ‏Elasticsearch هيخمن، وبيخمن غلط أوقات. وقلنا replicas صفر عشان سيرفر واحد، وإلا الحالة هتفضل yellow."
+      expect: "acknowledged، والاتنين Started، وعدد كبير، و green."
+    - do: ابحث بكلام.
+      cmd: |
+        es() { curl -s "localhost:9200/shop-logs/_search" -H 'Content-Type: application/json' -d "$1"; }
+        es '{"size":1,"query":{"match":{"msg":{"query":"refused PAYMENT","operator":"and"}}},"sort":[{"@timestamp":"desc"}]}' | jq -c '{total:.hits.total.value, doc:(.hits.hits[0]._source|{route,status,ms,msg})}'
+        es '{"query":{"term":{"msg":"payment provider slow"}}}' | jq .hits.total.value
+        es '{"query":{"term":{"route":"/checkout"}}}' | jq .hits.total.value
+      explain: "‏`msg` نوعه text: اتقطع كلمات صغيرة، فالبحث بأي ترتيب وأي حروف. و `operator: and` عشان لازم الكلمتين. بس `term` عاوز تطابق كامل، والجملة مش موجودة كقطعة واحدة، فرجع 0. و `route` ‏keyword فالمطابقة شغالة."
+      expect: "عدد ومستند، وبعدها 0، وبعدها عدد."
+    - do: اجمع زي لوحة كاملة في سؤال.
+      cmd: |
+        es '{"size":0,"query":{"range":{"@timestamp":{"gte":"now-1m"}}},"aggs":{"page":{"terms":{"field":"route"},"aggs":{"failed":{"filter":{"range":{"status":{"gte":500}}}},"p":{"percentiles":{"field":"ms","percents":[50,95]}}}}}}' \
+          | jq -r '.aggregations.page.buckets[] | "\(.key)  requests=\(.doc_count) failed=\(.failed.doc_count) p50=\(.p.values["50.0"]|round)ms p95=\(.p.values["95.0"]|round)ms"'
+      explain: "الـ Aggregations هي اللي ورا رسومات Kibana."
+      expect: "‏3 صفحات، والدفع لوحده فيه failed و p95 كبير."
+    - do: ‏Kibana، والتمن.
+      cmd: |
+        until curl -s localhost:5601/api/status | jq -e '.status.overall.level=="available"' >/dev/null 2>&1; do sleep 4; done; echo "open http://localhost:5601"
+        curl -s -X POST localhost:5601/api/data_views/data_view -H 'kbn-xsrf: 1' -H 'Content-Type: application/json' -d '{"data_view":{"title":"shop-logs","timeFieldName":"@timestamp"}}' | jq -r .data_view.title
+        docker stats --no-stream --format '{{.Name}}  {{.MemUsage}}' | grep -E "elastic|kibana|filebeat|loki"
+        curl -s "localhost:8000/fault?error=0&slow=0"
+      explain: "افتح Discover واكتب `status >= 500 and ms > 1000` (اسمها KQL). وقارن الذاكرة: ‏Loki حوالي 100MB."
+      expect: "اللينك، و shop-logs، و Elasticsearch فوق 1GB."
+  verify: "من Discover لاقي طلب بـ request_id، واعمل رسم لعدد الأخطاء بالدقيقة."
+  troubleshooting:
+    - p: "‏Elasticsearch بيقف بعد ثواني وكاتب `vm.max_map_count`."
+      s: "`sudo sysctl -w vm.max_map_count=262144`. ومع Docker Desktop نفذها جوه: `wsl -d docker-desktop sysctl -w vm.max_map_count=262144`."
+    - p: "‏Exited 137."
+      s: "الذاكرة خلصت. قلل ES_JAVA_OPTS لـ 512m أو كبر ذاكرة WSL من `.wslconfig`."
+    - p: "العدد 0."
+      s: "`elk logs filebeat | tail`. و Docker Desktop بيحتاج نفس مسار الـ Containers، وهو شغال كبداية."
+  extra: "حط Logstash في النص بـ Grok يفكك سطر Nginx access log لحقول."
+  cleanup: |
+    ```Ubuntu
+    elk down            # و docker volume rm obs_es لو عاوز المساحة
+    ```
+mistakes:
+  - m: "‏Elasticsearch مفتوح من غير باسورد."
+    fix: "الأمان شغال كبداية، سيبه شغال."
+  - m: "سايب Mapping للتخمين."
+    fix: "‏Index template."
+  - m: "مفيش مسح للقديم."
+    fix: "‏ILM من أول يوم."
+summary:
+  - ‏Beats بيبعت، و Logstash بينضف، و Elasticsearch بيبحث، و Kibana بيعرض.
+  - ‏text للبحث، و keyword للتجميع.
+  - قوي في البحث الحر، وغالي في الموارد.
+  - الأمان مش اختياري.
+terms:
+  - { t: Index, ar: "مجموعة Documents بتتبحث مع بعض." }
+  - { t: Shard, ar: "جزء من الـ Index على سيرفر." }
+  - { t: Mapping, ar: "نوع كل حقل." }
+  - { t: Aggregation, ar: "تجميع وحساب فوق نتيجة البحث." }
+  - { t: ILM, ar: "سياسة عمر البيانات ومسحها." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: حرف K؟
+    options: [Kibana, Kafka, Kubernetes, Kernel]
+    explain: الشاشة.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: عاوز تجمع بعدد الأخطاء لكل route. نوع الحقل؟
+    options: [keyword, text, integer, date]
+    explain: من غير تقطيع.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: شركة صغيرة، Grafana شغال، والبحث بالخدمة والوقت، والميزانية قليلة.
+    options: [Loki, Elasticsearch بـ 3 سيرفرات, ملفات على كل سيرفر, Excel]
+    explain: أخف وأرخص.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: فريق أمن محتاج بحث حر في 6 شهور من أنظمة مختلفة.
+    options: [Elasticsearch, Loki, Prometheus, Alertmanager]
+    explain: الفهرس الكامل بيفرق.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: "الحالة yellow على سيرفر واحد."
+    options: [النسخ ملهاش مكان, البيانات ضاعت, الديسك وقع, الشبكة]
+    explain: ‏replicas 0 للمعمل، أو سيرفر تاني.
+  - kind: tf
+    level: 1
+    ref: 3
+    q: ينفع تقفل الأمان في الـ Production لو المنفذ مش معروف للناس.
+    answer: false
+    explain: فيه مواقع بتمسح الإنترنت كله كل يوم.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: إمتى تحتاج Logstash؟
+    options: [تحويل معقد من مصادر كتير, دايمًا, للعرض, للتخزين]
+    explain: غير كده Beats و Ingest pipeline كفاية.
+  - kind: order
+    level: 1
+    ref: 0
+    q: رتب الرحلة.
+    items: [Filebeat, Logstash, Elasticsearch, Kibana]
+    explain: من الجهاز للشاشة.
+exercise:
+  q: "‏50GB لوج في اليوم، نسخة واحدة زيادة، وعاوز أسبوعين. كام ديسك تقريبًا؟ وإزاي تقلله؟"
+  answer: |
+    ‏50 × 2 × 14 = **1.4TB**، وزود 20% مساحة فاضية: حوالي 1.7TB (والنسبة الفعلية بتتغير حسب الضغط والفهرسة).
+
+    تقلله: ‏DEBUG برة الـ Production، ومسح حقول مش مستخدمة، و ILM ينقل بعد 3 أيام لتخزين أرخص، ومن غير replica للقديم مع Snapshot على S3.
+sources:
+  - { t: "Elasticsearch docs", url: "https://www.elastic.co/docs/solutions/search" }
+  - { t: "Filebeat", url: "https://www.elastic.co/docs/reference/beats/filebeat" }

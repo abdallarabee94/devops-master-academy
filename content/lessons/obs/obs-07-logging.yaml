@@ -1,0 +1,206 @@
+id: obs-07
+title: "اللوجات: اكتبها كأنك هتحتاجها بكرة"
+en: Logging that helps you later
+level: intermediate
+minutes: 25
+topics: [Logging]
+prereqs: [obs-06]
+objectives:
+  - تختار مستوى اللوج الصح
+  - تكتب لوج منظم بـ JSON
+  - تمشي ورا طلب واحد برقمه
+  - تمنع الأسرار والامتلاء
+simple: |
+  دفتر حارس العمارة. "حد دخل" ملوش لازمة. "الساعة 9:10، فني التكييف، شقة 12، طلع 9:40" هو اللي هينفعك يوم ما تختفي حاجة.
+why: |
+  المقياس قالك 10% بيفشلوا. اللوج هو اللي هيقولك ليه. بس بشرط: مكتوب بشكل تقدر تبحث فيه، وفيه رقم الطلب.
+where: |
+  - أي برنامج بتكتبه أو بتشغله.
+  - التحقيق في عطل، ومين عمل إيه (Audit).
+example: |
+  عميل قال "الدفع فشل امبارح". معاه رقم طلب على الشاشة. بحثوا بالرقم، لقوا 4 سطور من 3 خدمات، والسبب في دقيقتين. قبلها كانوا بيقعدوا نص يوم.
+sections:
+  - h: المستويات
+    diagram:
+      type: table
+      title: مين يستاهل إيه
+      head: [Level, إمتى, مثال]
+      rows:
+        - ["ERROR", "حاجة فشلت وحد متأثر", "order 91 not saved"]
+        - ["WARN", "غريب بس كملنا", "retry 2 of 3"]
+        - ["INFO", "حدث مهم في الشغل", "order 91 paid"]
+        - ["DEBUG", "تفاصيل للمطور", "query took 12ms"]
+    md: |
+      في الـ Production شغل INFO. و DEBUG بيتفتح مؤقتًا. ولو كل حاجة ERROR، يبقى مفيش ERROR.
+  - h: كلام ولا بيانات؟
+    md: |
+      `Payment failed for order 91 after 1200ms` بيتقري كويس، بس عد البطيئين؟ محتاج Regex لكل جملة.
+
+      ‏**Structured:** ‏`{"level":"error","msg":"payment failed","order":91,"ms":1200}`. ‏`msg` ثابتة، والمتغير في حقله. دلوقتي ينفع: `ms > 1000`.
+  - h: رقم الطلب
+    md: |
+      أول خدمة (أو الـ Proxy) بتعمل `request_id` وبتبعته في Header اسمه `X-Request-ID`، وكل خدمة بتكتبه وبتمرره. ورجعه للعميل في صفحة الخطأ.
+  - h: اكتب على stdout
+    md: |
+      ‏Container بيكتب على stdout، و Docker أو Kubernetes بيمسك السطور، وبرنامج تاني بيجمعها. التطبيق مش شغلته ملفات وتدوير.
+
+      بس Docker كبداية **مبيمسحش القديم**. من غير `max-size` الديسك هيتملي.
+  - h: ممنوع في اللوج
+    md: |
+      باسوردات، وتوكنات، وأرقام كروت، وبيانات شخصية زيادة. اللوج بيتنسخ لأماكن كتير، وناس أكتر بتشوفه من قاعدة البيانات. ولو سر اتكتب بالغلط: **غيره**، مش بس امسح السطر.
+commands:
+  - c: docker compose logs -f --since 10m
+    ex: "docker compose logs shop --since 10m --no-log-prefix"
+    d: لوج آخر 10 دقايق.
+  - c: jq -c 'select(...)'
+    ex: "... | jq -c 'select(.status >= 500)'"
+    d: فلتر لوج JSON.
+  - c: journalctl -u nginx --since "1 hour ago" -p err
+    d: أخطاء خدمة على Linux.
+  - c: docker inspect --format '{{.LogPath}}'
+    ex: "docker inspect --format '{{.LogPath}}' obs-shop-1"
+    d: مكان ملف اللوج.
+lab:
+  title: من "الدفع فشل" لسبب وعدد
+  goal: "هتحقق في لوج المتجر بـ jq بس: كام واحد اتأثر، وفين، وتمشي ورا طلب واحد، وتقارن لوج كلام بلوج منظم، وتخفي الأسرار."
+  tools: [WSL Ubuntu, Docker, jq, Python]
+  needs: ["المتجر من الدروس اللي فاتت"]
+  minutes: 30
+  steps:
+    - do: اعمل عطل واسمع.
+      cmd: |
+        cd ~/obs/shop && docker compose up -d 2>&1 | grep -c Error; sleep 3
+        curl -s "localhost:8000/fault?error=0.3&slow=0.2"; sleep 30
+        L() { docker compose logs shop --no-log-prefix --since "${1:-1m}"; }
+        L | tail -2; L | jq -r .level | sort | uniq -c
+      explain: "كل سطر JSON كامل لوحده. و `jq` بيعامله كبيانات."
+      expect: "سطرين JSON، وعدد info و error."
+    - do: أسئلة مدير الشغل.
+      cmd: |
+        echo "failed payments:";  L | jq -c 'select(.status >= 500)' | wc -l
+        echo "why:";              L | jq -r 'select(.status >= 500) | .route + "  " + .msg' | sort | uniq -c
+        echo "slowest 3:";        L | jq -r '[.ms, .route, .msg] | @tsv' | sort -rn | head -3
+        echo "slow, not failed:"; L | jq -s '[.[] | select(.ms > 1000 and .status == 200)] | length'
+      explain: "4 أسئلة، 4 سطور، ومفيش Regex. كلهم اشتغلوا عشان الوقت والحالة حقول."
+      expect: "عدد، وسبب واحد، و 3 طلبات فوق الثانية، ورقم."
+    - do: امشي ورا طلب واحد.
+      cmd: |
+        ID=cust-$RANDOM; until curl -s -H "X-Request-ID: $ID" localhost:8000/checkout | tee /tmp/r.json | grep -q refused; do :; done
+        cat /tmp/r.json; echo "customer sends us: $ID"; L | jq -c --arg id $ID 'select(.request_id == $id) | {time, status, ms, msg}'
+      explain: "العميل بعت رقم، وإنت جبت تاريخه كله (المحاولات الناجحة قبلها كمان، لأنها بنفس الرقم)."
+      expect: "نفس الرقم في الرد واللوج، وآخر سطر status 500."
+    - do: لوج كلام ضد لوج منظم.
+      cmd: |
+        cat > logdemo.py <<'EOF'
+        import json, logging, re, sys
+        SECRET = re.compile(r'(?i)(password|token|authorization|card)("?\s*[:=]\s*"?)([^\s",}]+)')
+        class Json(logging.Formatter):
+            def format(self, r):
+                line = json.dumps({"level": r.levelname.lower(), "msg": r.getMessage(), **getattr(r, "data", {})})
+                return SECRET.sub(r"\1\2***", line)
+        h = logging.StreamHandler(sys.stdout); h.setFormatter(Json())
+        log = logging.getLogger("pay"); log.addHandler(h); log.setLevel(logging.INFO)
+        log.debug("not printed in production")
+        log.info("order paid", extra={"data": {"order": 91, "ms": 120}})
+        log.error("payment failed", extra={"data": {"order": 92, "ms": 1800, "token": "tok_live_9f8a"}})
+        log.warning("bad login password=hunter2 from the old form")
+        EOF
+        python3 logdemo.py; python3 logdemo.py | grep -cE "tok_live|hunter2"
+      explain: "المصفاة بتخفي الأسرار حتى لو مطور نسي. دي شبكة أمان، مش بديل عن إنك متكتبهاش."
+      expect: "‏3 سطور فيهم *** ومفيش debug، و 0."
+    - do: الديسك.
+      cmd: |
+        docker inspect --format '{{json .HostConfig.LogConfig}}' $(docker compose ps -q shop); docker inspect --format '{{json .HostConfig.LogConfig}}' $(docker compose ps -q grafana)
+        L 1h | wc -lc; curl -s "localhost:8000/fault?error=0&slow=0"
+      explain: "المتجر أقصاه 30MB (‏3 ملفات في 10). ‏Grafana من غير حد. اضبطها لكل الـ Containers مرة واحدة في `/etc/docker/daemon.json`."
+      expect: "الأول فيه max-size، والتاني config فاضي."
+  verify: "اطلع من اللوج p95 لـ /checkout بـ jq وقارنه بـ Prometheus."
+  troubleshooting:
+    - p: "`jq: parse error`"
+      s: "فيه سطر مش JSON (غالبًا Traceback). استخدم `jq -R 'fromjson? // empty'`."
+    - p: "مفيش لوج خالص."
+      s: "التطبيق بيكتب في ملف، أو Python مخزن الطباعة: `flush=True` أو `PYTHONUNBUFFERED=1`."
+  extra: "اكتب `daemon.json` بـ max-size 10m و max-file 3، واقرا ليه مش بيأثر على الـ Containers القديمة."
+  cleanup: |
+    ```Ubuntu
+    docker compose stop
+    ```
+mistakes:
+  - m: "‏`except: pass`."
+    fix: "سجل الخطأ بسياقه، وبعدها قرر تكمل ولا لأ."
+  - m: "نفس الخطأ متسجل في 5 طبقات."
+    fix: "مرة واحدة، مكان ما بيتعامل معاه."
+  - m: "أسرار في اللوج."
+    fix: "مصفاة، وغير السر لو اتسرب."
+summary:
+  - ‏JSON برسالة ثابتة وحقول.
+  - ‏request_id في كل خدمة.
+  - اكتب على stdout، وحدد الحجم.
+  - مفيش أسرار.
+terms:
+  - { t: Structured logging, ar: "سطر بيانات بحقول، مش جملة." }
+  - { t: Correlation ID, ar: "رقم بيجمع سطور نفس الطلب من كل الخدمات." }
+  - { t: Log rotation, ar: "ملف جديد كل حجم معين ومسح القديم." }
+  - { t: Redaction, ar: "إخفاء الأسرار قبل الكتابة." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: "محاولة فشلت، والتانية نجحت. المستوى؟"
+    options: [WARN, ERROR, DEBUG, FATAL]
+    explain: غريب بس كملنا.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: 6 خدمات، والعميل عنده رقم خطأ. إيه اللي يخليك تجمع السطور؟
+    options: [request_id متمرر بين الخدمات, نفس الساعة بالظبط, DEBUG دايمًا, سيرفر واحد]
+    explain: رقم واحد للرحلة.
+  - kind: mcq
+    level: 1
+    ref: 3
+    q: Container بيكتب اللوج فين؟
+    options: [stdout, ملف جوه الـ Container, Email, قاعدة البيانات]
+    explain: والمنصة بتجمع.
+  - kind: bug
+    level: 2
+    ref: 1
+    q: "ليه صعب تعد أخطاء الدفع؟"
+    code: |
+      log.error(f"payment failed for order {id} after {ms}ms")
+    options: [كل رسالة مختلفة والأرقام جوه الكلام, error غلط, ناقص تاريخ, الجملة طويلة]
+    explain: "رسالة ثابتة، و id و ms حقول."
+  - kind: scenario
+    level: 3
+    ref: 4
+    q: لقيت توكن Production في لوج من أسبوع.
+    options: [تغير التوكن وتمنع التسجيل, تمسح السطر بس, تقفل اللوج, تستنى]
+    explain: اعتبره اتسرب.
+  - kind: tf
+    level: 2
+    ref: 3
+    q: "‏Docker كبداية بيمسح اللوج القديم لوحده."
+    answer: false
+    explain: لازم max-size.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: اللوج فيه 2 مليون ERROR في اليوم والخدمة سليمة.
+    options: [المستويات غلط وتتراجع, عادي, تزود الديسك, تمسح اللوج]
+    explain: "الخطأ الحقيقي ضايع وسطهم."
+  - kind: command
+    level: 2
+    ref: 1
+    q: "كمل: اطبع السطور اللي status فيها 500 أو أكتر، سطر لكل واحد: `cat app.log | ____`"
+    accept: ["jq -c 'select(.status >= 500)'", "jq -c 'select(.status>=500)'"]
+    explain: ‏select بيفلتر.
+exercise:
+  q: "اكتب سطر لوج منظم لحدث: مستخدم فشل يحول 500 جنيه لأن الرصيد مش كفاية. إيه الحقول، وإيه اللي مش هتكتبه، وإيه المستوى؟"
+  answer: |
+    `{"level":"info","msg":"transfer rejected","reason":"insufficient_balance","user_id":"u_812","request_id":"...","ms":40}`
+
+    - ‏**info** أو warn: ده رد طبيعي، النظام مفشلش.
+    - مش هكتب: رقم الحساب، والرصيد، والاسم.
+sources:
+  - { t: "12 Factor: Logs", url: "https://12factor.net/logs" }
+  - { t: "Docker logging", url: "https://docs.docker.com/engine/logging/configure/" }
+  - { t: "OWASP Logging Cheat Sheet", url: "https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html" }

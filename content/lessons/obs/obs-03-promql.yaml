@@ -1,0 +1,214 @@
+id: obs-03
+title: "PromQL: اسأل صح"
+en: "PromQL: asking the right question"
+level: intermediate
+minutes: 30
+topics: [Prometheus]
+prereqs: [obs-02]
+objectives:
+  - تختار وتفلتر بالـ Labels
+  - تستخدم rate و sum by
+  - تحسب نسبة الأخطاء و p95
+  - تعمل Recording rule
+simple: |
+  Prometheus دفتر ضخم. ‏PromQL هو إنك تقول للموظف: "هاتلي صفحات الدفع بس، احسب بتزيد بسرعة إيه في آخر 5 دقايق، واجمعهم". كل قوس خطوة.
+why: |
+  كل رسم في Grafana وكل تنبيه هو سؤال PromQL. لو السؤال غلط، الرسم جميل وبيكدب.
+where: |
+  - لوحات Grafana.
+  - قواعد التنبيه.
+  - وسط العطل، لما تحتاج إجابة دلوقتي.
+example: |
+  تنبيه بيقول "أكتر من 10 أخطاء" كان بيصحي الفريق كل خميس. الخميس زحمة، و 10 من مليون مش مشكلة. اتحول لنسبة، والفريق نام.
+sections:
+  - h: الاختيار
+    md: |
+      - `http_requests_total`: كل السلاسل.
+      - `{route="/checkout"}`: بالظبط.
+      - `{code=~"5.."}`: ‏Regex. و `!~` عكسها.
+      - `[5m]`: كل القراءات في آخر 5 دقايق (Range).
+      - `offset 1d`: نفس السؤال من يوم.
+  - h: rate الأول، وبعدها sum
+    md: |
+      ‏`sum by (route) (rate(http_requests_total[5m]))`
+
+      اقراها من جوه: السرعة لكل سلسلة، وبعدين الجمع حسب route.
+
+      **الترتيب مهم:** ‏`rate` بيفهم إن الـ Counter اتصفر مع الـ restart. لو جمعت الأول، التصفير بيختفي والرقم يطلع غلط.
+
+      ‏`increase(x[1h])` نفس الفكرة بس العدد في الساعة.
+  - h: النسبة أهم من العدد
+    diagram:
+      type: table
+      title: أسئلة كل يوم
+      head: [السؤال, PromQL]
+      rows:
+        - ["طلبات في الثانية", "sum(rate(http_requests_total[5m]))"]
+        - ["نسبة الأخطاء", "sum(rate(...{code=~\"5..\"}[5m])) / sum(rate(...[5m]))"]
+        - ["p95", "histogram_quantile(0.95, sum by (le) (rate(..._bucket[5m])))"]
+        - ["الديسك هيتملي؟", "predict_linear(node_filesystem_avail_bytes[6h], 24*3600) < 0"]
+    md: |
+      في الـ p95 لازم `le` تفضل في الـ `by`. من غيرها الخانات بتتجمع ومفيش توزيع.
+  - h: Recording rules
+    md: |
+      سؤال تقيل بيتسأل كل 5 ثواني؟ خلي Prometheus يحسبه مرة ويحفظه باسم جديد. الاسم المتعارف عليه: `level:metric:operation`، زي `route:http_errors:ratio_rate5m`.
+  - h: اللي مش موجود
+    md: |
+      لو مفيش ولا خطأ من ساعة ما اشتغل، سلسلة `code="500"` **مش موجودة أصلًا**، والقسمة بترجع فاضي مش صفر. الحل: ‏`or vector(0)`، أو ابدأ العداد بصفر من الكود.
+
+      و `absent(up{job="shop"})` بيرد 1 لما السلسلة تختفي خالص.
+commands:
+  - c: rate(counter[5m])
+    d: الزيادة في الثانية.
+  - c: histogram_quantile(0.95, ...)
+    d: ‏p95 من Histogram.
+  - c: promtool check rules
+    ex: "promtool check rules rules.yml"
+    d: يفحص ملف القواعد.
+lab:
+  title: حقق في المتجر بالأسئلة
+  goal: "هتبوظ الدفع، وتلاقي المشكلة بـ PromQL خطوة خطوة، وتشوف ليه المتوسط والعدد بيخدعوا، وتحفظ السؤال التقيل."
+  tools: [WSL Ubuntu, Docker]
+  needs: ["المتجر و Prometheus من الدرس اللي فات"]
+  minutes: 30
+  steps:
+    - do: شغلهم وابدأ العطل.
+      cmd: |
+        cd ~/obs/shop && docker compose up -d 2>&1 | grep -c Error
+        q() { curl -s localhost:9090/api/v1/query --data-urlencode "query=$1" | jq -r 'if .status=="error" then .error elif (.data.result|length)==0 then "(empty)" else .data.result[] | "\(.metric | del(.__name__) | to_entries | map("\(.key)=\(.value)") | join(" "))  \(.value[1] | tonumber * 1000 | round / 1000)" end'; }
+        sleep 5; q 'http_requests_total{code=~"5.."} offset 1h'; curl -s "localhost:8000/fault?error=0.3&slow=0.2"; sleep 60
+      explain: "أول سؤال فاضي، لأن مفيش بيانات من ساعة (أو مكانش فيه أخطاء). فاضي مش صفر."
+      expect: "0، و (empty)، وبعدها الأرقام."
+    - do: ضيق البحث.
+      cmd: |
+        E='http_requests_total{code=~"5.."}'; A='http_requests_total'
+        echo "all:";      q "sum(rate(${E}[1m])) / sum(rate(${A}[1m]))"
+        echo "by route:"; q "sum by (route) (rate(${E}[1m])) / sum by (route) (rate(${A}[1m]))"
+      explain: "النسبة العامة شكلها 5% أو 6%. قسمها بالصفحة، تلاقي الدفع لوحده حوالي 30%. التقسيم هو اللي بيكشف."
+      expect: "رقم صغير، وبعدها /checkout حوالي 0.3."
+    - do: الوقت.
+      cmd: |
+        T='http_request_duration_seconds'
+        echo "average:"; q "sum by (route) (rate(${T}_sum[1m])) / sum by (route) (rate(${T}_count[1m]))"
+        echo "p95:";     q "histogram_quantile(0.95, sum by (le, route) (rate(${T}_bucket[1m])))"
+        echo "no le:";   q "histogram_quantile(0.95, sum by (route) (rate(${T}_bucket[1m])))"
+      explain: "المتوسط بيقول تلت ثانية، والـ p95 بيقول حوالي ثانيتين. وآخر سؤال نسينا فيه `le`، فمفيش إجابة. (الـ p95 تقريبي على قد حدود الخانات)."
+      expect: "‏p95 بتاع /checkout أكبر بكتير من المتوسط، و (empty)."
+    - do: غلطة الترتيب.
+      cmd: |
+        docker compose restart shop >/dev/null 2>&1; sleep 25
+        C=process_cpu_seconds_total; q "sum by (job) ($C)"
+        echo "right:"; q "sum(rate($C[1m]))"
+        echo "wrong:"; q "rate(sum($C)[1m:5s])"
+      explain: "المقياس ده ثواني CPU لكل برنامج. المتجر بس اللي اتصفر. الأول حسبها صح لكل سلسلة. والتاني جمع الأول، فشاف المجموع نزل، وافتكر إن **كله** ابتدا من صفر، وحسب القديم كله كأنه استهلاك جديد."
+      expect: "التاني أكبر من الأول بكام ضعف."
+    - do: احفظ السؤال.
+      cmd: |
+        cat > rules.yml <<'EOF'
+        groups:
+          - name: shop
+            rules:
+              - record: route:http_errors:ratio_rate1m
+                expr: |
+                  (sum by (route) (rate(http_requests_total{code=~"5.."}[1m])) or 0 * sum by (route) (rate(http_requests_total[1m])))
+                    / sum by (route) (rate(http_requests_total[1m]))
+        EOF
+        grep -q rule_files prometheus.yml || echo 'rule_files: [rules.yml]' >> prometheus.yml
+        docker compose exec prometheus promtool check rules /etc/prometheus/rules.yml | grep SUCCESS
+        curl -s -X POST localhost:9090/-/reload; sleep 12; q 'route:http_errors:ratio_rate1m'; curl -s "localhost:8000/fault?error=0&slow=0"
+      explain: "الـ `or 0 *` بيحط صفر للصفحات اللي مفيهاش أخطاء بدل ما تختفي. والاسم الجديد جاهز لـ Grafana والتنبيه."
+      expect: "‏SUCCESS، وكل الصفحات بنسبتها، والسليمة 0."
+  verify: "اكتب سؤال: أنهي صفحة عليها أكتر طلبات؟ (`topk(1, ...)`)."
+  troubleshooting:
+    - p: "`parse error`"
+      s: "عد الأقواس. ولو نسيت `[1m]` بعد الـ Counter، هيقولك expected type range vector."
+    - p: "`many-to-many matching not allowed`"
+      s: "الطرفين مش بنفس الـ Labels. اعمل `sum by` بنفس الأسماء على الناحيتين."
+  extra: "قارن دلوقتي بنفس الوقت من 10 دقايق بـ `offset 10m`. وقت ما تراقب متجر حقيقي هتقارن بالأسبوع اللي فات."
+  cleanup: |
+    ```Ubuntu
+    docker compose stop
+    ```
+mistakes:
+  - m: "‏`sum` قبل `rate`."
+    fix: "rate الأول دايمًا."
+  - m: "مدة rate أصغر من ضعف الـ scrape."
+    fix: "4 أضعاف."
+  - m: "تفتكر إن الفاضي صفر."
+    fix: "`or vector(0)` أو absent."
+summary:
+  - "‏`rate` جوه، و `sum by` برة."
+  - نسبة الأخطاء أصدق من عددها.
+  - "‏p95 محتاج `le`."
+  - ‏Recording rule للسؤال التقيل.
+terms:
+  - { t: PromQL, ar: "لغة أسئلة Prometheus." }
+  - { t: Range vector, ar: "كل القراءات في مدة، زي [5m]." }
+  - { t: rate, ar: "متوسط الزيادة في الثانية." }
+  - { t: Recording rule, ar: "نتيجة سؤال محفوظة باسم جديد." }
+quiz:
+  - kind: order
+    level: 2
+    ref: 1
+    q: رتب بناء سؤال طلبات في الثانية لكل صفحة.
+    items: ["http_requests_total", "[5m]", "rate(...)", "sum by (route) (...)"]
+    explain: من جوه لبرة.
+  - kind: bug
+    level: 2
+    ref: 1
+    q: "إيه الغلط؟"
+    code: |
+      rate(http_requests_total)
+    options: ["ناقص مدة زي [5m]", ناقص sum, الاسم غلط, ناقص by]
+    explain: rate محتاج Range.
+  - kind: bug
+    level: 3
+    ref: 2
+    q: "p95 راجع فاضي:"
+    code: |
+      histogram_quantile(0.95, sum by (route) (rate(t_bucket[5m])))
+    options: [ناقص le في الـ by, 0.95 لازم 95, ناقص offset, لازم increase]
+    explain: "`sum by (le, route)`"
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: تنبيه على أكتر من 10 أخطاء في الدقيقة بيضرب وقت الزحمة بس.
+    options: [حوله لنسبة أخطاء, ارفع الرقم لـ 100, اقفله وقت الزحمة, زود السيرفرات]
+    explain: النسبة ثابتة المعنى.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: "`{code=~\"5..\"}` بتختار؟"
+    options: [كل الأكواد من 500 لـ 599, الكود 5 بس, كل حاجة غير 5, أول 5 سلاسل]
+    explain: Regex كامل.
+  - kind: scenario
+    level: 3
+    ref: 4
+    q: "نسبة الأخطاء بترجع فاضي في خدمة جديدة سليمة."
+    options: [مفيش سلسلة 5xx أصلًا, Prometheus واقع, الـ rate غلط, محتاج restart]
+    explain: "`or` بصفر."
+  - kind: tf
+    level: 2
+    ref: 3
+    q: "Recording rule بيحسب السؤال كل مرة حد يفتح اللوحة."
+    answer: false
+    explain: بيتحسب في الخلفية ويتحفظ.
+  - kind: fill
+    level: 2
+    ref: 1
+    q: "عدد الأخطاء في الساعة اللي فاتت: `sum(____(http_errors_total[1h]))`"
+    accept: [increase]
+    explain: rate بيدي في الثانية.
+exercise:
+  q: "اكتب سؤال يرجع الصفحات اللي نسبة أخطائها أكتر من 5% **وعليها** أكتر من طلب في الثانية."
+  answer: |
+    ```promql
+    (sum by (route) (rate(http_requests_total{code=~"5.."}[5m]))
+      / sum by (route) (rate(http_requests_total[5m])) > 0.05)
+    and
+    sum by (route) (rate(http_requests_total[5m])) > 1
+    ```
+    الشرط التاني بيمنع إن طلب واحد فاشل من اتنين يبان 50%.
+sources:
+  - { t: "Querying Prometheus", url: "https://prometheus.io/docs/prometheus/latest/querying/basics/" }
+  - { t: "Histograms and summaries", url: "https://prometheus.io/docs/practices/histograms/" }

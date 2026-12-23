@@ -1,0 +1,235 @@
+id: obs-04
+title: "Grafana: لوحة تجاوب على سؤال"
+en: Grafana and useful dashboards
+level: intermediate
+minutes: 30
+topics: [Grafana, Dashboards]
+prereqs: [obs-03]
+objectives:
+  - توصل Grafana بـ Prometheus
+  - تبني Dashboard من ملف في Git
+  - تعمل متغير وعلامة نشر
+  - تفرق بين لوحة مفيدة وحيطة ألوان
+simple: |
+  الأرقام في Prometheus زي نتيجة تحليل دم. ‏Grafana هو الدكتور اللي بيرسمها ويقولك "ده طبيعي، وده لأ". بس لو رسم 60 خط فوق بعض، محدش هيفهم حاجة.
+why: |
+  وسط العطل، عندك دقيقة تفهم. اللوحة الكويسة بتقولك من أول بصة: المستخدم متأثر؟ من إمتى؟ وفين؟
+where: |
+  - شاشة الفريق وصفحة كل خدمة.
+  - لينك جوه كل تنبيه.
+example: |
+  فريق عنده 140 لوحة. في العطل فتحوا 6 وتاهوا. مسحوا وخلوا واحدة لكل خدمة بنفس الترتيب، وأي حد بقى يقرا لوحة أي خدمة.
+sections:
+  - h: المكونات
+    md: |
+      - **Data source:** ‏Prometheus و Loki وغيرهم. ‏Grafana مبيخزنش الأرقام، بيسأل كل مرة.
+      - **Dashboard:** صفحة فيها **Panels**، وكل Panel سؤال ورسم.
+      - **Variable:** قايمة فوق، زي اختيار الصفحة أو السيرفر، بدل ما تكرر اللوحة.
+      - **Annotation:** خط رأسي: "هنا حصل نشر".
+  - h: رتب من المستخدم للجهاز
+    diagram:
+      type: layers
+      title: لوحة خدمة من فوق لتحت
+      items:
+        - { t: "العميل حاسس بإيه", s: "نسبة النجاح و p95 دلوقتي، رقم كبير بلون" }
+        - { t: "الـ RED", s: "طلبات وأخطاء ووقت مع الزمن، بالصفحة" }
+        - { t: "اللي بنعتمد عليه", s: "قاعدة البيانات والدفع والـ Queue" }
+        - { t: "الموارد", s: "CPU وذاكرة وديسك" }
+    md: |
+      عنوان الـ Panel سؤال أو جملة، والوحدة مكتوبة (ثانية، %)، والمحور بيبدأ من صفر، والأحمر للمشكلة بس.
+  - h: اللوحة كود
+    md: |
+      لوحة اتعملت بالماوس ملهاش تاريخ، وأي حد ممكن يبوظها. ‏**Provisioning:** ملفات في Git بتتحمل لوحدها.
+
+      اعملها بالماوس براحتك، وبعدها Export كـ JSON واعمل commit.
+  - h: أمان
+    md: |
+      - غير باسورد admin من أول تشغيل.
+      - ‏Viewer للكل، و Editor لقليلين.
+      - ‏Grafana بيقدر يسأل أي Data source متوصل، فاللي يدخله يشوف كل حاجة.
+commands:
+  - c: curl /api/health
+    ex: "curl -s localhost:3000/api/health"
+    d: ‏Grafana شغال؟
+  - c: curl /api/search
+    ex: "curl -s -u admin:$PASS localhost:3000/api/search | jq -r '.[].title'"
+    d: قايمة اللوحات.
+  - c: docker compose logs grafana
+    ex: "docker compose logs grafana | grep -i provision"
+    d: أول مكان لو اللوحة مظهرتش.
+lab:
+  title: لوحة المتجر من ملف
+  goal: "هتشغل Grafana متوصل جاهز، وتبني لوحة 5 Panels من كود، وتشوف عطل عليها، وتحط علامة نشر."
+  tools: [WSL Ubuntu, Docker, Python, متصفح]
+  needs: ["المعمل من الدرس اللي فات", "بورت 3000 فاضي"]
+  minutes: 40
+  steps:
+    - do: Grafana متوصل من الأول.
+      cmd: |
+        cd ~/obs/shop && mkdir -p grafana/datasources grafana/dashboards
+        cat > grafana/datasources/ds.yml <<'EOF'
+        apiVersion: 1
+        datasources:
+          - { name: Prometheus, uid: prom, type: prometheus, url: "http://prometheus:9090", isDefault: true, jsonData: { timeInterval: 5s } }
+        EOF
+        cat > grafana/dashboards/all.yml <<'EOF'
+        apiVersion: 1
+        providers:
+          - { name: files, folder: Shop, type: file, options: { path: /etc/grafana/provisioning/dashboards } }
+        EOF
+        cat > compose.grafana.yaml <<'EOF'
+        services:
+          grafana:
+            image: grafana/grafana:13.4.1
+            environment: { GF_SECURITY_ADMIN_PASSWORD: "${GRAFANA_PASS}", GF_ANALYTICS_REPORTING_ENABLED: "false" }
+            ports: ["127.0.0.1:3000:3000"]
+            volumes: ["./grafana:/etc/grafana/provisioning:ro", "grafana:/var/lib/grafana"]
+        volumes: { grafana: {} }
+        EOF
+        grep -q GRAFANA_PASS .env || echo "GRAFANA_PASS=$(openssl rand -hex 8)" >> .env
+        sed -i 's/^COMPOSE_FILE=.*/COMPOSE_FILE=compose.yaml:compose.prom.yaml:compose.grafana.yaml/' .env; printf '.env\n' > .gitignore
+        docker compose config -q && echo "config ok"
+      explain: "الباسورد عشوائي في `.env`، و `.env` برة Git."
+      expect: "config ok."
+    - do: اللوحة من كود.
+      cmd: |
+        cat > dashboard.py <<'EOF'
+        import json
+        R, E = "http_requests_total", 'code=~"5.."'
+        T = "http_request_duration_seconds_bucket"
+        P = 'route=~"$route"'
+        panels = [
+          ("Shop OK? (success %)", "stat", "percentunit", f'1 - (sum(rate({R}{{{E}}}[1m])) or vector(0)) / sum(rate({R}[1m]))', "", 0, 0, 8, [("red", None), ("orange", .99), ("green", .999)]),
+          ("Checkout p95", "stat", "s", f'histogram_quantile(0.95, sum by (le) (rate({T}{{route="/checkout"}}[1m])))', "", 8, 0, 8, [("green", None), ("orange", .5), ("red", 1)]),
+          ("Requests per second", "timeseries", "reqps", f'sum by (route) (rate({R}{{{P}}}[1m]))', "{{route}}", 0, 6, 12, None),
+          ("Errors by page", "timeseries", "percentunit", f'route:http_errors:ratio_rate1m{{{P}}}', "{{route}}", 12, 6, 12, None),
+          ("p95 by page", "timeseries", "s", f'histogram_quantile(0.95, sum by (le, route) (rate({T}{{{P}}}[1m])))', "{{route}}", 0, 14, 24, None),
+        ]
+        out = []
+        for i, (title, kind, unit, expr, legend, x, y, w, steps) in enumerate(panels, 1):
+            d = {"unit": unit, "min": 0}
+            if steps: d["thresholds"] = {"mode": "absolute", "steps": [{"color": c, "value": v} for c, v in steps]}
+            out.append({"id": i, "title": title, "type": kind, "gridPos": {"x": x, "y": y, "w": w, "h": 6 if y == 0 else 8},
+                        "datasource": {"type": "prometheus", "uid": "prom"}, "fieldConfig": {"defaults": d, "overrides": []},
+                        "targets": [{"refId": "A", "expr": expr, "legendFormat": legend}]})
+        route = {"name": "route", "type": "query", "datasource": {"type": "prometheus", "uid": "prom"}, "query": {"query": f"label_values({R}, route)", "refId": "V"},
+                 "refresh": 2, "includeAll": True, "multi": True, "current": {"text": "All", "value": "$__all"}}
+        deploys = {"name": "Deploys", "enable": True, "iconColor": "blue", "datasource": {"type": "grafana", "uid": "-- Grafana --"}, "target": {"type": "tags", "tags": ["deploy"], "matchAny": True, "limit": 50}}
+        json.dump({"uid": "shop", "title": "Shop: is it OK?", "refresh": "5s", "time": {"from": "now-15m", "to": "now"}, "timezone": "browser", "panels": out,
+                   "templating": {"list": [route]}, "annotations": {"list": [deploys]}}, open("grafana/dashboards/shop.json", "w"), indent=1)
+        print(len(out), "panels")
+        EOF
+        python3 dashboard.py; docker compose up -d 2>&1 | grep -E "grafana.*Started|Error"
+        until curl -sf localhost:3000/api/health >/dev/null; do sleep 2; done; . ./.env
+        curl -s -u "admin:$GRAFANA_PASS" localhost:3000/api/search?type=dash-db | jq -r '.[] | .folderTitle + " / " + .title'
+        echo "open http://localhost:3000/d/shop  user: admin  password: $GRAFANA_PASS"
+      explain: "خمس Panels من جدول. لو عندك 20 خدمة، نفس الملف بيطلع 20 لوحة شبه بعض. افتح اللينك في المتصفح."
+      expect: "‏5 panels، و Shop / Shop: is it OK?، ولينك بيفتح اللوحة."
+    - do: علامة نشر، وبعدها عطل.
+      cmd: |
+        curl -s -u "admin:$GRAFANA_PASS" -H 'Content-Type: application/json' -d '{"tags":["deploy"],"text":"shop v1.4"}' localhost:3000/api/annotations | jq -r .message
+        curl -s "localhost:8000/fault?error=0.4&slow=0.3"; echo "watch the dashboard for a minute"; sleep 60
+      explain: "بص على اللوحة: خط أزرق، وبعده الأخطاء بتطلع. من غير أي كلام عرفت إن النشر ده هو المشتبه فيه. في الحقيقة الـ Pipeline هو اللي بيبعت العلامة."
+      expect: "Annotation added، والنجاح بيتحول أحمر."
+    - do: نفس أرقام اللوحة من الـ API.
+      cmd: |
+        ask() { curl -s -u "admin:$GRAFANA_PASS" -H 'Content-Type: application/json' localhost:3000/api/ds/query -d "$(jq -n --arg e "$1" '{from:"now-1m",to:"now",queries:[{refId:"A",datasource:{uid:"prom"},expr:$e,instant:true}]}')" | jq -r '.results.A.frames[] | "\(.schema.fields[1].labels.route // "all") \(.data.values[1][0]*100|round)%"'; }
+        for i in 0 3; do ask "$(jq -r ".panels[$i].targets[0].expr" grafana/dashboards/shop.json | sed 's/\$route/.*/')"; done
+        curl -s "localhost:8000/fault?error=0&slow=0"
+      explain: "الرقم العام بيقول 90% تقريبًا، والتقسيم بيقول الدفع لوحده هو اللي بيفشل. ده ترتيب اللوحة: فيه مشكلة؟ وبعدها فين؟"
+      expect: "‏all أقل من 95%، و /checkout حوالي 40%، والباقي 0."
+    - do: حد بوظ اللوحة؟
+      cmd: |
+        curl -s -o /dev/null -w "delete from the UI: %{http_code}\n" -u "admin:$GRAFANA_PASS" -X DELETE localhost:3000/api/dashboards/uid/shop
+        sed -i 's/Requests per second/Traffic (requests per second)/' dashboard.py && python3 dashboard.py; sleep 15
+        curl -s -u "admin:$GRAFANA_PASS" localhost:3000/api/dashboards/uid/shop | jq -r '.dashboard.panels[2].title, "provisioned: \(.meta.provisioned)"'
+      explain: "اللوحة اللي من ملف مبتتمسحش من الشاشة. والتعديل من الملف نزل لوحده."
+      expect: "400، وبعدها العنوان الجديد، و provisioned: true."
+  verify: "من القايمة فوق اختار /checkout لوحده. وبعدها ضيف Panel سادس لذاكرة الجهاز من dashboard.py."
+  troubleshooting:
+    - p: "‏No data في كل الـ Panels."
+      s: "‏Prometheus واقف، أو العنوان في ds.yml فيه localhost بدل اسم الخدمة."
+    - p: "الباسورد مش شغال."
+      s: "بيتحط أول مرة بس. لو غيرته بعد كده: `docker compose exec grafana grafana cli admin reset-admin-password الجديد`."
+  extra: "استورد لوحة node-exporter الجاهزة رقم 1860 من grafana.com، وشوف كام Panel فيها هتستخدمه فعلًا."
+  cleanup: |
+    ```Ubuntu
+    docker compose stop
+    ```
+mistakes:
+  - m: "لوحة لكل حاجة."
+    fix: "لوحة لكل خدمة، بنفس الترتيب."
+  - m: "شغل بالماوس من غير نسخة."
+    fix: "JSON في Git."
+  - m: "باسورد admin/admin."
+    fix: "عشوائي، و SSO للشركة."
+summary:
+  - ‏Grafana بيسأل، مبيخزنش.
+  - من المستخدم للجهاز، من فوق لتحت.
+  - اللوحات ملفات في Git.
+  - علامة النشر بتوفر نص التحقيق.
+terms:
+  - { t: Panel, ar: "رسم واحد وسؤاله." }
+  - { t: Data source, ar: "المكان اللي Grafana بيسأله." }
+  - { t: Provisioning, ar: "تحميل الإعدادات واللوحات من ملفات." }
+  - { t: Annotation, ar: "علامة على الزمن، زي نشر." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: مسحت volume بتاع Grafana. الأرقام القديمة؟
+    options: [موجودة في Prometheus, راحت, اتنقلت لـ Loki, بقت في Git]
+    explain: ‏Grafana بيسأل بس.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: أول Panel فوق في لوحة خدمة الدفع؟
+    options: [نسبة نجاح الدفع, CPU, عدد الـ Containers, إصدار Linux]
+    explain: العميل الأول.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: 12 سيرفر ونفس الرسومات. الحل؟
+    options: [متغير للسيرفر, 12 لوحة, 12 Panel فوق بعض, سيرفر واحد يمثلهم]
+    explain: قايمة فوق.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: عاوز تعرف بسرعة لو العطل بدأ مع نشر.
+    options: [Annotation من الـ Pipeline, تسأل الفريق, لوحة جديدة, تنبيه CPU]
+    explain: خط على الرسم.
+  - kind: tf
+    level: 2
+    ref: 2
+    q: اللوحة المتحملة من ملف حد ممكن يمسحها من الشاشة.
+    answer: false
+    explain: لازم من الملف.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: "Panel عنوانه metric_3 ومن غير وحدة. المشكلة؟"
+    options: [وسط العطل محدش هيفهمه, بطيء, مش هيشتغل, غالي]
+    explain: عنوان بالسؤال ووحدة.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: صلاحية أغلب الناس؟
+    options: [Viewer, Admin, Editor, من غير دخول]
+    explain: الأقل.
+  - kind: order
+    level: 2
+    ref: 1
+    q: رتب اللوحة من فوق لتحت.
+    items: [نسبة النجاح و p95, الطلبات والأخطاء مع الوقت, قاعدة البيانات والدفع, CPU والذاكرة]
+    explain: من الأثر للسبب.
+exercise:
+  q: "صمم على ورق لوحة لخدمة بتبعت SMS: ‏5 Panels بالترتيب، وكل واحد عنوانه سؤال ومعاه وحدته."
+  answer: |
+    1. "الرسايل بتوصل؟" نسبة النجاح %.
+    2. "أقدم رسالة مستنية من قد إيه؟" ثانية.
+    3. "بنبعت كام في الدقيقة؟" حسب الشركة.
+    4. "أنهي شركة بتفشل؟" % لكل شركة.
+    5. "الـ Workers مشغولين قد إيه؟" %.
+sources:
+  - { t: "Grafana provisioning", url: "https://grafana.com/docs/grafana/latest/administration/provisioning/" }
+  - { t: "Dashboard best practices", url: "https://grafana.com/docs/grafana/latest/dashboards/build-dashboards/best-practices/" }

@@ -1,0 +1,248 @@
+id: obs-06
+title: "Alertmanager: الرسالة الصح للشخص الصح"
+en: "Alertmanager: routing, grouping, silences"
+level: intermediate
+minutes: 25
+topics: [Alertmanager]
+prereqs: [obs-05]
+objectives:
+  - توزع التنبيهات حسب الفريق والخطورة
+  - تجمع 50 تنبيه في رسالة
+  - تكتم وقت الصيانة
+  - تمنع النتيجة لما السبب شغال
+simple: |
+  ‏Prometheus بيصرخ "فيه مشكلة!" كل 5 ثواني. ‏Alertmanager هو السنترال: بيجمع الصرخات المتشابهة، ويقرر يكلم مين، ويسكت في الصيانة، ومبيكررش الكلام.
+why: |
+  سويتش وقع، فـ 200 سيرفر وقعوا. من غير تجميع، 200 مكالمة لنفس الشخص. وهو محتاج يعرف حاجة واحدة: السويتش.
+where: |
+  - جنب أي Prometheus.
+  - بيبعت لـ Slack و Email و PagerDuty و Telegram وأي Webhook.
+example: |
+  نقل قاعدة بيانات مدته ساعة. الفريق عمل Silence للساعة دي وللخدمة دي بس. باقي الشركة فضلت متراقبة، والـ Silence خلص لوحده.
+sections:
+  - h: الرحلة
+    md: |
+      ‏Prometheus بيبعت التنبيه تاني كل شوية طول ما هو شغال. و Alertmanager هو اللي بيقرر: ده جديد؟ ولمين؟ ونقوله دلوقتي؟
+    diagram:
+      type: flow
+      title: من القاعدة لموبايلك
+      items:
+        - { t: "Prometheus", s: "القاعدة Firing" }
+        - { t: "Route", s: "team=shop و severity=page؟" }
+        - { t: "Group", s: "المتشابه في رسالة واحدة" }
+        - { t: "Silence / Inhibit", s: "المفروض نسكت؟" }
+        - { t: "Receiver", s: "تليفون أو Slack أو Email" }
+  - h: Routing
+    md: |
+      شجرة. التنبيه بينزل لأول فرع مطابق ويقف (إلا لو `continue: true`). واللي ملقاش فرع بياخده الـ receiver اللي فوق، فخليه حد حقيقي.
+  - h: Grouping وتوقيتاته
+    md: |
+      - **group_by:** اللي ليهم نفس القيم دي = رسالة واحدة.
+      - **group_wait:** استنى شوية قبل أول رسالة، يمكن ييجي غيره.
+      - **group_interval:** حاجة جديدة في نفس المجموعة؟ بعد المدة دي.
+      - **repeat_interval:** لسه مشتغلة؟ فكرهم كل قد إيه.
+  - h: السكوت بأدب
+    md: |
+      - **Silence:** بإيدك، لفترة، ومعاه سبب واسم. بيخلص لوحده.
+      - **Inhibition:** أوتوماتيك. "لو ShopDown شغال، متبعتش ShopHighErrors".
+      - **mute_time_intervals:** الـ Tickets في ساعات الشغل بس.
+
+      متقفلش القاعدة نفسها عشان صيانة. هتنساها مقفولة.
+  - h: الأسرار
+    md: |
+      لينك Slack Webhook وتوكن PagerDuty أسرار. استخدم `api_url_file` و `password_file` بدل ما تكتبهم في الملف اللي في Git.
+commands:
+  - c: amtool check-config
+    ex: "amtool check-config alertmanager.yml"
+    d: فحص الملف.
+  - c: amtool config routes test
+    ex: "amtool config routes test --config.file=alertmanager.yml team=shop severity=page"
+    d: التنبيه ده هيروح لمين؟
+  - c: amtool silence add
+    ex: "amtool silence add team=shop --duration=1h --comment='db move'"
+    d: كتم لمدة.
+  - c: amtool alert
+    ex: "amtool alert --alertmanager.url=http://localhost:9093"
+    d: اللي شغال دلوقتي.
+lab:
+  title: سنترال التنبيهات
+  goal: "هتشغل Alertmanager ومعاه موبايلين وهميين (صفحة بتطبع الرسايل)، وتشوف التوزيع والتجميع والكتم والمنع."
+  tools: [WSL Ubuntu, Docker]
+  needs: ["المعمل من الدرس اللي فات"]
+  minutes: 35
+  steps:
+    - do: السنترال والموبايلات.
+      cmd: |
+        cd ~/obs/shop
+        cat > alertmanager.yml <<'EOF'
+        route:
+          receiver: chat                      # nobody matched? the team chat sees it
+          group_by: [team, alertname]
+          group_wait: 5s
+          group_interval: 15s
+          repeat_interval: 4h
+          routes:
+            - matchers: [severity="page"]
+              receiver: phone
+              group_by: [team]
+        inhibit_rules:
+          - source_matchers: [alertname="ShopDown"]
+            target_matchers: [team="shop", alertname!="ShopDown"]
+            equal: [team]
+        receivers:
+          - { name: phone, webhook_configs: [{ url: "http://pager:9000/phone" }] }
+          - { name: chat, webhook_configs: [{ url: "http://pager:9000/chat" }] }
+        EOF
+        cat > pager.py <<'EOF'
+        import json, time
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        class Pager(BaseHTTPRequestHandler):
+            def do_POST(self):
+                m = json.loads(self.rfile.read(int(self.headers["Content-Length"]))); self.send_response(200); self.end_headers()
+                print(f"{self.path[1:].upper():5} [{m['status']}] {len(m['alerts'])} alert(s):", "; ".join(sorted(a["annotations"].get("summary", a["labels"]["alertname"]) for a in m["alerts"])), flush=True)
+            def log_message(self, *a): pass
+        HTTPServer(("", 9000), Pager).serve_forever()
+        EOF
+        cat > compose.alert.yaml <<'EOF'
+        services:
+          alertmanager:
+            image: prom/alertmanager:v0.35.1
+            command: [--config.file=/etc/am/alertmanager.yml]
+            ports: ["127.0.0.1:9093:9093"]
+            volumes: ["./:/etc/am:ro"]
+          pager:
+            image: python:3.14-slim
+            command: [python, /pager.py]
+            volumes: ["./pager.py:/pager.py:ro"]
+        EOF
+        grep -q alertmanagers prometheus.yml || echo 'alerting: { alertmanagers: [{ static_configs: [{ targets: ["alertmanager:9093"] }] }] }' >> prometheus.yml
+        sed -i 's/^COMPOSE_FILE=.*/COMPOSE_FILE=compose.yaml:compose.prom.yaml:compose.grafana.yaml:compose.alert.yaml/' .env
+        docker compose up -d 2>&1 | grep -E "(alertmanager|pager).*Started|Error"; curl -s -X POST localhost:9090/-/reload
+        am() { docker compose exec alertmanager amtool --alertmanager.url=http://localhost:9093 "$@"; }
+        am check-config /etc/am/alertmanager.yml | grep -E "SUCCESS|FAILED"
+      explain: "‏pager مكان Slack والتليفون، عشان تجرب من غير أي حساب. الشكل اللي بيوصله هو نفس الـ Webhook الحقيقي."
+      expect: "الاتنين Started، و SUCCESS."
+    - do: مين هيوصله إيه؟
+      cmd: |
+        r() { echo "$*  ->  $(am config routes test --config.file=/etc/am/alertmanager.yml "$@" 2>/dev/null)"; }
+        r team=shop severity=page; r team=platform severity=ticket; r team=unknown
+      explain: "بتجرب الشجرة من غير ما تبعت حاجة. دي كمان تتحط في الـ CI."
+      expect: "phone، و chat، و chat."
+    - do: عطلين مع بعض.
+      cmd: |
+        curl -s "localhost:8000/fault?error=0.4&slow=0.5"; sleep 110
+        docker compose logs pager --no-log-prefix
+      explain: "الأخطاء والبطء من نفس الفريق، فالتاني اتضاف لنفس المجموعة بدل ما يبقى حاجة منفصلة. ومفيش رسالة كل 5 ثواني."
+      expect: "‏PHONE [firing] 1 alert، وبعدها PHONE [firing] 2 alert(s)."
+    - do: السبب بيكتم النتيجة.
+      cmd: |
+        docker compose stop shop 2>&1 | grep Stopped; sleep 45; docker compose logs pager --no-log-prefix --since 45s
+        curl -s localhost:9093/api/v2/alerts | jq -r '.[] | "\(.labels.alertname): \(.status.state)"' | sort
+      explain: "المتجر واقع خالص، فمفيش معنى لـ \"الدفع فيه أخطاء\". ‏ShopDown شغال، والباقي suppressed لحد ما يختفوا."
+      expect: "ShopDown: active، ولو لسه فيه غيره يبقى suppressed."
+    - do: صيانة بأدب.
+      cmd: |
+        am silence add team=shop --duration=10m --author=me --comment="moving the shop" >/dev/null; am silence query | tail -1 | cut -c1-110
+        curl -s localhost:9093/api/v2/alerts | jq -r '.[] | "\(.labels.alertname): \(.status.state)"' | sort
+        am silence expire $(am silence query -q); docker compose start shop 2>&1 | grep Started; sleep 60
+        docker compose logs pager --no-log-prefix | tail -1
+      explain: "الكتم ليه صاحب وسبب ونهاية. بعد ما رجعنا المتجر، وصلت رسالة resolved، فالمناوب يعرف إنه خلص."
+      expect: "سطر الكتم، و ShopDown: suppressed، وفي الآخر [resolved]."
+  verify: "خلي تنبيهات الـ ticket توصل في ساعات الشغل بس بـ `time_intervals` و `active_time_intervals`."
+  troubleshooting:
+    - p: "‏Firing في Prometheus ومفيش رسالة."
+      s: "‏Prometheus ثم Status ثم Runtime: الـ Alertmanagers ظاهر؟ وبعدها `amtool alert`، وبعدها `docker compose logs alertmanager`."
+    - p: "الرسالة بتتأخر."
+      s: "scrape + evaluation + for + group_wait. اجمعهم، غالبًا ده السبب."
+  extra: "وصل Telegram حقيقي: اعمل Bot من BotFather، واستخدم `telegram_configs` مع `bot_token_file`. مجاني."
+  cleanup: |
+    ```Ubuntu
+    curl -s "localhost:8000/fault?error=0&slow=0"; docker compose stop
+    ```
+mistakes:
+  - m: "الـ receiver الأساسي فاضي."
+    fix: "أي تنبيه جديد هيضيع. حط قناة حقيقية."
+  - m: "‏Silence لمدة أسبوع \"احتياطي\"."
+    fix: "على قد الصيانة، وبأضيق matchers."
+  - m: "توكن في Git."
+    fix: "ملف منفصل أو Secret."
+summary:
+  - ‏Prometheus بيقرر فيه إيه، و Alertmanager مين يعرف.
+  - ‏group_by بيحول 50 لرسالة.
+  - ‏Silence للصيانة، و Inhibit للسبب والنتيجة.
+  - "‏`amtool config routes test` قبل النزول."
+terms:
+  - { t: Receiver, ar: "المكان اللي الرسالة بتوصله." }
+  - { t: Route, ar: "قاعدة توزيع حسب الـ Labels." }
+  - { t: Grouping, ar: "تجميع المتشابه في رسالة." }
+  - { t: Silence, ar: "كتم يدوي بمدة وسبب." }
+  - { t: Inhibition, ar: "كتم أوتوماتيك لما السبب الأكبر شغال." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: مين بيقرر إن فيه مشكلة أصلًا؟
+    options: [Prometheus, Alertmanager, Grafana, Slack]
+    explain: ‏Alertmanager بيوزع بس.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: صيانة من 2 لـ 3 الفجر على خدمة الدفع.
+    options: [Silence ساعة على team=payments, تقفل Alertmanager, تمسح القواعد, تقفل موبايلك]
+    explain: محدد وبينتهي.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: السويتش وقع ومعاه 200 سيرفر. عاوز رسالة السويتش بس.
+    options: [Inhibition, Silence, repeat_interval, group_wait]
+    explain: السبب بيكتم النتيجة.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: "`repeat_interval: 4h` معناها؟"
+    options: [فكرني كل 4 ساعات لو لسه شغال, استنى 4 ساعات قبل أول رسالة, اكتم 4 ساعات, افحص كل 4 ساعات]
+    explain: تذكير.
+  - kind: tf
+    level: 2
+    ref: 1
+    q: "تنبيه ملوش Route مطابق بيختفي."
+    answer: false
+    explain: بيروح للـ receiver اللي فوق.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: 40 Pod وقعوا مع بعض ووصل 40 رسالة. تعدل إيه؟
+    options: ["group_by تكون alertname والخدمة من غير pod", repeat_interval, تشيل for, تزود receivers]
+    explain: ‏pod في group_by بيخلي كل واحد لوحده.
+  - kind: mcq
+    level: 2
+    ref: 4
+    q: لينك Slack Webhook مكانه؟
+    options: [ملف سري بـ api_url_file, alertmanager.yml في Git, الـ README, annotation]
+    explain: اللي معاه اللينك يبعت باسمك.
+  - kind: order
+    level: 2
+    ref: 0
+    q: رتب رحلة التنبيه.
+    items: [القاعدة بقت Firing, Route بيختار الـ receiver, التجميع, الرسالة بتوصل]
+    explain: والكتم بيتفحص قبل الإرسال.
+exercise:
+  q: "فريقين: db و web. الـ page للاتنين تليفون كل فريق، والـ ticket لـ Slack الفريق، وأي حاجة تانية لـ `ops-chat`. اكتب الـ route."
+  answer: |
+    ```yaml
+    route:
+      receiver: ops-chat
+      group_by: [team, alertname]
+      routes:
+        - matchers: [team="db"]
+          receiver: db-slack
+          routes:
+            - { matchers: [severity="page"], receiver: db-phone }
+        - matchers: [team="web"]
+          receiver: web-slack
+          routes:
+            - { matchers: [severity="page"], receiver: web-phone }
+    ```
+sources:
+  - { t: "Alertmanager", url: "https://prometheus.io/docs/alerting/latest/alertmanager/" }
+  - { t: "Alertmanager configuration", url: "https://prometheus.io/docs/alerting/latest/configuration/" }

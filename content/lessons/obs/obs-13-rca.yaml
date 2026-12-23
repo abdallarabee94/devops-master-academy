@@ -1,0 +1,258 @@
+id: obs-13
+title: "السبب الجذري: ليه حصل، وإزاي ميتكررش"
+en: Root cause analysis and blameless postmortems
+level: intermediate
+minutes: 25
+topics: [Root Cause Analysis]
+prereqs: [obs-12]
+objectives:
+  - تبني خط زمني من الأدلة
+  - تستخدم 5 Whys من غير ما تقف بدري
+  - تفرق بين الشرارة والسبب
+  - تكتب Postmortem من غير لوم
+simple: |
+  الأرض مبلولة وواحد اتزحلق. تنشفها؟ لأ، اسأل ليه مبلولة: حنفية بتنقط. وليه بتنقط؟ جلدة رخيصة. وليه رخيصة؟ مفيش مواصفة للشراء. لو نشفت بس، بكرة حد تاني هيقع.
+why: |
+  العطل كلفك مرة. لو معرفتش السبب، هتدفع تاني. ولو لمت شخص، المرة الجاية محدش هيقولك الحقيقة.
+where: |
+  - بعد كل SEV1 و SEV2، وبعد أي "نجينا بالعافية".
+example: |
+  مهندس مسح قاعدة بيانات غلط. بدل ما يتعاقب، سألوا: ليه الأمر اشتغل على Production من غير تأكيد؟ وليه الـ Backup محدش جربه؟ التصليحين دول حموا الشركة من 3 حوادث بعدها.
+sections:
+  - h: الشرارة مش السبب
+    md: |
+      - **Trigger:** الحاجة اللي ولعت. "نشر v2".
+      - **Root cause:** ليه الشرارة عملت حريق. "مفيش حد للاتصالات بقاعدة البيانات".
+      - **Contributing factors:** زود الضرر. "التنبيه اتأخر، والـ Runbook قديم".
+
+      غالبًا مش سبب واحد. كذا ثقب في كذا طبقة جم على خط واحد.
+  - h: 5 Whys
+    diagram:
+      type: flow
+      title: متقفش عند أول إجابة
+      items:
+        - { t: "الدفع وقع. ليه؟", s: "كل الاتصالات بقاعدة البيانات مشغولة" }
+        - { t: "ليه؟", s: "v2 بيفتح اتصال ومبيقفلوش لو حصل خطأ" }
+        - { t: "ليه عدى؟", s: "مفيش اختبار لمسار الخطأ" }
+        - { t: "ليه أثر على كله؟", s: "مفيش حد أقصى لكل خدمة" }
+        - { t: "ليه طول؟", s: "مفيش تنبيه على الاتصالات" }
+    md: |
+      وقفت عند "المطور غلط"؟ اسأل كمان: ليه النظام سمح؟
+  - h: الأدلة قبل الرأي
+    md: |
+      1. خط زمني من اللوج والمقاييس وسجل النشر، بنفس التوقيت (UTC).
+      2. إيه اللي **اتغير** قبلها؟ كود، وإعدادات، وزحمة، وشهادة، وحد تاني.
+      3. فرضية، وحاجة تنفيها. "لو السبب X، كنت هشوف Y. موجودة؟"
+      4. أحسن إثبات: ترجع تعمل العطل في بيئة تجربة، وتشوف التصليح بيمنعه.
+  - h: Blameless
+    md: |
+      مش يعني مفيش مسؤولية. يعني بنفترض إن الشخص عمل الصح باللي كان عارفه ساعتها.
+
+      بدل "أحمد نسي يشغل الاختبار": "الـ Pipeline بيسمح بالنشر من غير اختبار".
+  - h: التصليحات
+    md: |
+      كل واحد ليه **صاحب ومعاد ورقم Ticket**. والأقوى الأول:
+
+      1. يستحيل يحصل (الـ Pipeline يرفض).
+      2. بنكتشفه بسرعة (تنبيه).
+      3. نفتكر (وثيقة). ده أضعفهم.
+
+      "هنخلي بالنا" مش تصليح.
+commands:
+  - c: git log --since --until
+    ex: "git log --since='2026-05-04 09:30' --until='2026-05-04 10:15' --oneline"
+    d: إيه اللي اتغير في المدة.
+  - c: git bisect
+    ex: "git bisect start BAD GOOD"
+    d: يلاقي الـ commit اللي كسر.
+  - c: jq -s 'sort_by(.time)'
+    ex: "cat *.log | jq -s -c 'sort_by(.time)[]'"
+    d: خط زمني من كذا لوج.
+lab:
+  title: قضية الدفع اللي وقع الضهر
+  goal: "عندك أدلة عطل من 4 مصادر. هتبني الخط الزمني، وتختبر فرضيتين، وتلاقي السبب، وتثبته بكود، وتطلع Postmortem."
+  tools: [WSL Ubuntu, Python, jq]
+  minutes: 40
+  steps:
+    - do: ملف القضية.
+      cmd: |
+        mkdir -p ~/obs/case && cd ~/obs/case
+        python3 - <<'EOF'
+        import json, random
+        random.seed(7); T = lambda m, s=0: f"2026-05-04T{10 + m // 60:02}:{m % 60:02}:{s:02}Z"
+        shop, db = [], []
+        open_c = 0
+        for m in range(0, 80):
+            leak = 20 <= m < 66
+            for i in range(12):
+                err = random.random() < .04                     # the bank says no: normal, 4 percent
+                if leak and err: open_c += 2                    # v2 forgets to close on this path
+                if m == 66: open_c = 0
+                full = open_c >= 40 and random.random() < .9
+                shop.append({"time": T(m, i * 5), "src": "shop", "route": "/checkout", "version": "v2" if leak else "v1", "status": 500 if full else 402 if err else 200,
+                             "msg": "timeout waiting for a database connection" if full else "card declined" if err else "ok"})
+            db.append({"time": T(m, 30), "src": "db", "connections": min(50, 10 + open_c), "max": 50, "cpu": random.randint(12, 24)})
+        other = [{"time": T(20), "src": "deploy", "msg": "shop v2 deployed (retry on declined cards)"}, {"time": T(38), "src": "deploy", "msg": "search v9 deployed"},
+                 {"time": T(5), "src": "marketing", "msg": "campaign email sent to 20000 customers"},
+                 {"time": T(61), "src": "alert", "msg": "ShopHighErrors firing"}, {"time": T(63), "src": "oncall", "msg": "acknowledged"}, {"time": T(66), "src": "deploy", "msg": "shop rolled back to v1"}]
+        for n, rows in (("shop", shop), ("db", db), ("events", other)): open(n + ".log", "w").write("\n".join(map(json.dumps, rows)) + "\n")
+        EOF
+        wc -l *.log; head -1 shop.log; head -1 db.log
+      explain: "ده اللي بتلاقيه بعد أي عطل: لوج، ومقاييس، وأحداث. ومفيش حد قايلك السبب."
+      expect: "‏3 ملفات."
+    - do: الخط الزمني.
+      cmd: |
+        (cat events.log; jq -c 'select(.status==500)' shop.log | head -1; jq -c 'select(.status==500)' shop.log | tail -1; jq -c 'select(.connections>=.max)' db.log | head -1) | jq -sr 'sort_by(.time)[] | "\(.time[11:16])  \(.src)  \(.msg // "connections \(.connections)/\(.max)")"'
+        jq -r 'select(.status==500) | .time[11:15]' shop.log | sort | uniq -c | sed 's/$/0/'
+      explain: "‏3 مشتبه فيهم قبل أول خطأ: الحملة، و shop v2، و search v9."
+      expect: "الأحداث بالترتيب، وأول timeout بعد النشر بمدة، وعدد الأخطاء كل 10 دقايق."
+    - do: انفي الفرضيات.
+      cmd: |
+        echo "1) the campaign: more traffic?";  jq -r '.time[11:15]' shop.log | sort | uniq -c | awk '{printf "%s0=%s ", $2, $1} END {print ""}'
+        echo "2) a slow database: cpu?";        jq -s 'map(.cpu) | "max cpu \(max)%"' -r db.log
+        echo "3) connections over time:";       jq -r 'select(.time[15:16]=="0") | "\(.time[11:16]) " + ("#" * .connections) + " \(.connections)"' db.log
+        echo "4) do they grow with declined cards in v2?"; jq -r 'select(.status==402) | .version' shop.log | sort | uniq -c
+      explain: "الزيارات ثابتة: الحملة بريئة. الـ CPU مرتاح: مش قاعدة بطيئة. الاتصالات بتطلع سلم من ساعة v2 ومبتنزلش: ده شكل **تسريب**. و search مش بيلمس القاعدة دي أصلًا."
+      expect: "‏120 كل 10 دقايق، و CPU تحت 25، وسلم بيوصل 50 ويرجع 10 بعد الـ rollback."
+    - do: أثبتها بكود.
+      cmd: |
+        cat > pool.py <<'EOF'
+        import queue
+        class Pool:
+            def __init__(s, n): s.q = queue.Queue(); [s.q.put(i) for i in range(n)]
+            def get(s):
+                try: return s.q.get(timeout=.01)
+                except queue.Empty: raise TimeoutError("timeout waiting for a database connection")
+        class Declined(Exception): pass
+        def charge(ok):
+            if not ok: raise Declined
+        def pay_v2(pool, ok): c = pool.get(); charge(ok); pool.q.put(c)
+        def pay_fixed(pool, ok):
+            c = pool.get()
+            try: charge(ok)
+            finally: pool.q.put(c)
+        def test(pay):
+            pool = Pool(5)
+            for i in range(200):
+                try: pay(pool, ok=i % 10 != 0)
+                except Declined: pass
+                except TimeoutError as e: return f"broken at payment {i}: {e}"
+            return "200 payments, all connections returned"
+        print("v2:   ", test(pay_v2)); print("fixed:", test(pay_fixed))
+        EOF
+        python3 pool.py
+      explain: "نفس الرسالة بالظبط. الكروت المرفوضة بترمي Exception قبل سطر الإرجاع. ‏`finally` بيرجع الاتصال في كل الأحوال. و `test` دي هي اللي كانت ناقصة في الـ CI."
+      expect: "‏v2 وقع عند الدفعة 41، و fixed كمل."
+    - do: ‏Postmortem.
+      cmd: |
+        FAILED=$(jq -c 'select(.status==500)' shop.log | wc -l); FIRST=$(jq -r 'select(.status==500)|.time[11:16]' shop.log | head -1)
+        cat > postmortem.md <<EOF
+        # Checkout failed on 4 May 2026
+        **Impact:** $FAILED payments failed between $FIRST and 11:06 UTC. No money was taken for them.
+        **Trigger:** shop v2, deployed at 10:20.
+        **Root cause:** when a card was declined, v2 did not return its database connection. After 20 declined cards the pool was empty.
+        **What made it worse:** nobody watches the number of connections. The alert came minutes after the first failure, and the leak was visible long before.
+        **What went well:** the rollback took 3 minutes and fixed it.
+        | Action | Prevents or detects | Owner | Due |
+        |---|---|---|---|
+        | Return connections in finally, and test the declined path in CI | prevents | shop team | 6 May |
+        | Limit every service to its own share of connections | prevents | platform | 15 May |
+        | Alert at 80% of connections | detects | platform | 8 May |
+        EOF
+        cat postmortem.md
+      explain: "مفيش اسم شخص. وكل فعل بيمنع أو بيكشف، وليه صاحب ومعاد. ومفيش \"هنخلي بالنا\"."
+      expect: "الوثيقة بالأرقام الحقيقية من اللوج."
+  verify: "اكتب 5 Whys للقضية دي من غير ما تبص فوق، وتأكد إن آخر واحدة عن النظام مش عن شخص."
+  troubleshooting:
+    - p: "كل فرضية شكلها صح."
+      s: "دور على اللي **ينفيها**. ‏\"لو الحملة السبب، الزيارات كانت زادت\". مزادتش."
+    - p: "الأوقات مش راكبة على بعض."
+      s: "نظام بتوقيت محلي وتاني UTC. وحدهم الأول."
+  extra: "اقرا Postmortem منشور لشركة كبيرة (Cloudflare و GitLab بينشروا)، واستخرج منه: ‏Trigger، و Root cause، و 3 Actions."
+  cleanup: "سيب الفولدر. ‏postmortem.md ينفع في الـ Portfolio بتاعك."
+mistakes:
+  - m: "السبب: خطأ بشري."
+    fix: "ليه النظام سمح بالخطأ؟"
+  - m: "أول فرضية = الحقيقة."
+    fix: "دليل ينفي أو يثبت."
+  - m: "‏15 Action من غير أصحاب."
+    fix: "‏3 مهمين، بصاحب ومعاد."
+summary:
+  - الشرارة غير السبب.
+  - خط زمني، وفرضية، ودليل، وإثبات.
+  - "‏Blameless: بنصلح النظام."
+  - كل Action بصاحب ومعاد.
+terms:
+  - { t: RCA, ar: "البحث عن السبب الجذري." }
+  - { t: Postmortem, ar: "تقرير بعد العطل: حصل إيه واتعلمنا إيه." }
+  - { t: Trigger, ar: "الحدث اللي بدأ العطل." }
+  - { t: Blameless, ar: "من غير لوم أشخاص." }
+  - { t: Resource leak, ar: "مورد بيتاخد ومبيرجعش." }
+quiz:
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: "النشر كشف إن مفيش limit للذاكرة. الـ limit الناقص اسمه؟"
+    options: [Root cause, Trigger, Mitigation, SLA]
+    explain: والنشر هو الـ Trigger.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: أنهي جملة تنفع في Postmortem؟
+    options: ["الـ Pipeline سمح بنشر من غير اختبار", "سارة نسيت الاختبار", "الفريق مهمل", "حظ وحش"]
+    explain: نظام مش شخص.
+  - kind: scenario
+    level: 3
+    ref: 2
+    q: "الاتصالات بتزيد ببطء ومبتنزلش لحد ما كله يقف، والـ restart بيحلها ساعتين."
+    options: [تسريب موارد, زحمة, DNS, شهادة منتهية]
+    explain: سلم طالع.
+  - kind: mcq
+    level: 2
+    ref: 4
+    q: أقوى Action؟
+    options: [الـ CI يرفض الكود لو الاختبار ناقص, نكتب في الـ Wiki, نفكر الفريق, نخلي بالنا]
+    explain: يستحيل يحصل.
+  - kind: order
+    level: 2
+    ref: 2
+    q: رتب التحقيق.
+    items: [اجمع الأدلة, ابني الخط الزمني, حط فرضية, حاول تنفيها, أثبتها بإعادة العطل]
+    explain: الدليل الأول.
+  - kind: tf
+    level: 1
+    ref: 0
+    q: كل عطل ليه سبب واحد بالظبط.
+    answer: false
+    explain: غالبًا كذا عامل.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: "‏5 Whys وقفت عند \"السيرفر الذاكرة بتاعته خلصت\"."
+    options: [اسأل ليه خلصت وليه محدش عرف, خلاص ده السبب, زود ذاكرة واقفل, غير السيرفر]
+    explain: ده عرض.
+  - kind: bug
+    level: 2
+    ref: 1
+    q: "فين التسريب؟"
+    code: |
+      c = pool.get()
+      charge(card)
+      pool.put(c)
+    options: [لو charge رمى خطأ الاتصال مش هيرجع, get غلط, ناقص sleep, put قبل get]
+    explain: "`try/finally` أو `with`."
+exercise:
+  q: "الموقع وقع ساعة لأن شهادة TLS انتهت. اكتب 5 Whys و 3 Actions (واحد يمنع، وواحد يكشف، وواحد يقلل الأثر)."
+  answer: |
+    1. ليه وقع؟ الشهادة انتهت.
+    2. ليه متجددتش؟ ‏certbot فشل من شهرين.
+    3. ليه فشل؟ بورت 80 اتقفل في تعديل Firewall.
+    4. ليه محدش عرف؟ مفيش تنبيه على فشل التجديد.
+    5. ليه التعديل عدى؟ الـ Firewall بيتعدل بالإيد من غير مراجعة.
+
+    - **يمنع:** ‏Firewall بـ Terraform ومراجعة، أو تجديد بـ DNS challenge.
+    - **يكشف:** تنبيه قبل الانتهاء بـ 21 يوم (blackbox).
+    - **يقلل:** ‏Runbook تجديد يدوي في 5 دقايق.
+sources:
+  - { t: "SRE Book: Postmortem culture", url: "https://sre.google/sre-book/postmortem-culture/" }
+  - { t: "Etsy: Blameless PostMortems", url: "https://www.etsy.com/codeascraft/blameless-postmortems" }

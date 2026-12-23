@@ -1,0 +1,247 @@
+id: obs-08
+title: "Loki: كل اللوجات في مكان واحد"
+en: Loki and LogQL
+level: intermediate
+minutes: 25
+topics: [Loki]
+prereqs: [obs-07]
+objectives:
+  - تجمع لوج كل الـ Containers أوتوماتيك
+  - تبحث بـ LogQL
+  - تطلع رقم من اللوج وتنبه عليه
+  - تختار Labels صح
+simple: |
+  مخزن كراتين. ‏Elasticsearch بيفتح كل كرتونة ويكتب فهرس بكل ورقة. ‏Loki بيلزق على الكرتونة ملصق: "المتجر، أخطاء"، وبيفتحها لما تسأل بس. أرخص بكتير، بشرط الملصق يكون صح.
+why: |
+  30 سيرفر و 200 Container. الـ Container اللي وقع اتمسح ومعاه لوجه. ومش هتعمل SSH على كل واحد.
+where: |
+  - مع Grafana و Kubernetes.
+  - لما التكلفة مهمة والبحث غالبًا بالخدمة والوقت.
+example: |
+  التنبيه ضرب. من نفس شاشة Grafana، كليك على القمة في الرسم، وتحته لوج نفس الدقيقة ونفس الخدمة. مفيش نقل بين 3 برامج.
+sections:
+  - h: 3 قطع
+    diagram:
+      type: flow
+      title: رحلة السطر
+      items:
+        - { t: "Container", s: "بيكتب على stdout" }
+        - { t: "Alloy", s: "بيقرا، ويحط Labels، ويبعت" }
+        - { t: "Loki", s: "فهرس للـ Labels بس، والنص مضغوط" }
+        - { t: "Grafana", s: "LogQL" }
+    md: |
+      **Alloy** هو الوكيل الحالي من Grafana. لو قابلت **Promtail** في شرح قديم، ده اللي قبله ووقف.
+  - h: LogQL
+    md: |
+      - `{service="shop"}`: الكراتين. لازم Label واحد على الأقل.
+      - `|= "refused"`: فيها النص. و `!=` مش فيها، و `|~` ‏Regex.
+      - `| json | status >= 500`: افهم الحقول وفلتر.
+      - `rate({...} |= "x" [5m])`: حول اللوج لرقم.
+  - h: Label ولا حقل؟
+    md: |
+      ‏Label: الخدمة، والبيئة، والمستوى. حاجات قيمها قليلة وثابتة.
+
+      ‏`request_id` كـ Label = كل طلب كرتونة لوحده. ملايين الملفات الصغيرة، وكله يبطأ. سيبه في السطر، و `| json` بيلاقيه.
+  - h: تحفظ قد إيه؟
+    md: |
+      اللوج بيكبر بسرعة. ‏`retention_period` من 7 لـ 30 يوم للعادي، وأكتر للـ Audit بس. في الـ Production التخزين على S3 أو زيه.
+commands:
+  - c: "{service=\"shop\"} | json | status >= 500"
+    d: ‏LogQL، أخطاء المتجر.
+  - c: curl /ready
+    ex: "curl -s localhost:3100/ready"
+    d: ‏Loki جاهز؟
+  - c: curl /loki/api/v1/query_range
+    ex: "curl -sG localhost:3100/loki/api/v1/query_range --data-urlencode 'query={service=\"shop\"}'"
+    d: بحث من الـ Terminal.
+lab:
+  title: لوج المعمل كله بيتبحث فيه
+  goal: "هتشغل Loki و Alloy، وتلاقي لوج كل الـ Containers من غير ما تعدلهم، وتبحث، وتحول الأخطاء لرقم، وتوصل لسطر من Container اتمسح."
+  tools: [WSL Ubuntu, Docker]
+  needs: ["المعمل من الدروس اللي فاتت", "بورت 3100 فاضي"]
+  minutes: 35
+  steps:
+    - do: ‏Loki و Alloy.
+      cmd: |
+        cd ~/obs/shop
+        cat > loki.yml <<'EOF'
+        auth_enabled: false
+        server: { http_listen_port: 3100, log_level: warn }
+        common:
+          path_prefix: /loki
+          replication_factor: 1
+          ring: { kvstore: { store: inmemory } }
+          storage: { filesystem: { chunks_directory: /loki/chunks, rules_directory: /loki/rules } }
+        schema_config:
+          configs: [{ from: 2024-01-01, store: tsdb, object_store: filesystem, schema: v13, index: { prefix: index_, period: 24h } }]
+        limits_config: { retention_period: 168h }
+        compactor: { working_directory: /loki/compactor, retention_enabled: true, delete_request_store: filesystem }
+        analytics: { reporting_enabled: false }
+        EOF
+        cat > config.alloy <<'EOF'
+        discovery.docker "all" {
+          host             = "unix:///var/run/docker.sock"
+          refresh_interval = "5s"
+        }
+        discovery.relabel "names" {
+          targets = discovery.docker.all.targets
+          rule {
+            source_labels = ["__meta_docker_container_label_com_docker_compose_project"]
+            regex         = "obs"
+            action        = "keep"
+          }
+          rule {
+            source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+            target_label  = "service"
+          }
+        }
+        loki.source.docker "all" {
+          host       = "unix:///var/run/docker.sock"
+          targets    = discovery.relabel.names.output
+          forward_to = [loki.process.level.receiver]
+        }
+        loki.process "level" {
+          stage.json   { expressions = { level = "level" } }
+          stage.labels { values = { level = "" } }
+          forward_to = [loki.write.local.receiver]
+        }
+        loki.write "local" { endpoint { url = "http://loki:3100/loki/api/v1/push" } }
+        EOF
+        cat > compose.loki.yaml <<'EOF'
+        services:
+          loki:
+            image: grafana/loki:3.7.11
+            command: [-config.file=/etc/loki/loki.yml]
+            ports: ["127.0.0.1:3100:3100"]
+            volumes: ["./loki.yml:/etc/loki/loki.yml:ro", "loki:/loki"]
+          alloy:
+            image: grafana/alloy:v1.23.0
+            command: [run, --disable-reporting, --storage.path=/tmp/alloy, /etc/alloy/config.alloy]
+            volumes: ["./config.alloy:/etc/alloy/config.alloy:ro", "/var/run/docker.sock:/var/run/docker.sock:ro"]
+        volumes: { loki: {} }
+        EOF
+        grep -q loki grafana/datasources/ds.yml || echo '  - { name: Loki, uid: loki, type: loki, url: "http://loki:3100" }' >> grafana/datasources/ds.yml
+        sed -i 's/^COMPOSE_FILE=.*/COMPOSE_FILE=compose.yaml:compose.prom.yaml:compose.grafana.yaml:compose.alert.yaml:compose.loki.yaml/' .env
+        docker compose up -d 2>&1 | grep -E "(loki|alloy).*Started|Error"; docker compose restart grafana >/dev/null 2>&1
+        until curl -s localhost:3100/ready | grep -q ready$; do sleep 3; done; echo "loki ready"
+      explain: "مغيرناش ولا سطر في المتجر. ‏Alloy بيسأل Docker عن الـ Containers، ويلزق اسم الخدمة. ‏**انتبه:** الـ docker.sock صلاحية قوية، فمتديهاش لأي حد."
+      expect: "الاتنين Started، و loki ready."
+    - do: مين بيبعت؟
+      cmd: |
+        lq() { curl -sG localhost:3100/loki/api/v1/query_range --data-urlencode "query=$1" --data-urlencode "since=${2:-5m}" --data-urlencode "limit=${3:-5}"; }
+        curl -s "localhost:8000/fault?error=0.3&slow=0.2"; sleep 40
+        curl -sG localhost:3100/loki/api/v1/label/service/values | jq -c .data; curl -sG localhost:3100/loki/api/v1/label/level/values | jq -c .data
+      explain: "كل خدمات المعمل ظهرت لوحدها. أي Container جديد هيظهر كمان."
+      expect: "قايمة فيها shop و grafana و prometheus، ومستويات فيها error و info."
+    - do: ابحث.
+      cmd: |
+        lq '{service="shop", level="error"}' 5m 2 | jq -r '.data.result[].values[][1]'
+        echo "--- slow and not failed"
+        lq '{service="shop"} | json | ms > 1000 | status = 200 | line_format "{{.ms}}ms {{.route}} {{.msg}}"' 5m 3 | jq -r '.data.result[].values[][1]' | head -3
+      explain: "الأول بالـ Label: سريع جدًا. والتاني فتح السطور وفلتر بالأرقام."
+      expect: "سطرين أخطاء، و 3 سطور فوق 1000ms."
+    - do: من لوج لرقم.
+      cmd: |
+        n() { curl -sG localhost:3100/loki/api/v1/query --data-urlencode "query=$1" | jq -r '.data.result[] | "\(.metric.route // "all") \(.value[1] | tonumber * 1000 | round / 1000)"'; }
+        n 'sum by (route) (count_over_time({service="shop", level="error"} | json [1m]))'
+        n 'quantile_over_time(0.95, {service="shop"} | json | route="/checkout" | unwrap ms [1m]) by (route)'
+      explain: "برنامج قديم مبيطلعش `/metrics`؟ طلع الأرقام من لوجه. بس لو تقدر تعمل مقياس، المقياس أرخص."
+      expect: "عدد أخطاء /checkout في الدقيقة، و p95 بالمللي ثانية."
+    - do: الـ Container اتمسح، ولوجه؟
+      cmd: |
+        docker run -d --name crashed --label com.docker.compose.project=obs --label com.docker.compose.service=batch python:3.14-slim python -uc "import time; time.sleep(12); raise SystemExit('disk quota exceeded on /reports')" >/dev/null
+        sleep 25; docker rm crashed; docker logs crashed 2>&1 | tail -1
+        lq '{service="batch"}' | jq -r '.data.result[].values[][1]'; curl -s "localhost:8000/fault?error=0&slow=0"
+      explain: "‏Docker نسيه خالص، و Loki لسه فاكر آخر كلمة قالها."
+      expect: "‏No such container، وبعدها disk quota exceeded on /reports."
+  verify: "افتح Grafana ثم Explore ثم Loki، ودور على request_id واحد. وبعدها افتح Split وحط Prometheus جنبه."
+  troubleshooting:
+    - p: "مفيش بيانات."
+      s: "`docker compose logs alloy | tail`. غالبًا صلاحية docker.sock أو غلطة في config.alloy."
+    - p: "`too many outstanding requests` أو البحث بطيء."
+      s: "ضيق الوقت، وضيف Label قبل الفلتر."
+  extra: "ضيف Panel لوجات تحت لوحة المتجر: ‏`{service=\"shop\", level=\"error\"}`."
+  cleanup: |
+    ```Ubuntu
+    docker compose stop
+    ```
+mistakes:
+  - m: "‏request_id أو user كـ Label."
+    fix: "حقل في السطر."
+  - m: "بحث في 30 يوم من غير Label."
+    fix: "خدمة ومستوى ووقت الأول."
+  - m: "من غير retention."
+    fix: "حدده من أول يوم."
+summary:
+  - ‏Alloy بيجمع، و Loki بيخزن، و Grafana بيعرض.
+  - الفهرس للـ Labels بس.
+  - "‏LogQL: اختار، فلتر، افهم، احسب."
+  - لوج الـ Container المتمسح لسه موجود.
+terms:
+  - { t: Loki, ar: "مخزن لوجات بيفهرس الـ Labels بس." }
+  - { t: Alloy, ar: "وكيل بيجمع اللوج والمقاييس ويبعتها." }
+  - { t: LogQL, ar: "لغة بحث Loki." }
+  - { t: Stream, ar: "سطور ليها نفس الـ Labels." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: ‏Loki بيفهرس إيه؟
+    options: [الـ Labels بس, كل كلمة, الأرقام بس, ولا حاجة]
+    explain: عشان كده أرخص.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: أنهي واحد ينفع Label؟
+    options: [environment, request_id, user_email, order_number]
+    explain: قيم قليلة.
+  - kind: bug
+    level: 2
+    ref: 1
+    q: "بيرجع خطأ:"
+    code: |
+      {} |= "error"
+    options: [لازم Label واحد على الأقل, ناقص json, error لازم كابيتال, ناقص rate]
+    explain: "`{service=\"shop\"} |= \"error\"`"
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: "`|=` معناها؟"
+    options: [السطر فيه النص ده, السطر مفيهوش, Regex, يساوي رقم]
+    explain: والعكس `!=`.
+  - kind: tf
+    level: 2
+    ref: 0
+    q: لازم تعدل كود التطبيق عشان لوجه يوصل Loki.
+    answer: false
+    explain: يكتب stdout والوكيل يجمع.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: ‏Pod وقع واتمسح ومحتاج سببه.
+    options: [Loki بالاسم والوقت, kubectl logs, docker logs, مفيش أمل]
+    explain: اللوج اتبعت قبل ما يقع.
+  - kind: order
+    level: 2
+    ref: 1
+    q: رتب بناء استعلام.
+    items: ["{service=\"shop\"}", "|= \"payment\"", "| json", "| ms > 1000"]
+    explain: من الأرخص للأغلى.
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: مين حل محل Promtail؟
+    options: [Alloy, Tempo, Mimir, Filebeat]
+    explain: وكيل واحد لكله.
+exercise:
+  q: "اكتب LogQL: نسبة سطور الأخطاء من كل سطور المتجر في آخر 5 دقايق. وإمتى تستخدم Prometheus بدلها؟"
+  answer: |
+    ```logql
+    sum(count_over_time({service="shop", level="error"}[5m]))
+      / sum(count_over_time({service="shop"}[5m]))
+    ```
+    لو التطبيق بيطلع مقياس، Prometheus: أسرع وأرخص، ومبيتأثرش لو حد غير شكل اللوج.
+sources:
+  - { t: "Loki", url: "https://grafana.com/docs/loki/latest/" }
+  - { t: "LogQL", url: "https://grafana.com/docs/loki/latest/query/" }
+  - { t: "Grafana Alloy", url: "https://grafana.com/docs/alloy/latest/" }

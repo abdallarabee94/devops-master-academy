@@ -1,0 +1,237 @@
+id: obs-12
+title: "إدارة الأعطال: هدوء ونظام"
+en: Incident management
+level: intermediate
+minutes: 25
+topics: [Incident Management]
+prereqs: [obs-11]
+objectives:
+  - تحدد خطورة العطل
+  - تعرف الأدوار ومين بيعمل إيه
+  - توقف النزيف قبل ما تدور على السبب
+  - تكتب تحديث مفهوم
+simple: |
+  حريق في مطبخ مطعم. واحد بيطفي، وواحد بيخرج الناس، وواحد بيكلم المطافي، والمدير بينسق ومش ماسك طفاية. لو الخمسة مسكوا طفايات، محدش كلم المطافي.
+why: |
+  أغلب وقت العطل بيضيع في "مين بيعمل إيه؟" و "حد جرب كذا؟"، مش في التصليح نفسه.
+where: |
+  - أي عطل فيه أكتر من واحد.
+  - الـ On-call.
+example: |
+  عطل طول ساعتين. بعد كده اكتشفوا إن 3 مهندسين عملوا restart لنفس الخدمة، كل واحد لوحده، وكل مرة بيمسحوا الدليل. لو فيه قناة واحدة وقائد، كان خلص في ربع ساعة.
+sections:
+  - h: الخطورة
+    diagram:
+      type: table
+      title: اتفقوا عليها قبل العطل
+      head: [المستوى, معناه, الرد]
+      rows:
+        - ["SEV1", "الخدمة واقعة أو بيانات بتضيع", "كله يقوم، وتحديث كل نص ساعة"]
+        - ["SEV2", "جزء مهم واقف أو ناس كتير متأثرة", "المناوب فورًا، ومعاه مساعدة"]
+        - ["SEV3", "مشكلة ليها حل بديل", "في وقت الشغل"]
+    md: |
+      محتار بين اتنين؟ خد الأعلى. تنزيله سهل.
+  - h: الأدوار
+    md: |
+      - **Incident Commander:** بينسق ويقرر، ومبيكتبش أوامر.
+      - **Operations:** اللي بيلمس النظام. واحد بس بيغير في المرة.
+      - **Communications:** بيكتب للعملاء والإدارة.
+      - **Scribe:** بيسجل الوقت وكل حاجة حصلت.
+
+      في فريق صغير، شخص ياخد دورين. بس قولها بصوت عالي: "أنا الـ IC".
+  - h: الترتيب
+    diagram:
+      type: flow
+      title: من التنبيه للنوم
+      items:
+        - { t: "Detect", s: "تنبيه، أو عميل" }
+        - { t: "Triage", s: "خطورة إيه؟ مين متأثر؟" }
+        - { t: "Mitigate", s: "وقف النزيف: Rollback، قفل ميزة، تكبير" }
+        - { t: "Resolve", s: "التصليح الحقيقي، ممكن الصبح" }
+        - { t: "Learn", s: "Postmortem" }
+    md: |
+      أهم قاعدة: **Mitigate قبل ما تفهم**. نشر من 10 دقايق؟ ارجع عنه الأول. السبب مش هيطير، بس خد لقطة (لوج، ورسم) قبل أي restart.
+  - h: التحديث
+    md: |
+      4 سطور: مين متأثر وبإيه، وعملنا إيه، والخطوة الجاية، ومعاد التحديث الجاي.
+
+      متقولش "قريب"، ومتخمنش السبب. و "لسه بندور" تحديث محترم، والسكوت لأ.
+  - h: الأرقام
+    md: |
+      - **MTTD:** من البداية للاكتشاف.
+      - **MTTA:** لحد ما حد يرد.
+      - **MTTR:** لحد ما يرجع.
+
+      لو MTTD كبير، حسن التنبيهات. ولو MTTR كبير، حسن الـ Runbooks والـ Rollback.
+  - h: On-call إنساني
+    md: |
+      مناوب ومعاه احتياطي، وأسبوع وراه راحة، وتعويض، وتسليم مكتوب. أكتر من تنبيهين في الليلة = مشكلة في النظام مش في الشخص.
+commands:
+  - c: kubectl rollout undo
+    ex: "kubectl rollout undo deployment/shop"
+    d: أسرع Mitigation بعد نشر وحش.
+  - c: docker compose logs --since 30m > evidence.log
+    d: احفظ الدليل قبل الـ restart.
+  - c: git log --since="2 hours ago" --oneline
+    d: إيه اللي اتغير؟
+lab:
+  title: ‏Game day لوحدك
+  goal: "هتشغل عطل عشوائي مش عارفه، وتمشي بالخطوات، وتسجل كل حاجة بالوقت، وتطلع MTTD و MTTR."
+  tools: [WSL Ubuntu, Docker]
+  needs: ["المعمل من الدروس اللي فاتت"]
+  minutes: 40
+  steps:
+    - do: دفتر العطل.
+      cmd: |
+        cd ~/obs/shop && docker compose up -d 2>&1 | grep -c Error
+        cat > inc <<'EOF'
+        #!/bin/bash
+        # inc start "title" | inc note "text" | inc detected|mitigated|resolved ["text"] | inc report
+        F=incident.tsv; add() { printf '%s\t%s\t%s\n' "$(date +%s)" "$1" "$2" >> $F; echo "$(date +%T) $1 $2"; }
+        case $1 in
+          start) : > $F; add opened "$2";;
+          note|began|detected|mitigated|resolved) add "$1" "$2";;
+          report) awk -F'\t' '{t[$2]=$1; printf "%s  %-9s %s\n", strftime("%T",$1), $2, $3} END {m=t["began"]?t["began"]:t["opened"]; print ""
+                    if (t["detected"]) print "time to detect:  " t["detected"]-m "s"; if (t["mitigated"]) print "time to restore: " t["mitigated"]-m "s"}' $F;;
+        esac
+        EOF
+        chmod +x inc; ./inc start "game day" >/dev/null
+        cat > chaos.sh <<'EOF'
+        #!/bin/bash
+        # one hidden fault; the answer is in .chaos, do not look
+        n=${1:-$((RANDOM % 3))}
+        curl -s "localhost:8000/fault?error=0&slow=0" >/dev/null
+        until [ "$(curl -s localhost:9090/api/v1/alerts | jq '[.data.alerts[] | select(.labels.alertname | startswith("Shop"))] | length')" = 0 ]; do sleep 3; done    # start quiet
+        case $n in 0) curl -s "localhost:8000/fault?error=0.5" ;; 1) curl -s "localhost:8000/fault?slow=0.9" ;; 2) docker compose pause shop ;; esac >/dev/null 2>&1
+        echo $n > .chaos; ./inc began "something broke" >/dev/null; echo "Something is broken. Go."
+        EOF
+        chmod +x chaos.sh; ls inc chaos.sh; printf '.chaos\nincident.tsv\n' >> .gitignore
+      explain: "الدفتر بيكتب الوقت لوحده. وسط الضغط محدش بيفتكر الساعة كام."
+      expect: "0 واسم الملفين."
+    - do: ابدأ. وشوف مين هيقولك الأول.
+      cmd: |
+        ./chaos.sh; for i in $(seq 40); do A=$(curl -s localhost:9090/api/v1/alerts | jq -r '[.data.alerts[] | select(.state=="firing" and (.labels.alertname | startswith("Shop"))) | .labels.alertname] | unique | join(" ")'); [ -n "$A" ] && break; sleep 5; done
+        ./inc detected "$A"
+      explain: "التنبيه هو اللي اكتشف، مش العميل. ‏Watchdog بينك وبين العميل الزعلان."
+      expect: "‏detected ومعاه اسم تنبيه زي ShopDown أو ShopSlow."
+    - do: ‏Triage في 3 أوامر، والدليل الأول.
+      cmd: |
+        q() { curl -s localhost:9090/api/v1/query --data-urlencode "query=$1" | jq -r '.data.result[] | "\(.metric.route // .metric.job) \(.value[1])"' | cut -c1-40; }
+        docker compose logs shop --no-log-prefix --since 3m > evidence.log; echo "evidence: $(wc -l < evidence.log) lines"
+        echo "up:"; q 'up{job="shop"}'; echo "errors:"; q 'route:http_errors:ratio_rate1m > 0.01'; echo "p95 over 1s:"; q 'histogram_quantile(0.95, sum by (le, route) (rate(http_request_duration_seconds_bucket[1m]))) > 1'
+        docker compose ps shop --format '{{.Name}} {{.Status}}'; tail -300 evidence.log | jq -r 'select(.status>=500 or .ms>1000) | .msg' | sort | uniq -c
+        ./inc note "SEV2, shop customers affected, evidence saved"
+      explain: "‏3 أسئلة بيفرقوا بين 3 أعطال: مش بيرد؟ ولا بيغلط؟ ولا بطيء؟"
+      expect: "واحدة من التلاتة واضحة."
+    - do: وقف النزيف.
+      cmd: |
+        case $(docker inspect -f '{{.State.Paused}}' obs-shop-1) in
+          true) docker compose unpause shop 2>&1 | tail -1; ./inc mitigated "container was frozen, unpaused" ;;
+          *)    curl -s "localhost:8000/fault?error=0&slow=0"; ./inc mitigated "turned the payment fault off" ;;
+        esac
+        for i in $(seq 30); do OK=$(curl -s -m 3 -o /dev/null -w '%{http_code} %{time_total}' localhost:8000/checkout); [ "${OK%% *}" = 200 ] && break; sleep 2; done; echo "customer view: $OK"
+      explain: "في الحقيقة ده بيبقى Rollback أو قفل ميزة. وتأكد من ناحية العميل، مش إن الأمر اشتغل."
+      expect: "‏mitigated، و 200 في أقل من نص ثانية."
+    - do: بلغ واقفل.
+      cmd: |
+        cat <<EOF > update.txt
+        [Resolved] Checkout problems
+        Who: some customers could not pay, or waited a long time.
+        What we did: removed the fault. Payments are normal since $(date +%H:%M).
+        Next: we keep watching for one hour, and publish what we learned within 3 days.
+        EOF
+        cat update.txt; ./inc resolved "watched, stable"; echo; ./inc report; echo "the hidden fault was number $(cat .chaos)"
+      explain: "اقرا التحديث كأنك عميل: مفيش أسماء سيرفرات ولا لوم. والتقرير هو مادة درس الـ Postmortem."
+      expect: "الخط الزمني، و time to detect، و time to restore."
+  verify: "شغل `./chaos.sh` تاني من غير ما تنفذ الأوامر من هنا، واكسر وقتك."
+  troubleshooting:
+    - p: "مفيش تنبيه بعد 3 دقايق."
+      s: "`curl -s localhost:9090/api/v1/rules | jq '.data.groups[].name'`. لازم shop-alerts تكون موجودة."
+    - p: "المتجر لسه paused."
+      s: "`docker compose unpause shop`."
+  extra: "اعمل Game day مع صاحبك: هو بيختار العطل، وإنت الـ IC، وبعدها تبدلوا."
+  cleanup: |
+    ```Ubuntu
+    curl -s "localhost:8000/fault?error=0&slow=0"; docker compose stop
+    ```
+mistakes:
+  - m: "كله بيصلح ومحدش بينسق."
+    fix: "‏IC واحد معروف."
+  - m: "‏restart قبل حفظ الدليل."
+    fix: "لوج ورسم الأول، دقيقة واحدة."
+  - m: "تدور على السبب والناس واقفة."
+    fix: "‏Mitigate الأول."
+  - m: "سكوت ساعة."
+    fix: "تحديث كل نص ساعة حتى لو مفيش جديد."
+summary:
+  - خطورة، وأدوار، وقناة واحدة.
+  - ارجع عن التغيير الأول، وافهم بعدين.
+  - احفظ الدليل قبل الـ restart.
+  - حدث الناس بمعاد.
+terms:
+  - { t: Incident Commander, ar: "بينسق ويقرر ومبيلمسش النظام." }
+  - { t: Mitigation, ar: "وقف الضرر، قبل التصليح النهائي." }
+  - { t: MTTR, ar: "متوسط الوقت لحد ما الخدمة ترجع." }
+  - { t: On-call, ar: "المناوب اللي بيرد على التنبيهات." }
+  - { t: Game day, ar: "تدريب على عطل متعمد." }
+quiz:
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: الأخطاء طلعت 3 دقايق بعد نشر. أول حاجة؟
+    options: [Rollback, تقرا الكود, اجتماع, تعمل scale]
+    explain: وقف النزيف.
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: دور الـ Incident Commander؟
+    options: [ينسق ويقرر, يكتب الـ fix, يرد على العملاء بس, يراقب الفريق]
+    explain: إيده فاضية ودماغه في الصورة كلها.
+  - kind: order
+    level: 1
+    ref: 2
+    q: رتب.
+    items: [Detect, Triage, Mitigate, Resolve, Learn]
+    explain: التعلم في الآخر.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: "التقارير الداخلية متأخرة ساعة، والعملاء مش حاسين."
+    options: [SEV3, SEV1, SEV2, مش عطل]
+    explain: في وقت الشغل.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: أنهي تحديث أحسن؟
+    options: ["جزء من الدفع بيفشل من 14:05، رجعنا عن نشر، والتحديث الجاي 14:45", "السيرفر pay-3 عليه OOM", "هنصلحه قريب", "محمد كسر الدفع"]
+    explain: أثر، وفعل، ومعاد.
+  - kind: mcq
+    level: 2
+    ref: 4
+    q: "MTTD ‏40 دقيقة، والتصليح 5. تحسن إيه؟"
+    options: [التنبيهات, الـ Rollback, عدد السيرفرات, اللوجات]
+    explain: الاكتشاف هو البطيء.
+  - kind: tf
+    level: 2
+    ref: 2
+    q: "لازم تعرف السبب قبل ما ترجع عن النشر."
+    answer: false
+    explain: السبب بعدين.
+  - kind: scenario
+    level: 2
+    ref: 5
+    q: المناوب بيصحى 6 مرات كل ليلة.
+    options: [تصلح التنبيهات أو السبب, تجيب حد نومه خفيف, تزود المرتب بس, تقفل الموبايل]
+    explain: مشكلة نظام.
+exercise:
+  q: "الساعة 20:10 الموقع بيرجع 502 لكل الناس، وآخر نشر 19:58. اكتب أول تحديث للعملاء، وأول 3 أفعال ليك."
+  answer: |
+    **التحديث:** "الموقع مش متاح لكل العملاء من 20:05 تقريبًا. بنرجع عن آخر تحديث دلوقتي. التحديث الجاي 20:40."
+
+    **الأفعال:**
+    1. ‏SEV1، وأعلن مين الـ IC وافتح القناة.
+    2. احفظ اللوج، و Rollback لنسخة 19:57.
+    3. اتأكد من برة الشبكة إن الموقع رجع، وراقب نص ساعة.
+sources:
+  - { t: "SRE Book: Managing Incidents", url: "https://sre.google/sre-book/managing-incidents/" }
+  - { t: "PagerDuty Incident Response", url: "https://response.pagerduty.com/" }

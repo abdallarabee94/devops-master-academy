@@ -1,0 +1,243 @@
+id: obs-14
+title: "أساسيات SRE: شغل اللي بيشغل بعقلية مبرمج"
+en: Site Reliability Engineering fundamentals
+level: advanced
+minutes: 30
+topics: [Site Reliability Engineering Fundamentals]
+prereqs: [obs-13]
+objectives:
+  - تفهم SRE وعلاقته بـ DevOps
+  - تقيس الـ Toil وتقرر تأتمت إيه
+  - تحسب السعة من اختبار ضغط
+  - تعرف إزاي الخدمة تقع بأدب
+simple: |
+  عندك مطعم، وكل يوم بتغسل 300 طبق بإيدك. الحل مش عامل كمان، الحل غسالة أطباق. ‏SRE هو اللي بيبص على كل حاجة بتتكرر ويسأل: ليه بني آدم بيعمل ده؟
+why: |
+  لو كل 10 خدمات محتاجين موظف زيادة، الشركة مش هتكبر. ‏SRE بيخلي عدد الخدمات يزيد والفريق زي ما هو.
+where: |
+  - شركات عندها خدمات كتير.
+  - وأي مهندس DevOps بيطبق نفس الأفكار حتى من غير اللقب.
+example: |
+  فريق كان بيصرف 25 ساعة في الأسبوع في إضافة مستخدمين و restart لخدمة. ‏3 أسابيع أتمتة، وبقت ساعتين. الوقت راح في تصليح سبب الـ restart نفسه.
+sections:
+  - h: DevOps و SRE
+    md: |
+      ‏DevOps ثقافة، و SRE طريقة محددة لتنفيذها، طلعت من Google. مش لازم اللقب عشان تستخدمها.
+    diagram:
+      type: table
+      title: نفس الهدف، زاوية مختلفة
+      head: [الفكرة, DevOps بيقول, SRE بينفذها بـ]
+      rows:
+        - ["الفشل عادي", "متخافش منه", "Error budget و Postmortem"]
+        - ["تغيير بسيط", "انشر صغير", "Canary و Rollback أوتوماتيك"]
+        - ["أتمتة", "أتمت كله", "الـ Toil أقل من 50%"]
+        - ["قياس", "قيس", "SLI و SLO"]
+        - ["مفيش جدران", "اشتغلوا مع بعض", "المطور شريك في الـ On-call"]
+  - h: Toil
+    md: |
+      شغل **يدوي، ومتكرر، وينفع يتأتمت، ومبيسيبش أثر، وبيكبر مع الخدمة**.
+
+      - ‏restart كل خميس: Toil.
+      - تصميم نظام جديد: مش Toil، حتى لو متعب.
+      - اجتماعات: مش Toil، دي Overhead.
+
+      القاعدة: أقل من نص وقت الفريق. ولو زاد، الباقي مش هيلحق يصلح السبب.
+  - h: تأتمت إيه الأول؟
+    md: |
+      **التكرار × الوقت × خطورة الغلطة**، مقسوم على مجهود الأتمتة.
+
+      والسلم: وثيقة، وبعدها سكريبت، وبعدها زرار لأي حد، وبعدها النظام بيعملها لوحده، وبعدها **مبقاش فيه حاجة تتعمل**. أحسن أتمتة إنك تشيل السبب.
+  - h: السعة
+    md: |
+      **Little's Law:** ‏الطلبات الشغالة = الطلبات في الثانية × الوقت.
+
+      ‏20 Worker، والطلب 100ms: أقصى حاجة 200 في الثانية. قربت من الحد؟ الطابور بيطول بسرعة جدًا، والوقت بينفجر. عشان كده الهدف 60% لـ 70%، مش 95%.
+  - h: اقع بأدب
+    md: |
+      - **Timeout** لكل اتصال. من غيره، خدمة بطيئة بتوقف الكل.
+      - **Retry** بعدد قليل وانتظار بيزيد وعشوائي. من غير كده، الـ retry نفسه بيبقى هجوم.
+      - **Load shedding:** ارفض الزيادة بـ 503 سريع، بدل ما كله يستنى ويفشل.
+      - **Graceful degradation:** الاقتراحات واقعة؟ اعرض الصفحة من غيرها.
+      - **Circuit breaker:** اللي بيفشل كتير، بطل تسأله دقيقة.
+commands:
+  - c: hey -z 10s -c 20 URL
+    d: اختبار ضغط سريع (برنامج hey).
+  - c: "sum(rate(http_requests_total[5m])) * avg_seconds"
+    d: ‏Little's Law في PromQL، الطلبات الشغالة.
+  - c: timeout 5 command
+    ex: "timeout 5 curl -s http://pay/health"
+    d: حد أقصى لأي أمر.
+lab:
+  title: لاقي الحد، وخليه يقع بأدب
+  goal: "هتحسب الـ Toil بتاعك وتقرر تأتمت إيه، وتتوقع سعة خدمة بـ Little's Law، وتختبرها، وتشوف الفرق بين طابور للأبد ورفض سريع."
+  tools: [WSL Ubuntu, Python]
+  minutes: 35
+  steps:
+    - do: ‏Toil بالأرقام.
+      cmd: |
+        mkdir -p ~/obs/sre && cd ~/obs/sre
+        cat > toil.csv <<'EOF'
+        task,times_per_month,minutes_each,hours_to_automate,risk
+        restart the reports service,12,15,4,2
+        add a user to 5 systems,20,25,16,3
+        renew TLS certificates,2,40,3,5
+        clean a full disk,6,20,5,4
+        write the monthly slides,1,120,30,1
+        EOF
+        python3 - <<'EOF'
+        import csv
+        rows = list(csv.DictReader(open("toil.csv"))); team_hours = 160
+        for r in rows: r["h"] = int(r["times_per_month"]) * int(r["minutes_each"]) / 60; r["back"] = int(r["hours_to_automate"]) / r["h"]; r["score"] = r["h"] * int(r["risk"]) / int(r["hours_to_automate"])
+        for r in sorted(rows, key=lambda r: -r["score"]): print(f'{r["task"]:28} {r["h"]:4.1f} h/month  pays back in {r["back"]:4.1f} months  score {r["score"]:.1f}')
+        t = sum(r["h"] for r in rows); print(f"toil: {t:.0f} of {team_hours} hours = {t/team_hours:.0%}")
+        EOF
+      explain: "مش أكتر حاجة بتاخد وقت هي الأولى. الشهادات وقتها قليل، بس نسيانها بيوقع الموقع. وأول سؤال للـ restart: ليه محتاجه أصلًا؟"
+      expect: "القايمة مترتبة، والشهادات أو الـ restart فوق، والشرايح آخر واحدة."
+    - do: خدمة بـ 10 Workers. توقع الحد.
+      cmd: |
+        cat > svc.py <<'EOF'
+        import sys, threading, time
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        MAX_WAIT = float(sys.argv[2]); work = threading.Semaphore(10)              # ten workers, 100 ms of work each
+        class S(BaseHTTPRequestHandler):
+            def do_GET(self):
+                if not work.acquire(timeout=MAX_WAIT): self.send_response(503); self.send_header("Retry-After", "1"); self.end_headers(); return
+                try: time.sleep(.1)
+                finally: work.release()
+                self.send_response(200); self.end_headers()
+            def log_message(self, *a): pass
+        class Srv(ThreadingHTTPServer): request_queue_size = 512; daemon_threads = True
+        Srv(("127.0.0.1", int(sys.argv[1])), S).serve_forever()
+        EOF
+        cat > load.py <<'EOF'
+        import asyncio, sys, time
+        port, rps, secs = int(sys.argv[1]), int(sys.argv[2]), 6
+        async def one(out):
+            t = time.time(); code = "timeout"
+            async def go():
+                r, w = await asyncio.open_connection("127.0.0.1", port); w.write(b"GET / HTTP/1.0\r\n\r\n"); line = await r.readline(); w.close(); return line.split()[1].decode()
+            try: code = await asyncio.wait_for(go(), 2)        # the customer leaves after 2 seconds
+            except Exception: pass
+            out.append((code, time.time() - t))
+        async def main():
+            out, jobs, t0 = [], [], time.time()
+            for i in range(rps * secs):
+                await asyncio.sleep(max(0, t0 + i / rps - time.time())); jobs.append(asyncio.create_task(one(out)))
+            await asyncio.gather(*jobs); n = len(out); ok = sorted(t for c, t in out if c == "200"); c = lambda x: sum(a == x for a, _ in out)
+            print(f"{rps:4} rps  ok {len(ok)/n:4.0%}  rejected {c('503')/n:4.0%}  gave up {c('timeout')/n:4.0%}  p95 of ok {ok[int(len(ok)*.95)-1]*1000 if ok else 0:5.0f}ms")
+        asyncio.run(main())
+        EOF
+        python3 svc.py 8101 30 & python3 svc.py 8102 0.2 & sleep 1
+        python3 -c "print('10 workers / 0.1 s =', round(10/.1), 'requests per second, at most')"
+      explain: "خدمتين زي بعض. الأولى بتخلي الناس تستنى 30 ثانية، والتانية بتستنى 0.2 وبعدها ترفض."
+      expect: "100 requests per second."
+    - do: زود الحمل واحدة واحدة.
+      cmd: |
+        for r in 50 80 95 150; do python3 load.py 8101 $r; done
+      explain: "لحد 95 كله حلو. وعند 150، في 6 ثواني بس: أكتر من تلت الناس زهقت ومشيت، واللي اتخدم استنى قرب ثانيتين، والخدمة بتضيع وقتها على طلبات ناس مشيت. وكل ثانية زيادة الطابور بيكبر."
+      expect: "‏ok ‏100% في الأول، وعند 150 جزء كبير gave up، و p95 قرب من ثانيتين."
+    - do: نفس الزحمة، ورفض سريع.
+      cmd: |
+        sleep 5; python3 load.py 8102 95; python3 load.py 8102 150; python3 load.py 8102 300
+      explain: "نفس الـ 10 Workers. حوالي 100 في الثانية بيتخدموا بسرعة، والباقي بياخد 503 فورًا ويقدر يجرب بعد ثانية. ومحدش استنى ومشي."
+      expect: "عند 150 حوالي ثلثين ok و p95 حوالي 300ms، و gave up ‏0%."
+    - do: قررها للشهر الجاي.
+      cmd: |
+        python3 - <<'EOF'
+        now, growth, sale, target, per_copy = 62, .08, 2.5, .65, 100
+        for m in (0, 3, 6, 12):
+            peak = now * (1 + growth) ** m * sale; n = -(-peak // (per_copy * target)); print(f"month {m:2}: sale-day peak {peak:4.0f} rps -> {n:.0f} copies, {n+1:.0f} with one spare")
+        EOF
+        kill %1 %2 2>/dev/null; true
+      explain: "رقم الحد من الاختبار، والهدف 65%، ويوم العروض 2.5 ضعف، ونسخة زيادة عشان لو واحدة وقعت. ده Capacity plan كامل."
+      expect: "‏4 سطور والعدد بيكبر."
+  verify: "غير الشغل من 100ms لـ 50ms وتوقع الحد الجديد قبل ما تقيس."
+  troubleshooting:
+    - p: "`Address already in use`"
+      s: "نسخة قديمة شغالة: `pkill -f svc.py`."
+    - p: "الأرقام أقل من المتوقع."
+      s: "الجهاز مشغول. ‏load.py نفسه بياخد CPU."
+  extra: "اكتب Toil بتاعك إنت لأسبوع. أي حاجة عملتها 3 مرات بإيدك؟"
+  cleanup: |
+    ```Ubuntu
+    pkill -f svc.py; cd ~/obs/shop && docker compose down     # من غير -v البيانات بتفضل
+    ```
+mistakes:
+  - m: "‏SRE = فريق التشغيل القديم باسم جديد."
+    fix: "نص الوقت على الأقل هندسة وأتمتة."
+  - m: "تأتمت عملية غلط."
+    fix: "صلحها أو الغيها الأول."
+  - m: "تخطط على المتوسط."
+    fix: "على أعلى ساعة في أزحم يوم."
+  - m: "‏Retry فورًا وللأبد."
+    fix: "مرتين أو تلاتة، بانتظار بيزيد وعشوائي."
+summary:
+  - ‏SRE بيطبق DevOps بأرقام.
+  - ‏Toil أقل من النص.
+  - "السعة = العمال ÷ الوقت، والهدف 65%."
+  - ارفض بسرعة أحسن من طابور ملوش آخر.
+terms:
+  - { t: SRE, ar: "هندسة الاعتمادية: برمجة لحل مشاكل التشغيل." }
+  - { t: Toil, ar: "شغل يدوي متكرر ينفع يتأتمت." }
+  - { t: Load shedding, ar: "رفض الحمل الزيادة بسرعة." }
+  - { t: Circuit breaker, ar: "وقف الطلبات لخدمة بتفشل لفترة." }
+  - { t: Capacity planning, ar: "تقدير الموارد قبل ما تحتاجها." }
+quiz:
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: أنهي واحد Toil؟
+    options: [مسح لوج قديم بالإيد كل أسبوع, تصميم نظام جديد, كتابة Postmortem, اجتماع التخطيط]
+    explain: يدوي ومتكرر.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: "40 Worker، والطلب 200ms. الحد في الثانية؟"
+    options: ["200", "8", "800", "40"]
+    explain: "40 ÷ 0.2"
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: خدمة الاقتراحات واقعة وصفحة المنتج كلها بتفشل.
+    options: [Timeout وعرض الصفحة من غير اقتراحات, نستنى, نزود السيرفرات, نقفل الموقع]
+    explain: Graceful degradation.
+  - kind: scenario
+    level: 3
+    ref: 4
+    q: قاعدة البيانات رجعت بعد وقوع، وفورًا وقعت تاني من الـ retries.
+    options: [Backoff وعشوائية وحد للمحاولات, retry أسرع, نشيل الـ timeout, قاعدة أكبر]
+    explain: اسمها Retry storm.
+  - kind: tf
+    level: 2
+    ref: 3
+    q: ‏95% استخدام أحسن هدف لأنه بيوفر فلوس.
+    answer: false
+    explain: أي هزة هتعمل طابور.
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: علاقة SRE بـ DevOps؟
+    options: [طريقة عملية لتطبيق أفكاره, عكسه, بديل عن المطورين, نوع سيرفر]
+    explain: بأرقام وقواعد.
+  - kind: order
+    level: 2
+    ref: 2
+    q: رتب سلم الأتمتة.
+    items: [خطوات مكتوبة, سكريبت, زرار لأي حد, بيحصل لوحده, السبب اتشال]
+    explain: الأحسن إن المشكلة متبقاش موجودة.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: الفريق بيصرف 80% من وقته Toil.
+    options: [نوقف طلبات جديدة ونأتمت, نشتغل ساعات زيادة, نعين نفس العدد تاني, نتجاهل]
+    explain: وإلا مش هيخلص.
+exercise:
+  q: "خدمة: ‏30 نسخة، كل نسخة 8 Workers، والطلب 80ms. أعلى زحمة 1800 طلب في الثانية. في أمان؟ وقاعدة البيانات بقت أبطأ والطلب بقى 160ms، يحصل إيه؟"
+  answer: |
+    الحد: ‏30 × 8 ÷ 0.08 = **3000**. ‏1800 = 60%، في أمان.
+
+    لو بقى 160ms: الحد نزل لـ **1500**، أقل من 1800. الطابور هيكبر والموقع هيقع، مع إن مفيش زيارات زيادة. عشان كده بطء حاجة بنعتمد عليها بيبان كأنه زحمة، ولازم Timeout و Load shedding.
+sources:
+  - { t: "Google SRE Book", url: "https://sre.google/sre-book/table-of-contents/" }
+  - { t: "Eliminating Toil", url: "https://sre.google/sre-book/eliminating-toil/" }
+  - { t: "Handling Overload", url: "https://sre.google/sre-book/handling-overload/" }

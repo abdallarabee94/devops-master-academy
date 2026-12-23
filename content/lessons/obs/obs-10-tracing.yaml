@@ -1,0 +1,260 @@
+id: obs-10
+title: "Tracing: الطلب راح فين وضيع وقته فين"
+en: Distributed tracing with OpenTelemetry
+level: advanced
+minutes: 30
+topics: [Tracing]
+prereqs: [obs-08]
+objectives:
+  - تفهم Trace و Span و Context
+  - تضيف OpenTelemetry لخدمة
+  - تلاقي الخطوة البطيئة في Jaeger
+  - تختار نسبة Sampling
+simple: |
+  شحنة ليها رقم تتبع. كل محطة بتكتب: وصلت كام، وخرجت كام. لو اتأخرت 3 أيام، بتفتح الرقم وتلاقي إنها نامت يومين ونص في مخزن واحد. الـ Trace هو الرقم، والـ Span محطة.
+why: |
+  الطلب بيعدي على 8 خدمات. كل فريق بيقول "أنا تمام". المقياس بيقول بطيء، واللوج مليان. الـ Trace بيوريك الرحلة كلها في رسمة واحدة.
+where: |
+  - ‏Microservices.
+  - "ليه الصفحة دي بتاخد 3 ثواني؟"
+example: |
+  صفحة الطلبات بتاخد 4 ثواني. الـ Trace بان فيه 101 استعلام لقاعدة البيانات، كل واحد 35ms، ورا بعض. اتحولوا لاستعلام واحد، وبقت 200ms.
+sections:
+  - h: شكل الـ Trace
+    diagram:
+      type: layers
+      title: trace_id واحد، 5 Spans
+      items:
+        - { t: "GET /checkout  ‏(900ms)", s: "أول Span، ملوش أب" }
+        - { t: "stock.check  ‏(20ms)", s: "ابن الأول" }
+        - { t: "POST payment  ‏(850ms)", s: "في خدمة تانية، ونفس الرقم" }
+        - { t: "bank.authorize  ‏(820ms)", s: "هنا الوقت كله" }
+        - { t: "INSERT payment  ‏(10ms)", s: "قاعدة البيانات" }
+    md: |
+      كل Span ليه اسم، وبداية ونهاية، وأب، و **Attributes** زي `order.id`، وحالة.
+  - h: Context بيتنقل إزاي
+    md: |
+      الخدمة الأولى بتحط Header اسمه `traceparent` فيه رقم الـ Trace والأب. الخدمة التانية بتقراه وتكمل.
+
+      نسيت تمرره؟ هتلاقي Traceين مقطوعين. ده أشهر سبب لـ Trace ناقص، خصوصًا مع الـ Queues.
+  - h: OpenTelemetry
+    md: |
+      معيار واحد للـ Traces والمقاييس واللوج، من غير ما تتربط بشركة. الكود يتكلم **OTLP**، وتبعت لـ Jaeger أو Tempo أو أي خدمة.
+
+      أغلب المكتبات ليها **Auto-instrumentation**: ‏HTTP وقاعدة البيانات من غير ما تكتب Span. وإنت تزود الخطوات المهمة في شغلك.
+
+      ‏**OTel Collector** في النص: يستقبل، ويفلتر، ويوزع.
+  - h: Sampling
+    md: |
+      كل طلب = تكلفة. اختار:
+
+      - **Head:** من الأول، 5% عشوائي. رخيص، وممكن يفوت الخطأ.
+      - **Tail:** ‏Collector يستنى الـ Trace يكمل، ويحتفظ بكل الأخطاء والبطيء، و 1% من الباقي.
+  - h: التلاتة مع بعض
+    md: |
+      التنبيه (Metric) قال فيه مشكلة ← الـ Trace قال فين ← اللوج بنفس `trace_id` قال ليه. فاكتب trace_id في كل سطر لوج.
+commands:
+  - c: curl /api/traces
+    ex: "curl -s 'localhost:16686/api/traces?service=shop&limit=5'"
+    d: آخر Traces من Jaeger.
+  - c: OTEL_SERVICE_NAME
+    ex: "OTEL_SERVICE_NAME=shop"
+    d: اسم الخدمة في كل Span.
+  - c: OTEL_EXPORTER_OTLP_ENDPOINT
+    ex: "OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318"
+    d: يبعت لفين.
+lab:
+  title: دور على الـ 800 مللي ثانية
+  goal: "هتشغل خدمتين و Jaeger، وتلاقي مين بطيء من غير ما تبص في الكود، وتمسك مشكلة N+1، وتشوف إيه اللي بيحصل لو الـ Context اتقطع."
+  tools: [WSL Ubuntu, Docker, Python, متصفح]
+  needs: ["بورتات 8001 و 16686 فاضيين"]
+  minutes: 40
+  steps:
+    - do: خدمتين بـ OpenTelemetry.
+      cmd: |
+        mkdir -p ~/obs/trace && cd ~/obs/trace
+        cat > app.py <<'EOF'
+        import json, os, random, sqlite3, time, urllib.request
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from opentelemetry import trace
+        from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
+        from opentelemetry.propagate import extract, inject
+        from opentelemetry.sdk.trace import TracerProvider
+        from opentelemetry.sdk.trace.export import BatchSpanProcessor
+
+        provider = TracerProvider(); provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter(), schedule_delay_millis=500))
+        trace.set_tracer_provider(provider); tracer = trace.get_tracer("lab")
+        ME, KIND = os.environ["OTEL_SERVICE_NAME"], trace.SpanKind
+
+        def call(url):
+            with tracer.start_as_current_span("GET " + url.split("/", 3)[3], kind=KIND.CLIENT):
+                h = {}
+                if os.environ.get("PROPAGATE", "yes") == "yes": inject(h)      # adds the traceparent header
+                return urllib.request.urlopen(urllib.request.Request(url, headers=h), timeout=10).read()
+        def sql(db, q, *a):
+            with tracer.start_as_current_span("SQL " + q.split()[0], attributes={"db.query.text": q}):
+                time.sleep(.004); return db.execute(q, a).fetchall()         # 4 ms: the network to a real database
+
+        def checkout():
+            with tracer.start_as_current_span("stock.check"): time.sleep(.02)
+            call("http://payment:8000/pay"); return "paid"
+        def orders(joined):
+            db = sqlite3.connect(":memory:"); db.executescript("create table o(id, c); create table c(id, name);")
+            db.executemany("insert into o values(?,?)", [(i, i) for i in range(40)]); db.executemany("insert into c values(?,?)", [(i, f"c{i}") for i in range(40)])
+            if joined: return len(sql(db, "select o.id, c.name from o join c on c.id = o.c"))
+            return len([sql(db, "select name from c where id = ?", c) for _, c in sql(db, "select id, c from o")])
+        def pay():
+            with tracer.start_as_current_span("fraud.check"): time.sleep(.03)
+            with tracer.start_as_current_span("bank.authorize", attributes={"bank.name": "nile"}) as s:
+                time.sleep(random.uniform(.6, .9))
+                if random.random() < .3: s.set_status(trace.StatusCode.ERROR, "bank timeout"); raise RuntimeError("bank timeout")
+            return "ok"
+        ROUTES = {"/checkout": checkout, "/orders": lambda: orders(False), "/orders-fast": lambda: orders(True), "/pay": pay}
+
+        class H(BaseHTTPRequestHandler):
+            def do_GET(self):
+                with tracer.start_as_current_span("GET " + self.path, context=extract(self.headers), kind=KIND.SERVER) as s:
+                    try: code, body = 200, ROUTES[self.path]()
+                    except Exception as e: code, body = 500, str(e); s.set_status(trace.StatusCode.ERROR, body)
+                    s.set_attribute("http.response.status_code", code); tid = format(s.get_span_context().trace_id, "032x")
+                    print(json.dumps({"service": ME, "path": self.path, "status": code, "msg": body, "trace_id": tid}), flush=True)
+                self.send_response(code); self.send_header("X-Trace-ID", tid); self.end_headers(); self.wfile.write((str(body) + "\n").encode())
+            def log_message(self, *a): pass
+        ThreadingHTTPServer(("", 8000), H).serve_forever()
+        EOF
+        cat > compose.yaml <<'EOF'
+        x-app: &app
+          build: { context: ., dockerfile_inline: "FROM python:3.14-slim\nRUN pip install --no-cache-dir opentelemetry-sdk==1.* opentelemetry-exporter-otlp-proto-http==1.*\nCOPY app.py /\nENTRYPOINT [\"python\", \"/app.py\"]\n" }
+        services:
+          shop: { <<: *app, ports: ["127.0.0.1:8001:8000"], environment: { OTEL_SERVICE_NAME: shop, OTEL_EXPORTER_OTLP_ENDPOINT: "http://jaeger:4318", PROPAGATE: "${PROPAGATE:-yes}" } }
+          payment: { <<: *app, environment: { OTEL_SERVICE_NAME: payment, OTEL_EXPORTER_OTLP_ENDPOINT: "http://jaeger:4318" } }
+          jaeger: { image: "jaegertracing/jaeger:2.23.0", ports: ["127.0.0.1:16686:16686"] }
+        EOF
+        docker compose up -d --build 2>&1 | grep -E " Started|rror"; until curl -s localhost:16686/api/services >/dev/null && docker compose exec payment python -c "import socket; socket.create_connection(('localhost', 8000))" 2>/dev/null; do sleep 1; done
+        time curl -s -o /dev/null -w '%{http_code}\n' localhost:8001/checkout
+      explain: "‏`with tracer.start_as_current_span` بيفتح محطة ويقفلها. الـ SDK بيقرا الاسم والعنوان من متغيرات البيئة، وده متفق عليه في كل اللغات."
+      expect: "‏3 Started، و 200 أو 500، وحوالي ثانية."
+    - do: مين ضيع الوقت؟
+      cmd: |
+        cat > show.py <<'EOF'
+        import json, sys, urllib.request
+        t = json.load(urllib.request.urlopen("http://localhost:16686/api/traces/" + sys.argv[1]))["data"][0]
+        spans = sorted(t["spans"], key=lambda s: s["startTime"]); t0 = spans[0]["startTime"]; total = max(s["startTime"] + s["duration"] for s in spans) - t0
+        up = {s["spanID"]: next((r["spanID"] for r in s["references"]), None) for s in spans}
+        def depth(i): return 0 if up.get(i) not in up else 1 + depth(up[i])
+        for s in spans[:int(sys.argv[2]) if len(sys.argv) > 2 else 99]:
+            a, n = int(30 * (s["startTime"] - t0) / total), max(1, int(30 * s["duration"] / total))
+            bad = " ERROR" if any(g["key"] == "error" for g in s["tags"]) else ""
+            print(f'{t["processes"][s["processID"]]["serviceName"]:8}{"  " * depth(s["spanID"]) + s["operationName"]:30}|{" " * a + "#" * n:31}| {s["duration"] / 1000:5.0f}ms{bad}')
+        print(len(spans), "spans in", len({s["processID"] for s in spans}), "services")
+        EOF
+        T=$(curl -s -D - -o /dev/null localhost:8001/checkout | tr -d '\r' | awk 'tolower($1)=="x-trace-id:"{print $2}'); sleep 3; python3 show.py $T
+        echo "open http://localhost:16686/trace/$T"
+      explain: "من غير ما تفتح الكود: البنك واخد 90% من الوقت، وهو جوه خدمة الدفع مش المتجر. تسريع stock.check مش هيفرق."
+      expect: "‏6 spans in 2 services، و bank.authorize أطول خط."
+    - do: امسك N+1.
+      cmd: |
+        for p in orders orders-fast; do T=$(curl -s -D - -o /dev/null localhost:8001/$p | tr -d '\r' | awk 'tolower($1)=="x-trace-id:"{print $2}'); sleep 2; echo "== $p"; python3 show.py $T 5; done
+      explain: "كل استعلام لوحده سريع (4ms)، فمحدش هيشتكي منه. الشكل هو اللي بيفضح: سلم من 40 درجة."
+      expect: "الأول 42 span وحوالي 170ms، والتاني 2 وحوالي 5ms."
+    - do: من الخطأ للوج.
+      cmd: |
+        until [ "$(curl -s -D h.txt -o /dev/null -w '%{http_code}' localhost:8001/checkout)" = 500 ]; do :; done; T=$(tr -d '\r' < h.txt | awk 'tolower($1)=="x-trace-id:"{print $2}'); sleep 3
+        python3 show.py $T | grep ERROR; docker compose logs --no-log-prefix | grep $T | jq -c '{service, status, msg}'
+      explain: "نفس الرقم في الخدمتين وفي اللوج. المتجر بيقول HTTP 500 بس، و payment بيقول السبب: ‏bank timeout."
+      expect: "كام Span بـ ERROR، وسطرين من خدمتين."
+    - do: اقطع الـ Context.
+      cmd: |
+        PROPAGATE=no docker compose up -d shop 2>&1 | grep Started; sleep 2
+        T=$(curl -s -D - -o /dev/null localhost:8001/checkout | tr -d '\r' | awk 'tolower($1)=="x-trace-id:"{print $2}'); sleep 3; python3 show.py $T
+        docker compose up -d shop 2>&1 | grep Started
+      explain: "الرحلة وقفت عند باب المتجر: فيه 800ms ومش عارفين ليه. لو شفت الشكل ده في شغلك، دور على `traceparent` ضاع فين."
+      expect: "‏3 spans in 1 services."
+  verify: "ضيف Attribute اسمه `customer.plan`، وابحث بيه في Jaeger من خانة Tags."
+  troubleshooting:
+    - p: "مفيش Traces."
+      s: "الـ SDK بيبعت على دفعات، استنى ثانيتين. وبعدها `docker compose logs shop | grep -i export`."
+    - p: "الـ Spans مش ورا بعض."
+      s: "ساعة السيرفرات مختلفة. فعل NTP."
+  extra: "حط OTel Collector في النص بـ tail_sampling يحتفظ بالأخطاء كلها و 10% من الباقي."
+  cleanup: |
+    ```Ubuntu
+    cd ~/obs/trace && docker compose down --rmi local
+    ```
+mistakes:
+  - m: "بيانات شخصية أو باسورد في Attributes."
+    fix: "نفس قواعد اللوج."
+  - m: "‏Span لكل دالة صغيرة."
+    fix: "للشبكة وقاعدة البيانات والخطوات المهمة."
+  - m: "‏100% Sampling على زحمة كبيرة."
+    fix: "‏Tail sampling."
+summary:
+  - ‏Trace رحلة، و Span محطة.
+  - ‏traceparent هو اللي بيربط الخدمات.
+  - ‏OpenTelemetry معيار من غير ارتباط بشركة.
+  - "مقياس، وبعده Trace، وبعده لوج."
+terms:
+  - { t: Trace, ar: "رحلة طلب واحد كاملة." }
+  - { t: Span, ar: "خطوة ليها بداية ونهاية وأب." }
+  - { t: Context propagation, ar: "نقل رقم الرحلة بين الخدمات." }
+  - { t: OTLP, ar: "بروتوكول إرسال بيانات OpenTelemetry." }
+  - { t: Sampling, ar: "الاحتفاظ بجزء من الـ Traces." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: طلب عدى على 4 خدمات. كام trace_id؟
+    options: [واحد, أربعة, ولا واحد, على حسب الوقت]
+    explain: رقم واحد، و Spans كتير.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: أنهي Header بيربطهم؟
+    options: [traceparent, Authorization, Content-Type, Host]
+    explain: معيار W3C.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: "Trace فيه 200 Span من نفس الـ SQL ورا بعض، كل واحد 3ms."
+    options: [N+1 ويتحول لاستعلام واحد, قاعدة البيانات بطيئة, محتاج سيرفر أكبر, الشبكة واقعة]
+    explain: العدد هو المشكلة.
+  - kind: scenario
+    level: 3
+    ref: 3
+    q: محتاج كل الـ Traces الفاشلة و 1% من الباقي.
+    options: [Tail sampling, "Head sampling ‏1%", من غير sampling, تكبر الديسك]
+    explain: القرار بعد ما الرحلة تخلص.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: الـ Trace بيقف عند الـ Queue.
+    options: [الـ context مش بيتحط في الرسالة, الـ Queue بطيئة, Jaeger واقع, sampling]
+    explain: حطه في headers الرسالة.
+  - kind: tf
+    level: 2
+    ref: 2
+    q: "‏OpenTelemetry بيربطك بشركة واحدة."
+    answer: false
+    explain: غير العنوان بس.
+  - kind: mcq
+    level: 2
+    ref: 4
+    q: إزاي تروح من Trace للوج بتاعه؟
+    options: [trace_id في كل سطر, نفس اللون, اسم المطور, رقم الـ Port]
+    explain: ابحث بيه.
+  - kind: bug
+    level: 3
+    ref: 0
+    q: "الـ Trace: الإجمالي 2000ms، والـ Spans جواه مجموعهم 300ms. يعني إيه؟"
+    options: [فيه شغل من غير Span, Jaeger غلطان, الشبكة سريعة, كله تمام]
+    explain: زود Spans في الحتة الفاضية.
+exercise:
+  q: "الصفحة بتاخد 1200ms: ‏3 استدعاءات ورا بعض (400 و 500 و 250) مش معتمدين على بعض. هتعمل إيه وهتبقى كام؟"
+  answer: |
+    شغلهم **في نفس الوقت**: الوقت هيبقى أطول واحد، 500ms، زائد حوالي 50 شغل الصفحة نفسها: 550ms تقريبًا.
+
+    وفي الـ Trace هتشوفهم خطوط فوق بعض بدل سلم. وبعدها تبص على الـ 500: ‏Cache؟ أو Timeout؟
+sources:
+  - { t: "OpenTelemetry concepts", url: "https://opentelemetry.io/docs/concepts/signals/traces/" }
+  - { t: "Jaeger", url: "https://www.jaegertracing.io/docs/latest/" }
+  - { t: "W3C Trace Context", url: "https://www.w3.org/TR/trace-context/" }

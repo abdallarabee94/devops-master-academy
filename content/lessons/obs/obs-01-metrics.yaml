@@ -1,0 +1,280 @@
+id: obs-01
+title: "يعني إيه مراقبة، وإيه اللي يستاهل يتقاس"
+en: Monitoring fundamentals and metrics
+level: intermediate
+minutes: 25
+topics: [Monitoring Fundamentals, Metrics]
+prereqs: [dk-14]
+objectives:
+  - تفرق بين Monitoring و Observability
+  - تعرف الـ 4 إشارات الدهبية
+  - تفرق بين Counter و Gauge و Histogram
+  - تخلي تطبيقك يطلع مقاييس
+simple: |
+  تابلوه العربية: السرعة، والحرارة، والبنزين. مش محتاج تفتح الكبوت كل شوية، ومحتاج لمبة تنور قبل ما العربية تقف. المقاييس هي العدادات، والتنبيه هو اللمبة.
+why: |
+  من غير مراقبة، أول واحد يعرف إن الموقع واقع هو العميل. ومن غير أرقام، كل نقاش عن البطء بيبقى رأي قصاد رأي.
+where: |
+  - أي خدمة عليها ناس.
+  - قرار تكبير أو تصغير السيرفرات.
+  - قبل وبعد كل نشر.
+example: |
+  متجر كان بيراقب الـ CPU بس، وكان 20% ومرتاح. في نفس الوقت 1 من كل 5 طلبات دفع بيفشل من ساعتين. العداد الغلط كان أخضر.
+sections:
+  - h: Monitoring و Observability
+    md: |
+      **Monitoring:** أسئلة أنت عارفها من الأول. "الأخطاء زادت؟"
+
+      **Observability:** تقدر تسأل سؤال جديد عمرك ما فكرت فيه. "ليه عملاء الإسكندرية بس بطيئين؟"
+
+      وده بييجي من 3 أنواع بيانات:
+    diagram:
+      type: table
+      title: الأعمدة التلاتة
+      head: [النوع, بيرد على, مثال]
+      rows:
+        - ["Metrics", "فيه مشكلة؟ قد إيه؟", "5% أخطاء"]
+        - ["Logs", "إيه اللي حصل بالظبط؟", "card declined, order 91"]
+        - ["Traces", "فين في الطريق؟", "2.1 ثانية جوه خدمة الدفع"]
+  - h: الـ 4 إشارات الدهبية
+    md: |
+      1. **Latency:** الوقت. واحسب الناجح والفاشل كل واحد لوحده.
+      2. **Traffic:** طلبات في الثانية.
+      3. **Errors:** نسبة الفشل.
+      4. **Saturation:** قربنا نتملي؟ ذاكرة، واتصالات، وطابور.
+
+      للخدمات احفظ **RED** (‏Rate و Errors و Duration)، وللأجهزة **USE** (‏Utilization و Saturation و Errors).
+  - h: أنواع المقاييس
+    md: |
+      - **Counter:** بيزيد بس، وبيتصفر مع الـ restart. ‏`http_requests_total`. اسأله دايمًا "بيزيد بسرعة إيه؟".
+      - **Gauge:** طالع نازل. الذاكرة، وعدد الطلبات الشغالة.
+      - **Histogram:** توزيع في خانات. منه بتطلع "95% من الطلبات أسرع من كام؟".
+  - h: المتوسط بيكدب
+    md: |
+      9 طلبات في 100ms وواحد في 10 ثواني: المتوسط 1.09 ثانية، ومحدش فعلًا شاف الرقم ده.
+
+      استخدم **Percentiles**: ‏p50 المستخدم العادي، و p95 و p99 اللي هيشتكوا.
+  - h: الـ Labels والانفجار
+    md: |
+      `http_requests_total{route="/checkout",code="500"}`: كل تركيبة Labels سلسلة لوحدها بتتخزن.
+
+      ‏route و code كويسين. رقم المستخدم أو الطلب **كارثة**: مليون مستخدم = مليون سلسلة. دي مكانها الـ Logs. اسم المشكلة **Cardinality**.
+commands:
+  - c: curl /metrics
+    ex: "curl -s localhost:8000/metrics | grep -v '^#'"
+    d: يوريك المقاييس زي ما Prometheus هيقراها.
+  - c: docker compose up -d --build
+    d: يبني ويشغل المعمل.
+  - c: docker stats --no-stream
+    d: استهلاك الـ Containers دلوقتي.
+lab:
+  title: تطبيق بيتكلم أرقام
+  goal: "هتبني متجر صغير بيطلع مقاييس، وعليه زوار وهميين، وتحسب الإشارات الدهبية بإيدك، وتشوف المتوسط وهو بيخدعك. هنستخدمه في المرحلة كلها."
+  tools: [WSL Ubuntu, Docker, Python]
+  needs: ["بورت 8000 فاضي"]
+  minutes: 35
+  steps:
+    - do: المتجر والزوار.
+      cmd: |
+        mkdir -p ~/obs/shop && cd ~/obs/shop
+        cat > app.py <<'EOF'
+        import json, random, sys, time, uuid
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        from urllib.parse import parse_qsl, urlparse
+        from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
+
+        REQS = Counter("http_requests_total", "Requests", ["route", "code"])
+        TIME = Histogram("http_request_duration_seconds", "Latency", ["route"], buckets=[.025, .05, .1, .25, .5, 1, 2.5, 5])
+        BUSY = Gauge("http_requests_in_progress", "Running now")
+        fault = {"error": 0.0, "slow": 0.0}          # the lab breaks the shop from here
+
+        class Shop(BaseHTTPRequestHandler):
+            def send(self, code, body, kind="application/json"):
+                body = body if isinstance(body, bytes) else (json.dumps(body) + "\n").encode()
+                self.send_response(code); self.send_header("Content-Type", kind); self.send_header("Content-Length", str(len(body)))
+                self.end_headers(); self.wfile.write(body)
+            def do_GET(self):
+                url = urlparse(self.path)
+                if url.path == "/metrics": return self.send(200, generate_latest(), CONTENT_TYPE_LATEST)
+                if url.path == "/fault":
+                    fault.update({k: float(v) for k, v in parse_qsl(url.query) if k in fault}); return self.send(200, fault)
+                route = url.path if url.path in ("/", "/products", "/checkout") else "other"
+                start, code, why = time.time(), 200, "ok"
+                with BUSY.track_inprogress():
+                    time.sleep(random.uniform(.01, .04) + (random.uniform(.03, .12) if route == "/checkout" else 0))
+                    if route == "/checkout" and random.random() < fault["slow"]: time.sleep(random.uniform(1, 2)); why = "payment provider slow"
+                    if route == "other": code, why = 404, "no such page"
+                    elif route == "/checkout" and random.random() < fault["error"]: code, why = 500, "payment provider refused the connection"
+                took = time.time() - start
+                REQS.labels(route, code).inc(); TIME.labels(route).observe(took)
+                rid = self.headers.get("X-Request-ID") or uuid.uuid4().hex[:12]
+                print(json.dumps({"time": time.strftime("%FT%TZ", time.gmtime()), "level": "error" if code >= 500 else "info", "service": "shop",
+                                  "route": route, "status": code, "ms": round(took * 1000), "request_id": rid, "msg": why}), flush=True)
+                self.send(code, {"route": route, "msg": why, "request_id": rid})
+            def log_message(self, *a): pass
+
+        def visitors(base):
+            import threading, urllib.request
+            def one():
+                while True:
+                    try: urllib.request.urlopen(base + random.choices(["/", "/products", "/checkout"], [5, 3, 2])[0], timeout=6).read()
+                    except Exception: pass
+                    time.sleep(random.uniform(.2, .8))
+            for _ in range(8): threading.Thread(target=one, daemon=True).start()
+            time.sleep(1e9)
+
+        if sys.argv[1:] == ["visitors"]: visitors("http://shop:8000")
+        ThreadingHTTPServer(("", 8000), Shop).serve_forever()
+        EOF
+        cat > Dockerfile <<'EOF'
+        FROM python:3.14-slim
+        RUN pip install --no-cache-dir prometheus_client==0.*
+        COPY app.py /app.py
+        USER 10001
+        ENTRYPOINT ["python", "/app.py"]
+        EOF
+        cat > compose.yaml <<'EOF'
+        name: obs
+        services:
+          shop:
+            build: .
+            ports: ["127.0.0.1:8000:8000"]
+            logging: { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+          visitors:
+            build: .
+            command: [visitors]
+            depends_on: [shop]
+        EOF
+        echo 'COMPOSE_FILE=compose.yaml' > .env; docker compose up -d --build 2>&1 | grep -E "Started|Error"; sleep 5; curl -s localhost:8000/checkout
+      explain: "‏`/fault` هو زرار التخريب بتاع المعمل. ومتعملش حاجة زيه في الحقيقة."
+      expect: "الاتنين Started، ورد فيه request_id."
+    - do: شوف الأنواع التلاتة.
+      cmd: |
+        m() { curl -s localhost:8000/metrics | grep -v '^#'; }
+        m | grep "^http_requests_total"; m | grep in_progress; m | grep 'duration_seconds_bucket{le="[^"]*",route="/checkout"}'
+      explain: "الـ Histogram متراكم: خانة `le=0.25` فيها كل اللي أسرع من ربع ثانية، ومنهم اللي قبلها."
+      expect: "‏Counter لكل route و code، و Gauge واحد، و 9 خانات."
+    - do: احسب الـ Rate بإيدك.
+      cmd: |
+        n() { m | grep "^http_requests_total" | awk '{s+=$2} END {print s}'; }
+        a=$(n); sleep 10; b=$(n); python3 -c "print('requests per second:', round(($b-$a)/10, 1))"
+        docker compose restart shop >/dev/null 2>&1; sleep 2; echo "before restart $b, after $(n)"
+      explain: "رقم الـ Counter لوحده ملوش معنى. الفرق على الوقت هو المعلومة. وبعد الـ restart اتصفر، و Prometheus بيفهم ده لوحده."
+      expect: "حوالي 15 في الثانية، وبعدها رقم صغير."
+    - do: خليه يبوظ، وشوف المتوسط.
+      cmd: |
+        curl -s "localhost:8000/fault?slow=0.2&error=0.1"; sleep 25
+        m | python3 -c "
+        import sys, re
+        b, s, c, r = {}, 0, 0, {}
+        for l in sys.stdin:
+            k, v = l.rsplit(' ', 1); v = float(v)
+            if 'route=\"/checkout\"' not in k: continue
+            if '_bucket' in k: b[float(re.search(r'le=\"([^\"]+)\"', k)[1])] = v
+            elif 'seconds_sum' in k: s = v
+            elif 'requests_total' in k: r[re.search(r'code=\"(\d+)', k)[1]] = v
+        total = b[float('inf')]
+        print('average  %.2fs' % (s / total))
+        for q in (.5, .95): print('p%d under %ss' % (q * 100, next(le for le, n in sorted(b.items()) if n >= q * total)))
+        print('errors   %.0f%%' % (100 * r.get('500', 0) / sum(r.values())))"
+        docker stats --no-stream --format '{{.Name}} cpu {{.CPUPerc}}' | grep shop
+      explain: "الأغلبية سريعة، وواحد من كل 5 بيستنى أكتر من ثانية. المتوسط خبى ده، والـ CPU مرتاح خالص. لو بتراقب الـ CPU بس، كله تمام!"
+      expect: "متوسط بين الاتنين، و p50 صغير، و p95 كبير، و CPU قليل."
+    - do: رجعه سليم.
+      cmd: |
+        curl -s "localhost:8000/fault?slow=0&error=0"; docker compose stop 2>&1 | grep -c Stopped
+      explain: "سيب الفولدر، كل دروس المرحلة هتبني عليه."
+      expect: "0 و 0، وبعدها 2."
+  verify: "ضيف Counter اسمه `orders_total` بيزيد مع كل checkout ناجح. ده مقياس شغل (Business) مش تقني، والإدارة هتحبه."
+  troubleshooting:
+    - p: "`port is already allocated`"
+      s: "حاجة تانية على 8000. ‏`docker ps`، أو غير الرقم الأول في ports."
+    - p: "الأرقام مبتزيدش."
+      s: "الزوار واقفين. ‏`docker compose ps` و `docker compose logs visitors`."
+  extra: "ضيف Label اسمه `user` بقيمة عشوائية من 10000، وبص على حجم `/metrics` بعد دقيقة. دي الـ Cardinality."
+  cleanup: |
+    ```Ubuntu
+    cd ~/obs/shop && docker compose down
+    ```
+mistakes:
+  - m: "تراقب الأجهزة وتنسى المستخدم."
+    fix: "ابدأ بالأخطاء والوقت عند باب الخدمة."
+  - m: "تعتمد على المتوسط."
+    fix: "p95 و p99."
+  - m: "رقم مستخدم أو طلب في Label."
+    fix: "في الـ Logs."
+summary:
+  - ‏Metrics و Logs و Traces، وكل واحد لسؤال.
+  - "4 إشارات: وقت، وطلبات، وأخطاء، وامتلاء."
+  - ‏Counter بيتقاس بسرعته، و Gauge بقيمته، و Histogram بتوزيعه.
+  - المتوسط بيخبي المشكلة.
+terms:
+  - { t: Observability, ar: "إنك تفهم حالة النظام من بياناته من غير ما تعدل فيه." }
+  - { t: Golden Signals, ar: "الوقت والطلبات والأخطاء والامتلاء." }
+  - { t: Percentile, ar: "p95 يعني 95% من الطلبات أسرع من الرقم ده." }
+  - { t: Cardinality, ar: "عدد تركيبات الـ Labels المختلفة." }
+  - { t: Histogram, ar: "عد في خانات عشان تعرف التوزيع." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: عدد الطلبات من ساعة ما التطبيق اشتغل. نوعه؟
+    options: [Counter, Gauge, Histogram, Log]
+    explain: بيزيد بس.
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: الذاكرة المستخدمة دلوقتي؟
+    options: [Gauge, Counter, Histogram, Trace]
+    explain: طالعة نازلة.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: "المتوسط 200ms، والعملاء بيشتكوا من البطء. تبص على؟"
+    options: [p95 و p99, المتوسط تاني, الـ CPU, عدد السيرفرات]
+    explain: المشكلة في الذيل.
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: مطور ضاف Label اسمه `email`. إيه اللي هيحصل؟
+    options: [ملايين السلاسل و Prometheus يقع, المراقبة هتبقى أدق, مفيش فرق, الـ Logs هتقف]
+    explain: وكمان بيانات شخصية في مكان غلط.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: أنهي واحدة مش من الـ 4 إشارات؟
+    options: [عدد المطورين, Latency, Errors, Saturation]
+    explain: والرابعة Traffic.
+  - kind: tf
+    level: 2
+    ref: 1
+    q: "CPU ‏20% دليل كفاية إن الخدمة سليمة."
+    answer: false
+    explain: ممكن كل الطلبات بتفشل بسرعة.
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: عارف إن الدفع بطيء، وعاوز تعرف أنهي خطوة جوه الطلب بالظبط.
+    options: [Traces, Metrics, Uptime check, Dashboards]
+    explain: الطريق خطوة خطوة.
+  - kind: bug
+    level: 2
+    ref: 2
+    q: "الرسم خط طالع للأبد ومش مفيد. ليه؟"
+    code: |
+      graph: http_requests_total
+    options: [Counter لازم rate, المقياس غلط, لازم Gauge, ناقص alert]
+    explain: "`rate(http_requests_total[5m])`"
+exercise:
+  q: "خدمة إرسال رسايل بتقرا من Queue. اكتب 5 مقاييس ليها ونوع كل واحد، وأنهي واحد هتنبه عليه."
+  answer: |
+    - `messages_sent_total{status}`: ‏Counter.
+    - `message_send_duration_seconds`: ‏Histogram.
+    - `queue_depth`: ‏Gauge.
+    - `oldest_message_age_seconds`: ‏Gauge.
+    - `workers_busy`: ‏Gauge.
+
+    التنبيه على **عمر أقدم رسالة**: ده اللي المستخدم بيحسه. طول الطابور لوحده ممكن يكون عالي وبيخلص بسرعة.
+sources:
+  - { t: "SRE Book: Monitoring", url: "https://sre.google/sre-book/monitoring-distributed-systems/" }
+  - { t: "Prometheus metric types", url: "https://prometheus.io/docs/concepts/metric_types/" }

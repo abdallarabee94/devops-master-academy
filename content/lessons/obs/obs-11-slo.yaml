@@ -1,0 +1,223 @@
+id: obs-11
+title: "SLI و SLO و SLA: كويس كفاية يعني كام؟"
+en: SLI, SLO, SLA and error budgets
+level: advanced
+minutes: 30
+topics: [Service Level Indicators, Service Level Objectives, Service Level Agreements]
+prereqs: [obs-06]
+objectives:
+  - تفرق بين SLI و SLO و SLA
+  - تحسب Error budget
+  - تكتب تنبيه Burn rate
+  - تستخدم الميزانية في قرار النشر
+simple: |
+  محل بيتزا. **SLI:** نسبة الطلبات اللي وصلت في 30 دقيقة. **SLO:** هدفنا جوه المحل 95%. **SLA:** مكتوب على الباب: "أكتر من 45 دقيقة؟ مجانًا". هدفك الداخلي أصعب من وعدك، عشان تلحق نفسك.
+why: |
+  "عاوزين 100%" جملة سهلة ومستحيلة. كل 9 زيادة بتتكلف كتير، والعميل على موبايل شبكته 99% مش هيلاحظ. ‏SLO بيحول الخناقة بين "انشر بسرعة" و "متلمسش حاجة" لرقم.
+where: |
+  - بين فريق المنتج وفريق التشغيل.
+  - عقود العملاء والـ Cloud.
+example: |
+  خدمة هدفها 99.9%، وفي نص الشهر لسه معاها 80% من الميزانية. قرروا ينشروا أسرع ويجربوا. الشهر اللي بعده خلصت في أسبوع، فوقفوا المميزات واشتغلوا على الثبات. من غير خناق.
+sections:
+  - h: التلات حروف
+    diagram:
+      type: table
+      title: مين لمين
+      head: [الاسم, هو إيه, مثال]
+      rows:
+        - ["SLI", "القياس الفعلي", "99.93% من الدفع نجح في أقل من ثانية"]
+        - ["SLO", "هدف داخلي ومدة", "99.9% في 30 يوم"]
+        - ["SLA", "عقد وفيه تعويض", "أقل من 99.5% = خصم 10%"]
+    md: |
+      ‏SLI الكويس نسبة: **الكويس ÷ الكل**، من ناحية العميل. مش CPU.
+  - h: ميزانية الأخطاء
+    md: |
+      ‏100% ناقص الهدف. ‏99.9% في 30 يوم = 0.1% = **43 دقيقة** واقعين، أو 1000 فاشل من كل مليون.
+
+      الميزانية بتتصرف: نشر، وتجارب، وصيانة، وأعطال. لو لسه معاك، اتحرك. ولو خلصت، الأولوية للثبات.
+  - h: كام 9؟
+    md: |
+      - **99%:** ‏7 ساعات في الشهر. أدوات داخلية.
+      - **99.9%:** ‏43 دقيقة. أغلب المواقع.
+      - **99.99%:** ‏4 دقايق. مينفعش بني آدم يصحى ويصلح، لازم كل حاجة تتصلح لوحدها.
+
+      ومش هتكون أحسن من اللي بتعتمد عليه: 3 خدمات ورا بعض كل واحدة 99.9% = 99.7%.
+  - h: Burn rate
+    md: |
+      بتصرف الميزانية بسرعة قد إيه؟ ‏**1** يعني هتخلص بالظبط آخر المدة. ‏**14.4** يعني هتخلص في يومين.
+
+      - ‏14.4 على ساعة **و** 5 دقايق: ‏Page.
+      - ‏6 على 6 ساعات **و** نص ساعة: ‏Page.
+      - ‏1 على 3 أيام: ‏Ticket.
+
+      المدة الطويلة بتأكد إنها مهمة، والقصيرة بتأكد إنها **لسه شغالة**، فالتنبيه يقفل بسرعة بعد التصليح.
+  - h: ابدأ إزاي
+    md: |
+      1. رحلة واحدة مهمة: "الدفع".
+      2. قيسها أسبوعين.
+      3. الهدف قريب من الحالي، وصاحب المنتج موافق.
+      4. اتفق على اللي هيحصل لما الميزانية تخلص، **قبل** ما تخلص.
+commands:
+  - c: "(1 - SLO) * 30d"
+    ex: "python3 -c 'print((1-.999)*30*24*60, \"minutes\")'"
+    d: ميزانية الشهر بالدقايق.
+  - c: "increase(errors[30d]) / increase(total[30d])"
+    d: نسبة الأخطاء في المدة كلها.
+  - c: promtool test rules
+    ex: "promtool test rules slo.test.yml"
+    d: يجرب ساعات من الزمن في لحظة.
+lab:
+  title: ‏SLO للدفع وتنبيه Burn rate
+  goal: "هتحسب ميزانيات، وتكتب قواعد Burn rate، وتجرب 3 عطلات طول كل واحد ساعات في ثانية، وبعدها تصرف ميزانية المتجر فعلًا."
+  tools: [WSL Ubuntu, Docker, Python]
+  needs: ["المعمل من دروس Prometheus والتنبيهات"]
+  minutes: 35
+  steps:
+    - do: الـ 9 بتكلف كام؟
+      cmd: |
+        cd ~/obs/shop
+        python3 - <<'EOF'
+        for s in (99, 99.5, 99.9, 99.95, 99.99): print(f"{s:6}%  down per 30 days: {(100-s)/100*30*24*60:7.1f} min   failed per million: {(100-s)*1e4:7.0f}")
+        chain = .999 ** 3; print(f"\nthree services at 99.9% in a row: {chain:.2%}")
+        two = 1 - (1 - .99) ** 2; print(f"two copies at 99%, one is enough:  {two:.2%}")
+        EOF
+      explain: "السلسلة بتضعف، والنسخة التانية بتقوي (لو فعلًا مستقلين عن بعض)."
+      expect: "‏99.9% = 43.2 دقيقة، والسلسلة 99.70%، والنسختين 99.99%."
+    - do: القواعد.
+      cmd: |
+        python3 - <<'EOF'
+        import json
+        SEL, SLO = 'route="/checkout"', .999
+        total = f'http_requests_total{{{SEL}}}'; bad = f'http_requests_total{{{SEL},code=~"5.."}}'
+        rules = [{"record": f"checkout:sli_bad:ratio_rate{w}", "expr": f"(sum(rate({bad}[{w}])) or vector(0)) / sum(rate({total}[{w}]))"} for w in ("5m", "30m", "1h", "6h")]
+        def alert(name, burn, long, short, sev): return {"alert": name, "expr": f"checkout:sli_bad:ratio_rate{long} > {burn} * {1 - SLO:.4f} and checkout:sli_bad:ratio_rate{short} > {burn} * {1 - SLO:.4f}",
+            "labels": {"severity": sev, "team": "shop"}, "annotations": {"summary": f"Checkout burns its 30 day error budget {burn} times too fast"}}
+        rules += [alert("CheckoutFastBurn", 14.4, "1h", "5m", "page"), alert("CheckoutSlowBurn", 6, "6h", "30m", "page")]
+        json.dump({"groups": [{"name": "checkout-slo", "rules": rules}]}, open("slo.yml", "w"), indent=1)
+        EOF
+        sed -i 's/^rule_files:.*/rule_files: [rules.yml, alerts.yml, slo.yml]/' prometheus.yml
+        docker compose up -d prometheus shop visitors 2>&1 | grep -c Error; docker compose exec prometheus promtool check rules /etc/prometheus/slo.yml | grep SUCCESS; jq -r '.groups[0].rules[4].expr' slo.yml
+      explain: "‏JSON هو YAML صحيح، فممكن تولد القواعد من Python لـ 20 خدمة. الـ SLI هنا نجاح بس. والأحسن تضيف السرعة: طلب أبطأ من ثانية = وحش."
+      expect: "‏0، و 6 rules found، والشرط بمدتين."
+    - do: جرب 3 أعطال في ثانية.
+      cmd: |
+        python3 - <<'EOF'
+        import json
+        def case(name, ok, bad, minutes, fast, slow):     # 6 healthy hours at 1000 requests per minute, then the fault
+            exp = lambda n, on: [{"exp_labels": {"severity": "page", "team": "shop"}, "exp_annotations": {"summary": f"Checkout burns its 30 day error budget {n} times too fast"}}] if on else []
+            s = 'http_requests_total{route="/checkout",code="%s"}'
+            return {"name": name, "interval": "1m", "input_series": [{"series": s % 200, "values": f"0+1000x360 {360000+ok}+{ok}x120"}, {"series": s % 500, "values": f"0+0x360 {bad}+{bad}x120"}],
+                    "alert_rule_test": [{"eval_time": f"{360+minutes}m", "alertname": "CheckoutFastBurn", "exp_alerts": exp(14.4, fast)}, {"eval_time": f"{360+minutes}m", "alertname": "CheckoutSlowBurn", "exp_alerts": exp(6, slow)}]}
+        json.dump({"rule_files": ["slo.yml"], "evaluation_interval": "1m", "tests": [
+            case("everything fails, after 2 minutes", 0, 1000, 2, True, False),
+            case("one in 1000 fails for an hour", 999, 1, 60, False, False),
+            case("5 percent fail, after 10 minutes", 950, 50, 10, False, False),
+            case("5 percent fail, after 25 minutes", 950, 50, 25, True, False),
+            case("4 percent fail, after 70 minutes", 960, 40, 70, True, True)]}, open("slo.test.yml", "w"), indent=1)
+        EOF
+        docker compose exec prometheus promtool test rules /etc/prometheus/slo.test.yml 2>&1 | grep -E "SUCCESS|FAILED|name:|exp:|got:"
+      explain: "وقوع كامل: صحاك في دقيقتين. ‏1 من 1000: ده بالظبط المسموح، فسكت. ‏5%: استنى لحد ما بقى مؤثر على الميزانية. نفس القاعدة، وسرعة رد على قد الخطورة."
+      expect: "SUCCESS."
+    - do: اصرف ميزانية المتجر.
+      cmd: |
+        q() { curl -s localhost:9090/api/v1/query --data-urlencode "query=$1" | jq -r '.data.result[0].value[1] // "none"'; }
+        curl -s "localhost:8000/fault?error=0.2&slow=0"; sleep 75; curl -s "localhost:8000/fault?error=0"
+        B=$(q 'sum(increase(http_requests_total{route="/checkout",code=~"5.."}[5m]))'); T=$(q 'sum(increase(http_requests_total{route="/checkout"}[5m]))')
+        python3 -c "
+        bad, total = $B, $T; month = total * 12 * 24 * 30; budget = month * .001
+        print(f'failed {bad:.0f} of {total:.0f}  sli {1-bad/total:.2%}')
+        print(f'budget for 30 days: {budget:.0f} failures, this one minute used {bad/budget:.1%} of it')
+        print('burn rate over these 5 minutes: %.0f' % (bad / total / .001))"
+        curl -s localhost:9090/api/v1/alerts | jq -c '[.data.alerts[].labels.alertname]'
+      explain: "دقيقة واحدة بـ 20% فشل صرفت حوالي 2% من ميزانية شهر كامل. لما تقول للمدير \"معانا 50 دقيقة زي دي في الشهر\" هيفهم أسرع من أي رسم."
+      expect: "أرقام الفشل، ونسبة من الميزانية، و Burn rate عالي، و CheckoutFastBurn في القايمة."
+  verify: "غير الهدف لـ 99% وشغل نفس الاختبارات. أنهي اتغير؟ وليه؟"
+  troubleshooting:
+    - p: "الـ SLI رجع `none`."
+      s: "مفيش زيارات في المدة، أو Prometheus لسه بادئ."
+    - p: "‏promtool: ‏FAILED في حالة واحدة."
+      s: "بص على exp و got. لو غيرت الهدف، النتايج المتوقعة لازم تتغير."
+  extra: "ضيف Panel في Grafana: الميزانية الباقية من 100% لـ 0، على 30 يوم."
+  cleanup: |
+    ```Ubuntu
+    docker compose stop
+    ```
+mistakes:
+  - m: "الهدف 100%."
+    fix: "مفيش نشر ولا تجارب ولا نوم. اختار رقم ليه ميزانية."
+  - m: "‏SLO يساوي SLA."
+    fix: "الداخلي أصعب، عشان تلحق قبل التعويض."
+  - m: "‏30 SLO لخدمة."
+    fix: "‏1 لـ 3، على رحلات العميل."
+  - m: "الميزانية خلصت ومحدش عمل حاجة."
+    fix: "سياسة مكتوبة ومتفق عليها."
+summary:
+  - ‏SLI قياس، و SLO هدف، و SLA عقد.
+  - "‏99.9% = 43 دقيقة في الشهر."
+  - الميزانية بتقرر سرعة النشر.
+  - ‏Burn rate بمدتين تنبيه هادي وسريع.
+terms:
+  - { t: SLI, ar: "نسبة بتقيس تجربة العميل." }
+  - { t: SLO, ar: "الهدف الداخلي للـ SLI في مدة." }
+  - { t: SLA, ar: "وعد في عقد وفيه تعويض." }
+  - { t: Error budget, ar: "الفشل المسموح بيه: 100% ناقص الهدف." }
+  - { t: Burn rate, ar: "سرعة صرف الميزانية بالنسبة للمسموح." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 0
+    q: أنهي واحد فيه تعويض مالي؟
+    options: [SLA, SLO, SLI, Runbook]
+    explain: عقد.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: ميزانية 99.9% في 30 يوم؟
+    options: [حوالي 43 دقيقة, 7 ساعات, 4 دقايق, يوم]
+    explain: "0.001 × 43200 دقيقة."
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: يوم 10 في الشهر والميزانية خلصت.
+    options: [نوقف المميزات ونشتغل على الثبات, نغير الهدف لـ 90%, نقفل المراقبة, ننشر أسرع]
+    explain: ده الاتفاق.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: أحسن SLI لمتجر؟
+    options: [نسبة عمليات الدفع الناجحة تحت ثانية, متوسط CPU, عدد السيرفرات, عدد الـ Deployments]
+    explain: من ناحية العميل.
+  - kind: scenario
+    level: 3
+    ref: 3
+    q: "ليه نحط مدة 5 دقايق جنب الساعة في الشرط؟"
+    options: [عشان التنبيه يقفل بسرعة بعد التصليح, عشان يضرب أبطأ, للرسم, عشان الـ CPU]
+    explain: الساعة هتفضل عالية بعد ما اتصلح.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: خدمتك بتعتمد على 3 خدمات كل واحدة 99.9%، وعاوز 99.99%.
+    options: [مستحيل كده، لازم بدائل أو Cache, سهل, تكتبها في العقد وخلاص, تزود CPU]
+    explain: السلسلة 99.7%.
+  - kind: tf
+    level: 2
+    ref: 1
+    q: لو الميزانية مبتتصرفش خالص كل شهر، ممكن نتحرك أسرع أو الهدف سهل زيادة.
+    answer: true
+    explain: الثبات الزيادة ليه تمن.
+  - kind: fill
+    level: 2
+    ref: 3
+    q: "Burn rate = ____ معناه الميزانية هتخلص بالظبط مع آخر المدة. (رقم)"
+    accept: ["1", "١"]
+    explain: أكتر منه = قبل المعاد.
+exercise:
+  q: "‏4 مليون طلب في الشهر، والهدف 99.95%. نشر فاشل عمل 600 فشل. كام فاضل؟ وتكمل نشر؟"
+  answer: |
+    الميزانية: 4,000,000 × 0.0005 = **2000** فشل. اتصرف 600 = 30%، وفاضل 1400.
+
+    تكمل، بس لو لسه أول الشهر خد بالك: كام نشر زي ده تستحمل؟ اتنين. فالأول اعرف ليه الاختبارات و الـ Canary معدوش الغلطة.
+sources:
+  - { t: "SRE Workbook: Implementing SLOs", url: "https://sre.google/workbook/implementing-slos/" }
+  - { t: "Alerting on SLOs", url: "https://sre.google/workbook/alerting-on-slos/" }
