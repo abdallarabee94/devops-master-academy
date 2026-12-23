@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { LessonProgress } from '../src/db/repo';
 import { hoursLeft, lastDays, lessonDone, lessonPct, overallPct, pace, showPct, stagePct, streak } from '../src/domain/progress';
-import { lessonLock, nextLesson, stageLock, type Ctx } from '../src/domain/unlock';
+import { nextLesson, type Ctx } from '../src/domain/path';
 import { buildQuiz, isRight, normalize } from '../src/domain/quiz';
 import { areaFinished, areaResult } from '../src/domain/placement';
 import { currentLevel } from '../src/domain/levels';
@@ -49,42 +49,29 @@ describe('stage and overall progress', () => {
   });
 });
 
-describe('unlocking', () => {
-  const s1 = stage('s1', ['A', 'B']), s2 = stage('s2', ['X', 'Y'], { requires: ['s1'] }), s3 = stage('s3', ['N'], { requires: ['s2'] });
+describe('where to go next', () => {
+  const s1 = stage('s1', ['A', 'B']), s2 = stage('s2', ['X', 'Y'], { requires: ['s1'] });
   const L = [lesson('a', 's1', ['A']), lesson('b', 's1', ['B']), lesson('x', 's2', ['X']), lesson('y', 's2', ['Y'])];
-  const ctx = (m: Ctx['map'], pl: Ctx['placement'] = {}): Ctx => ({ stages: [s1, s2, s3], lessons: L, map: m, rules: off, placement: pl });
-  it('starts with only the first lesson open', () => {
-    const c = ctx(new Map());
-    expect(L.map((l) => lessonLock(l, c).open)).toEqual([true, false, false, false]);
-    expect(nextLesson(c)?.id).toBe('a');
+  const ctx = (m: Ctx['map'], pl: Ctx['placement'] = {}): Ctx => ({ stages: [s1, s2], lessons: L, map: m, rules: off, placement: pl });
+  const known = { s1: { right: 3, total: 3, level: 'known' as const } };
+  it('starts at the first lesson', () => expect(nextLesson(ctx(new Map()))?.id).toBe('a'));
+  it('goes on to the lesson opened last, wherever it is', () => {
+    expect(nextLesson(ctx(new Map([p('a', 'rl', 5), p('y', '', 9)])))?.id).toBe('y');
   });
-  it('a passed quiz without the lab does not open the next lesson', () => {
-    expect(lessonLock(L[1], ctx(new Map([p('a', 'rq')])))).toEqual({ open: false, need: { lesson: L[0] } });
+  it('after a finished lesson, offers the next one of the same stage, not the start of the path', () => {
+    expect(nextLesson(ctx(new Map([p('x', 'rlq', 9)])))?.id).toBe('y');
   });
-  it('opens step by step, then the next stage', () => {
-    expect(lessonLock(L[1], ctx(new Map([p('a', 'rlq')]))).open).toBe(true);
-    const c = ctx(new Map([p('a', 'rlq'), p('b', 'rlq')]));
-    expect(lessonLock(L[2], c).open).toBe(true);
-    expect(lessonLock(L[3], c).open).toBe(false);
+  it('after the last lesson of a stage, goes back to the first unfinished one', () => {
+    expect(nextLesson(ctx(new Map([p('a', 'rlq', 1), p('y', 'rlq', 9)])))?.id).toBe('b');
+  });
+  it('offers a stage known from placement last, and knowing is not finishing', () => {
+    const c = ctx(new Map(), known);
     expect(nextLesson(c)?.id).toBe('x');
+    expect(overallPct(c.stages, L, c.map, off)).toBe(0);
+    expect(nextLesson(ctx(new Map([p('x', 'rlq'), p('y', 'rlq')]), known))?.id).toBe('a');
   });
-  it('a stage with no lessons is never satisfied', () => {
-    const s4 = stage('s4', ['Q'], { requires: ['s3'] });
-    const c = { ...ctx(new Map([p('x', 'rlq'), p('y', 'rlq')])), stages: [s1, s2, s3, s4] };
-    expect(stageLock(s3, c).open).toBe(true);
-    expect(stageLock(s4, c)).toEqual({ open: false, need: { stage: s3 } });
-  });
-  it('a known area opens all its lessons and the next stage, and is offered last', () => {
-    const c = ctx(new Map(), { s1: { right: 3, total: 3, level: 'known' } });
-    expect(L.map((l) => lessonLock(l, c).open)).toEqual([true, true, true, false]);
-    expect(nextLesson(c)?.id).toBe('x');
-    expect(overallPct(c.stages, L, c.map, off)).toBe(0); // knowing is not the same as finishing
-  });
-  it('a partial area changes nothing', () => expect(lessonLock(L[1], ctx(new Map(), { s1: { right: 2, total: 3, level: 'partial' } })).open).toBe(false));
-  it('continue goes to the last opened unfinished lesson', () => {
-    const c = ctx(new Map([p('a', 'rl', 5), p('x', 'r', 9)]), { s1: { right: 3, total: 3, level: 'known' } });
-    expect(nextLesson(c)?.id).toBe('x');
-  });
+  it('the start after placement ignores what was opened before', () => expect(nextLesson(ctx(new Map([p('y', '', 9)])), false)?.id).toBe('a'));
+  it('is empty when all is finished', () => expect(nextLesson(ctx(new Map(L.map((l) => p(l.id, 'rlq')))))).toBeUndefined());
 });
 
 describe('grading', () => {

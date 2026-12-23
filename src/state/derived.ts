@@ -4,7 +4,7 @@ import { lessonById, lessons, questionById, stages } from '../content';
 import type { Part } from '../db/repo';
 import { currentLevel } from '../domain/levels';
 import { hoursLeft, lessonDone, overallPct, pace, partDone, requiredParts, stagePct, streak } from '../domain/progress';
-import { nextLesson } from '../domain/unlock';
+import { nextLesson } from '../domain/path';
 import { isOff } from './learn';
 import { useStore } from './store';
 

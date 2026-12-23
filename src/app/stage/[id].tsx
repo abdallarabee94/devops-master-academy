@@ -4,7 +4,6 @@ import { Fragment } from 'react';
 import { View } from 'react-native';
 import { lessons, lessonsForTopic, lessonsOf, stageById } from '../../content';
 import { lessonDone, lessonPct, showPct, stagePct } from '../../domain/progress';
-import { lessonLock } from '../../domain/unlock';
 import { useStore } from '../../state/store';
 import { Grid } from '../../ui/wide';
 import { Bar, Btn, Card, Empty, H, Icon, Row, Screen, T } from '../../ui/kit';
@@ -22,7 +21,7 @@ export default function StageScreen() {
     <Screen grid title={t(`${st.n}. ${st.ar}`, `${st.n}. ${st.en}`)}>
       <Card><T color={c.sub} ar>{st.desc}</T><Row><View style={{ flex: 1 }}><Bar value={p} /></View><T w="b">{showPct(p)}%</T></Row>
         <T size={13} color={c.sub}>{t(`تقدير وقت المرحلة: ${count(st.hours, 'hour')}`, `Estimated: ${st.hours} hours`)}</T>
-        {known ? <T size={14} color={c.ok}>{t('عديت أسئلة المجال ده في تحديد المستوى، فكل دروسه مفتوحة تراجعها بسرعة. التقدم بيزيد بس لما تخلص الدرس.', 'You passed this area in the placement test, so all its lessons are open for a quick review.')}</T> : null}
+        {known ? <T size={14} color={c.ok}>{t('عديت أسئلة المجال ده في تحديد المستوى، فتقدر تراجعه بسرعة. التقدم بيزيد بس لما تخلص الدرس.', 'You passed this area in the placement test, so a quick review is enough.')}</T> : null}
         {st.paid ? <T size={14} color={c.warn}>{t('المرحلة دي فيها AWS و Azure. كل خطوة ممكن تكلف فلوس هيبقى قبلها تحذير وبديل محلي مجاني.', 'This stage uses AWS and Azure. Any step that can cost money will carry a warning and a free local option.')}</T> : null}
       </Card>
       {own.length === 0 ? <Empty icon="construct" title={t('الدروس لسه ما اتكتبتش', 'Lessons not written yet')} body={t('دي المواضيع اللي هتتغطى. هتنزل في تحديثات جاية من غير ما تفقد تقدمك.', 'These are the topics to come. They arrive in updates that keep your progress.')} /> : null}
@@ -33,11 +32,11 @@ export default function StageScreen() {
           <Fragment key={co.id}>
             {st.courses.length > 1 || mine.length ? <H icon="book">{st.courses.length > 1 ? t(co.ar, co.en) : t('الدروس', 'Lessons')}</H> : null}
             <Grid min={380}>{mine.map((l) => {
-              const lock = lessonLock(l, ctx), pc = lessonPct(l, snap.progress, rules);
+              const pc = lessonPct(l, snap.progress, rules);
               return (
-                <Card key={l.id} onPress={() => (lock.open ? router.push({ pathname: '/lesson/[id]', params: { id: l.id } }) : say(lock.need.lesson ? t(`خلص الأول: ${lock.need.lesson.title}`, `Finish first: ${lock.need.lesson.en}`) : t(`خلص الأول مرحلة: ${lock.need.stage!.ar}`, `Finish the stage first: ${lock.need.stage!.en}`)))} style={{ opacity: lock.open ? 1 : 0.65 }}>
+                <Card key={l.id} onPress={() => router.push({ pathname: '/lesson/[id]', params: { id: l.id } })}>
                   <Row>
-                    <Icon n={pc >= 1 ? 'checkmark-circle' : lock.open ? (pc > 0 ? 'ellipsis-horizontal-circle' : 'play-circle') : 'lock-closed'} size={26} color={pc >= 1 ? c.ok : lock.open ? c.accent : c.sub} />
+                    <Icon n={pc >= 1 ? 'checkmark-circle' : pc > 0 ? 'ellipsis-horizontal-circle' : 'play-circle'} size={26} color={pc >= 1 ? c.ok : c.accent} />
                     <View style={{ flex: 1 }}><T w="m">{l.n}. {t(l.title, l.en)}</T><T size={12} color={c.sub}>{l.topics.join(' · ')}</T></View>
                     <T size={13} color={c.sub}>{showPct(pc)}%</T>
                   </Row>

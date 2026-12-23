@@ -1,0 +1,267 @@
+id: adv-01
+title: "DevSecOps: الأمان خطوة في كل مرحلة"
+en: DevSecOps and the secure software development lifecycle
+level: advanced
+minutes: 30
+topics: [DevSecOps Fundamentals, Secure Software Development Lifecycle]
+prereqs: [cicd-11]
+objectives:
+  - تحط فحص أمان في كل خطوة من الشغل
+  - تفرق بين SAST و SCA و DAST
+  - تشغل 4 أنواع فحص على مشروع
+  - تقرر إيه اللي يوقف النشر
+simple: |
+  بناية. لو مهندس السلامة جه بعد ما الناس سكنت، هيهد حيطان. لو كان موجود من الرسمة، هيزود باب طوارئ بخط قلم. نفس الفكرة: كل ما تكتشف بدري، أرخص.
+why: |
+  أغلب الاختراقات مش عبقرية: باسورد في Git، أو مكتبة قديمة فيها ثغرة معروفة، أو حاجة مفتوحة على الإنترنت بالغلط. التلاتة دول آلة بتكشفهم في دقيقة.
+where: |
+  - أي Pipeline محترم.
+  - شركات فيها تدقيق (بنوك، وصحة).
+example: |
+  في ديسمبر 2021 ظهرت ثغرة Log4Shell في مكتبة لوج مستخدمة في كل حتة. اللي عنده قايمة بكل مكتباته (SBOM) عرف في ساعة هو متأثر فين. والباقي قعد أسابيع يدور.
+sections:
+  - h: الأمان في كل خطوة
+    diagram:
+      type: flow
+      title: Secure SDLC
+      items:
+        - { t: "Plan", s: "Threat modeling: إيه اللي ممكن يحصل؟" }
+        - { t: "Code", s: "مراجعة، و pre-commit للأسرار" }
+        - { t: "Build", s: "SAST و SCA و SBOM" }
+        - { t: "Test", s: "DAST على نسخة شغالة" }
+        - { t: "Deploy", s: "فحص IaC والصورة، وتوقيع" }
+        - { t: "Run", s: "مراقبة، وتحديثات، وخطة استجابة" }
+    md: |
+      اسمها **Shift left**: قرب الفحص من لحظة الكتابة. والمسؤولية على الفريق كله، وفريق الأمن بيوفر الأدوات والقواعد.
+  - h: أنواع الفحص
+    diagram:
+      type: table
+      title: كل واحد بيشوف حاجة
+      head: [النوع, بيفحص, بيكشف]
+      rows:
+        - ["Secret scan", "Git وتاريخه", "باسوردات وتوكنات"]
+        - ["SAST", "الكود من غير تشغيل", "SQL injection و eval"]
+        - ["SCA", "المكتبات", "ثغرات معروفة (CVE)"]
+        - ["IaC scan", "Terraform و Dockerfile و YAML", "إعدادات مفتوحة"]
+        - ["DAST", "التطبيق شغال من برة", "Headers ناقصة وصفحات مكشوفة"]
+    md: |
+      مفيش واحد يكفي. الكود ممكن يكون نضيف والمكتبة مثقوبة.
+  - h: Threat modeling في ربع ساعة
+    md: |
+      ارسم الخدمة، وعلى كل سهم اسأل:
+
+      1. حد ممكن يدعي إنه حد تاني؟
+      2. حد ممكن يعدل البيانات في السكة؟
+      3. حد ممكن يشوف حاجة مش بتاعته؟
+      4. حد ممكن يوقفها؟
+
+      اكتب أهم 3، وصلحهم.
+  - h: إيه اللي يوقف النشر؟
+    md: |
+      لو كله بيوقف، الفريق هيلغي الفحص. ابدأ كده:
+
+      - **يوقف:** سر جديد، أو ثغرة Critical **ليها حل**.
+      - **Ticket بمعاد:** ‏High.
+      - **تقرير:** الباقي.
+
+      والاستثناء مكتوب في ملف، بسبب وتاريخ انتهاء.
+  - h: سلسلة التوريد
+    md: |
+      كودك 5%، والباقي مكتبات ناس تانية. ثبت النسخ بـ lock file، واعمل **SBOM** (قايمة المكونات)، ووقع الصور (Cosign)، وخلي الـ Actions بـ SHA مش بـ tag.
+commands:
+  - c: gitleaks git
+    ex: "docker run --rm -v $PWD:/repo zricethezav/gitleaks:v8.30.1 git /repo"
+    d: أسرار في كل تاريخ Git.
+  - c: semgrep scan --config
+    ex: "semgrep scan --config rules.yml ."
+    d: ‏SAST بقواعد.
+  - c: pip-audit -r requirements.txt
+    d: ثغرات مكتبات Python. وفي Node ‏`npm audit`.
+  - c: trivy config .
+    d: غلطات Dockerfile و Terraform و Kubernetes.
+  - c: trivy fs --format cyclonedx
+    ex: "trivy fs --format cyclonedx -o sbom.json ."
+    d: يطلع SBOM.
+lab:
+  title: افحص مشروع مليان مشاكل وصلحه
+  goal: "عندك تطبيق فيه 4 أنواع ثغرات. هتكشفهم بـ 4 أدوات، وتصلحهم، وتعمل بوابة واحدة تقول ينزل ولا لأ."
+  tools: [WSL Ubuntu, Docker, Python, Git]
+  minutes: 45
+  steps:
+    - do: المشروع التعبان.
+      cmd: |
+        mkdir -p ~/adv/sec && cd ~/adv/sec && git init -q -b main . && git config user.name lab && git config user.email lab@example.com
+        cat > app.py <<'EOF'
+        import sqlite3, subprocess
+        from flask import Flask, request
+        app = Flask(__name__)
+        @app.get("/user")
+        def user():
+            return str(sqlite3.connect("app.db").execute("select id, name from users where name = '" + request.args["name"] + "'").fetchall())
+        @app.get("/ping")
+        def ping():
+            return subprocess.check_output("ping -c1 " + request.args["host"], shell=True)
+        EOF
+        printf 'flask==3.0.0\njinja2==3.1.2\nwerkzeug==3.0.0\n' > requirements.txt
+        printf 'FROM python:latest\nADD . /app\nRUN pip install -r /app/requirements.txt\nCMD ["python","-m","flask","--app","/app/app.py","run","--host=0.0.0.0"]\n' > Dockerfile
+        python3 -c "import random,string; r=random.SystemRandom(); print('PAYMENT_API_KEY=\"' + ''.join(r.choices(string.ascii_letters+string.digits, k=40)) + '\"')" > config.env
+        git add -A && git commit -qm "first version" && git rm -q config.env && git commit -qm "remove the key" && ls && git log --oneline
+      explain: "المفتاح اتمسح في الـ commit التاني، ومش باين في الملفات. تفتكر راح؟"
+      expect: "‏3 ملفات، و 2 commits."
+    - do: "الأسرار: دور في التاريخ."
+      cmd: |
+        gl() { docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.30.1 git /repo --no-banner --redact "$@" 2>&1; }
+        gl -v | grep -E "RuleID|File|Commit|leaks"
+      explain: "لسه موجود، وأي حد عمل clone معاه. فالحل مش المسح: **غير المفتاح عند صاحب الخدمة**، وبعدها نضف التاريخ لو لازم."
+      expect: "‏generic-api-key في config.env، و leaks found: 1."
+    - do: "‏SAST: الكود نفسه."
+      cmd: |
+        cat > rules.yml <<'EOF'
+        rules:
+          - id: sql-built-by-hand
+            languages: [python]
+            severity: ERROR
+            message: SQL is joined with user input. Use parameters.
+            pattern: $DB.execute($A + ...)
+          - id: shell-true
+            languages: [python]
+            severity: ERROR
+            message: shell=True runs whatever the user types.
+            pattern: subprocess.$F(..., shell=True, ...)
+        EOF
+        sg() { docker run --rm -v "$PWD:/src" semgrep/semgrep semgrep scan --metrics=off --disable-version-check --config rules.yml --json app.py 2>/dev/null; }
+        sg | jq -r '.results[] | "\(.check_id) line \(.start.line)"'
+      explain: "كتبنا قاعدتين عشان تفهم الفكرة. ‏`--config p/python` بينزل مئات القواعد الجاهزة. اللي بيكتب `; cat /etc/passwd` في host هياخد الملف."
+      expect: "قاعدتين، سطر 6 وسطر 9."
+    - do: "‏SCA و IaC."
+      cmd: |
+        python3 -m venv /tmp/audit && /tmp/audit/bin/pip -q install pip-audit 2>&1 | grep -i error
+        /tmp/audit/bin/pip-audit -r requirements.txt --no-deps --disable-pip -f json 2>/dev/null | jq -r '.dependencies[] | select(.vulns | length > 0) | "\(.name) \(.version): \(.vulns | length) known, fixed in \([.vulns[].fix_versions[]] | unique | last)"'
+        tv() { docker run --rm -v "$PWD:/w" aquasec/trivy:0.77.0 config -q --severity HIGH,CRITICAL,MEDIUM "$@" /w 2>/dev/null; }
+        tv -f json | jq -r '.Results[]? | .Misconfigurations[]? | "\(.Severity) \(.Title)"'
+      explain: "المكتبات مش غلطتك، بس مسؤوليتك. والصورة شغالة root ومن غير نسخة ثابتة."
+      expect: "‏jinja2 و werkzeug بعدد ثغراتهم والنسخة السليمة، وتحذير عن root و latest."
+    - do: صلح.
+      cmd: |
+        python3 - <<'EOF'
+        s = open("app.py").read()
+        s = s.replace("""name = '" + request.args["name"] + "'")""", """name = ?", (request.args["name"],))""")
+        s = s.replace("""subprocess.check_output("ping -c1 " + request.args["host"], shell=True)""", """subprocess.check_output(["ping", "-c1", "--", str(ipaddress.ip_address(request.args["host"]))])""").replace("import sqlite3", "import ipaddress, sqlite3")
+        open("app.py", "w").write(s)
+        EOF
+        /tmp/audit/bin/pip-audit -r requirements.txt --no-deps --disable-pip -f json 2>/dev/null | python3 -c "
+        import json, sys
+        v = lambda s: tuple(int(x) for x in s.split('.') if x.isdigit())
+        for d in json.load(sys.stdin)['dependencies']: print(d['name'] + '==' + max([d['version']] + [f for x in d['vulns'] for f in x['fix_versions']], key=v))" > new.txt && mv new.txt requirements.txt; cat requirements.txt
+        printf 'FROM python:3.14-slim\nWORKDIR /app\nCOPY requirements.txt .\nRUN pip install --no-cache-dir -r requirements.txt\nCOPY app.py .\nUSER 10001\nHEALTHCHECK CMD python -c "import socket; socket.create_connection((\x27localhost\x27, 5000))"\nCMD ["python","-m","flask","run","--host=0.0.0.0"]\n' > Dockerfile
+        grep -n "execute\|check_output" app.py
+      explain: "‏`?` بيخلي الكلام بيانات مش أمر. والـ host لازم يكون IP فعلًا، ومن غير Shell. والنسخ اترفعت لأول نسخة فيها كل الحلول."
+      expect: "نسخ جديدة، وسطرين من غير لزق كلام."
+    - do: بوابة واحدة.
+      cmd: |
+        cat > gate.sh <<'EOF'
+        #!/bin/bash
+        # exit 1 = do not release
+        bad=0; say() { printf '%-9s %s\n' "$1" "$2"; [ "$2" = ok ] || bad=1; }
+        docker run --rm -v "$PWD:/repo" zricethezav/gitleaks:v8.30.1 git /repo --no-banner --log-opts="-1" >/dev/null 2>&1 && say secrets ok || say secrets FAIL
+        n=$(docker run --rm -v "$PWD:/src" semgrep/semgrep semgrep scan --metrics=off --config rules.yml --json app.py 2>/dev/null | jq '.results | length'); [ "$n" = 0 ] && say code ok || say code "FAIL ($n)"
+        n=$(/tmp/audit/bin/pip-audit -r requirements.txt --no-deps --disable-pip -f json 2>/dev/null | jq '[.dependencies[].vulns[] | select(.fix_versions | length > 0)] | length'); [ "$n" = 0 ] && say libraries ok || say libraries "FAIL ($n)"
+        n=$(docker run --rm -v "$PWD:/w" aquasec/trivy:0.77.0 config -q --severity HIGH,CRITICAL -f json /w 2>/dev/null | jq '[.Results[]?.Misconfigurations[]?] | length'); [ "$n" = 0 ] && say image ok || say image "FAIL ($n)"
+        exit $bad
+        EOF
+        chmod +x gate.sh; git add -A; git commit -qm "fix security findings"; ./gate.sh; echo "exit $?"
+        docker run --rm -v "$PWD:/w" aquasec/trivy:0.77.0 fs -q --format cyclonedx /w 2>/dev/null > sbom.json; jq -r '.components[] | select(.type=="library") | .name + " " + .version' sbom.json
+      explain: "أي Pipeline يقدر يشغل `./gate.sh`، والـ exit code هو القرار. الأسرار بتتفحص في آخر commit، لأن القديم اتعرف واتغير. والـ SBOM هتحتاجه يوم الثغرة الجديدة."
+      expect: "‏4 ok، و exit 0، وقايمة المكتبات."
+  verify: "ضيف `eval(request.args['x'])` واكتب له قاعدة، وتأكد إن البوابة بتقفل."
+  troubleshooting:
+    - p: "‏trivy بيقول `failed to download vulnerability DB`."
+      s: "‏`config` و SBOM مش محتاجينها. لفحص الثغرات محتاج إنترنت مفتوح، أو خد نسخة محلية."
+    - p: "‏pip-audit فاضي."
+      s: "النسخ لازم تكون مكتوبة بـ `==`."
+  extra: "حط gate.sh في GitHub Actions، وشغل gitleaks كـ pre-commit عشان السر ميوصلش أصلًا."
+  cleanup: |
+    ```Ubuntu
+    rm -r /tmp/audit
+    ```
+mistakes:
+  - m: "فحص مرة في السنة."
+    fix: "كل Pull request، وكل ليلة للمكتبات."
+  - m: "كل حاجة بتوقف النشر."
+    fix: "‏Critical ليها حل، والأسرار. والباقي بمعاد."
+  - m: "مسح السر من الكود وخلاص."
+    fix: "غيره."
+  - m: "الأمان شغلة فريق تاني."
+    fix: "الفريق اللي كتب هو اللي بيصلح."
+summary:
+  - ‏Shift left، بدري يعني أرخص.
+  - ‏SAST للكود، و SCA للمكتبات، و DAST للشغال.
+  - بوابة قليلة وصارمة.
+  - ‏SBOM عشان تعرف عندك إيه.
+terms:
+  - { t: SAST, ar: "فحص الكود من غير تشغيل." }
+  - { t: SCA, ar: "فحص المكتبات عن ثغرات معروفة." }
+  - { t: DAST, ar: "فحص التطبيق وهو شغال من برة." }
+  - { t: SBOM, ar: "قايمة بكل مكونات البرنامج." }
+  - { t: Threat modeling, ar: "تفكير منظم في اللي ممكن يهاجمك." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: مكتبة قديمة فيها CVE. مين يكشفها؟
+    options: [SCA, SAST, DAST, Linter]
+    explain: المكتبات.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: توكن اترفع على GitHub واتمسح بعد دقيقة.
+    options: [يتغير فورًا, خلاص اتمسح, يتحول private, نستنى نشوف]
+    explain: فيه برامج بتمسح GitHub كل ثانية.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: الفحص طلع 400 تحذير Low، والفريق بيتجاهله.
+    options: [وقف على Critical وأسرار والباقي بالتدريج, وقف على كله, شيل الفحص, زود الأدوات]
+    explain: إشارة واضحة أحسن من دوشة.
+  - kind: bug
+    level: 2
+    ref: 1
+    q: "إيه الثغرة؟"
+    code: |
+      db.execute("select * from t where id = " + request.args["id"])
+    options: [SQL injection, XSS, تسريب ذاكرة, مفيش]
+    explain: "استخدم `?` والقيمة لوحدها."
+  - kind: mcq
+    level: 2
+    ref: 4
+    q: ثغرة جديدة في مكتبة، وعندك 60 خدمة. إيه اللي يقولك متأثر فين؟
+    options: [SBOM, DAST, Firewall, README]
+    explain: بحث في القوايم.
+  - kind: order
+    level: 2
+    ref: 0
+    q: رتب من الأبدر.
+    items: [Threat modeling, فحص الأسرار قبل commit, SAST في الـ Pipeline, DAST على بيئة تجربة, مراقبة الإنتاج]
+    explain: على ترتيب الشغل.
+  - kind: tf
+    level: 1
+    ref: 1
+    q: لو SAST نضيف، التطبيق آمن.
+    answer: false
+    explain: المكتبات والإعدادات والتشغيل ليهم فحصهم.
+  - kind: scenario
+    level: 2
+    ref: 4
+    q: "‏`uses: someone/action@v1` في Pipeline فيها أسرار. الأأمن؟"
+    options: [تثبيت على commit SHA, "@main", "@latest", نسخ الأسرار]
+    explain: الـ tag ممكن يتغير تحتك.
+exercise:
+  q: "اعمل Threat model لصفحة \"نسيت الباسورد\". ‏3 تهديدات وحل لكل واحد."
+  answer: |
+    - حد يجرب إيميلات ويعرف مين عنده حساب: نفس الرد في كل الحالات.
+    - حد يخمن الكود: طويل وعشوائي، ومدته قصيرة، وحد للمحاولات.
+    - حد يستخدم اللينك تاني: مرة واحدة، وبيلغي الجلسات القديمة.
+sources:
+  - { t: "OWASP Top 10", url: "https://owasp.org/www-project-top-ten/" }
+  - { t: "NIST SSDF", url: "https://csrc.nist.gov/projects/ssdf" }
+  - { t: "OWASP DevSecOps Guideline", url: "https://owasp.org/www-project-devsecops-guideline/" }

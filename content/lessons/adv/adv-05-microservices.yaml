@@ -1,0 +1,245 @@
+id: adv-05
+title: "Microservices: تقسم إمتى وإمتى لأ"
+en: Microservices
+level: advanced
+minutes: 30
+topics: [Microservices]
+prereqs: [adv-03]
+objectives:
+  - تقارن Monolith بـ Microservices بأمانة
+  - تعرف الحدود الصح للخدمة
+  - تختار بين اتصال مباشر ورسايل
+  - تمنع وقوع خدمة يوقع الباقي
+simple: |
+  مطعم صغير: طباخ واحد بيعمل كله، وأسرع. كبر المطعم؟ محطة للشوي ومحطة للحلويات. بس دلوقتي محتاج حد ينسق، ولو محطة الحلويات قفلت، متقفلش المطعم كله.
+why: |
+  التقسيم بيحل مشكلة **ناس** أكتر من مشكلة كود: 8 فرق واقفين في طابور واحد عشان ينشروا. لو إنتوا فريق واحد، غالبًا هتدفع التمن من غير المكسب.
+where: |
+  - شركات فيها فرق كتير على منتج واحد.
+  - جزء محتاج يكبر لوحده، زي معالجة الصور.
+example: |
+  ‏Amazon Prime Video نقلت أداة مراقبة الفيديو من Microservices لتطبيق واحد، وقالت في 2023 إن التكلفة نزلت 90%. مش معناها إن التقسيم غلط، معناها إنه مش دين.
+sections:
+  - h: المقارنة
+    diagram:
+      type: table
+      title: كل واحد وتمنه
+      head: [السؤال, Monolith, Microservices]
+      rows:
+        - ["النشر", "كله مع بعض", "كل خدمة لوحدها"]
+        - ["استدعاء دالة", "نانو ثانية ومبيفشلش", "شبكة: بطيء وممكن يفشل"]
+        - ["معاملة على جدولين", "BEGIN / COMMIT", "صعبة: Saga"]
+        - ["تتبع مشكلة", "Stack trace", "محتاج Tracing"]
+        - ["التشغيل", "سيرفر و Pipeline", "K8s ومراقبة و 30 Pipeline"]
+    md: |
+      النصيحة الأشهر: ابدأ بـ **Modular monolith**: تطبيق واحد بحدود واضحة جواه. ولما فريق يتخنق فعلًا، افصل حتة.
+  - h: الحدود الصح
+    md: |
+      قسم على **الشغل** (الطلبات، والمخزون، والدفع)، مش على الطبقات (خدمة قاعدة البيانات، وخدمة الواجهة).
+
+      - كل خدمة ليها **قاعدتها**. لو اتنين بيقروا نفس الجدول، إنت عملت Monolith موزع: أسوأ ما في العالمين.
+      - لو لازم تنشر 3 خدمات مع بعض كل مرة، هما خدمة واحدة.
+  - h: مباشر ولا رسايل؟
+    diagram:
+      type: flow
+      title: الطلب اتعمل، ومين محتاج يعرف؟
+      items:
+        - { t: "Orders", s: "حفظ الطلب ورد على العميل فورًا" }
+        - { t: "Queue", s: "رسالة: order.created" }
+        - { t: "Email", s: "بيبعت لما يقدر" }
+        - { t: "Reports", s: "بيقرا نفس الرسالة، ومحدش عدل Orders" }
+    md: |
+      - **مباشر (HTTP, gRPC):** محتاج الرد دلوقتي. "الكارت مقبول؟"
+      - **رسايل (RabbitMQ, Kafka, SQS):** حصل حاجة، واللي يهمه يعرف. ولو المستقبل واقع، الرسالة مستنية.
+  - h: العزل
+    md: |
+      سلسلة مباشرة من 5 خدمات بتقع لو أي واحدة وقعت. احمي نفسك: ‏Timeout، وقيمة بديلة، و Circuit breaker، و Bulkhead (موارد منفصلة لكل خدمة بتكلمها).
+  - h: اللي حواليها
+    md: |
+      - **API Gateway:** باب واحد: دخول، وحد للطلبات، وتوجيه.
+      - **Service discovery:** ‏DNS في Kubernetes.
+      - **Service mesh** (Istio, Linkerd): تشفير وإعادة محاولة من برة الكود. متبدأش بيها.
+      - **توافق النسخ:** العقد بين الخدمات بيتضاف له ومبيتشالش منه.
+commands:
+  - c: redis-cli xadd
+    ex: "redis-cli xadd orders '*' id 7"
+    d: يحط رسالة في Stream.
+  - c: redis-cli xpending
+    ex: "redis-cli xpending orders email"
+    d: رسايل اتاخدت ولسه متأكدتش.
+  - c: docker compose stop email
+    d: جرب وقوع خدمة لوحدها.
+lab:
+  title: وقعت خدمة الإيميل، والبيع مكمل؟
+  goal: "هتشغل متجر بيكلم الإيميل مباشر، وتوقع الإيميل وتشوف البيع بيقف، وبعدها تحولها لرسايل، وتوقعه تاني."
+  tools: [WSL Ubuntu, Docker, Python]
+  needs: ["بورت 8091 فاضي"]
+  minutes: 40
+  steps:
+    - do: ‏3 خدمات وطابور.
+      cmd: |
+        mkdir -p ~/adv/micro && cd ~/adv/micro
+        cat > svc.py <<'EOF'
+        import json, os, socket, time, urllib.request
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        import redis
+        ROLE, MODE = os.environ["ROLE"], os.environ.get("MODE", "direct"); q = redis.Redis("queue", decode_responses=True)
+
+        def order():
+            n = q.incr("order_number")
+            if MODE == "direct": urllib.request.urlopen(f"http://email:8000/{n}", timeout=5).read()
+            else: q.xadd("orders", {"id": n})
+            return {"order": n}
+        def send(n): time.sleep(.3); q.rpush("sent", n)                      # a slow mail provider
+
+        class H(BaseHTTPRequestHandler):
+            def do_GET(self):
+                try: code, body = 200, order() if ROLE == "orders" else send(self.path[1:]) or "sent"
+                except Exception as e: code, body = 503, {"error": type(e).__name__}
+                self.send_response(code); self.end_headers(); self.wfile.write((json.dumps(body) + "\n").encode())
+            def log_message(self, *a): pass
+
+        def consume(group, work):
+            try: q.xgroup_create("orders", group, "0", mkstream=True)
+            except redis.ResponseError: pass
+            me = socket.gethostname()
+            while True:
+                old = q.xautoclaim("orders", group, me, min_idle_time=5000, count=5)[1]          # taken by a worker that died
+                for _, msgs in ([("orders", old)] if old else q.xreadgroup(group, me, {"orders": ">"}, count=5, block=1000) or []):
+                    for mid, m in msgs: work(m["id"]); q.xack("orders", group, mid)
+
+        if ROLE == "email" and MODE == "queue": consume("email", send)
+        if ROLE == "reports": consume("reports", lambda n: q.incr("report_total"))
+        ThreadingHTTPServer(("", 8000), H).serve_forever()
+        EOF
+        cat > compose.yaml <<'EOF'
+        name: micro
+        x-s: &s
+          build: { context: ., dockerfile_inline: "FROM python:3.14-slim\nRUN pip install --no-cache-dir redis==7.*\nCOPY svc.py /\nCMD [\"python\", \"-u\", \"/svc.py\"]\n" }
+          depends_on: [queue]
+          restart: unless-stopped
+        services:
+          queue: { image: "redis:8-alpine", command: [redis-server, --appendonly, "yes"] }
+          orders: { <<: *s, ports: ["127.0.0.1:8091:8000"], environment: { ROLE: orders, MODE: "${MODE:-direct}" } }
+          email: { <<: *s, environment: { ROLE: email, MODE: "${MODE:-direct}" } }
+        EOF
+        docker compose up -d --build 2>&1 | grep -E " Started|rror"
+        until curl -sf localhost:8091 >/dev/null; do sleep 1; done; buy() { curl -s -w ' %{http_code} %{time_total}s\n' localhost:8091 | tr -d '\n'; echo; }; buy
+      explain: "العميل بيستنى الإيميل يتبعت (0.3 ثانية) عشان يشوف \"تم\". هو محتاج يستنى ده؟"
+      expect: "رقم الطلب، و 200، وأكتر من 0.3 ثانية."
+    - do: وقع الإيميل.
+      cmd: |
+        docker compose stop email 2>&1 | grep Stopped; buy; docker compose start email 2>&1 | grep -c Started
+      explain: "ميزة جانبية وقفت البيع كله. ده اسمه **Cascading failure**."
+      expect: "‏503 و URLError."
+    - do: حولها لرسايل، ووقعه تاني.
+      cmd: |
+        echo 'MODE=queue' > .env; docker compose up -d 2>&1 | grep -E "(orders|email).*Started"; sleep 3
+        docker compose exec -T queue redis-cli del sent >/dev/null; docker compose stop email 2>&1 | grep Stopped; for i in 1 2 3 4 5; do buy; done
+        x() { docker compose exec -T queue redis-cli "$@"; }; echo "waiting: $(x xlen orders)  sent: $(x llen sent)"
+        docker compose start email >/dev/null 2>&1; sleep 5; echo "after email came back, sent: $(x llen sent)"
+      explain: "البيع مكمل وأسرع، والإيميلات استنت واتبعتت لما الخدمة رجعت. ومحدش عمل حاجة بإيده."
+      expect: "‏5 طلبات 200 في أجزاء من الثانية، و sent: 0، وبعدها 5."
+    - do: خدمة جديدة من غير ما تلمس القديم.
+      cmd: |
+        cat > compose.override.yaml <<'EOF'
+        services:
+          reports: { extends: { file: compose.yaml, service: email }, environment: { ROLE: reports } }
+        EOF
+        docker compose up -d 2>&1 | grep "reports.*Started"; sleep 3; echo "reports counted: $(x get report_total)"
+      explain: "فريق التقارير اشترك في نفس الرسايل، **وأخد القديم كمان**. فريق الطلبات معرفش أصلًا. ده المكسب الحقيقي."
+      expect: "Started، و 5 أو أكتر."
+    - do: زحمة؟ كبر الجزء البطيء بس. وموت واحد وهو شغال.
+      cmd: |
+        x del sent >/dev/null; for i in $(seq 40); do curl -s -o /dev/null localhost:8091; done; sleep 4; A=$(x llen sent)
+        docker compose up -d --scale email=4 2>&1 | grep -c "email.*Started"; docker kill micro-email-1 >/dev/null; sleep 12
+        echo "one worker for 4s: $A   four workers, one killed: $(x llen sent) of 40"; x xpending orders email | head -1
+      explain: "اللي مات كان ماسك رسايل. بعد 5 ثواني زميله خدها (xautoclaim) لأنها **متأكدتش**. ممكن تلاقي 41: رسالة اتبعتت ومات قبل ما يأكد، فاتبعتت تاني. الحل في الدرس الجاي."
+      expect: "رقم قليل، وبعدها 40 أو أكتر شوية، و 0 معلق."
+  verify: "خلي خدمة الإيميل تفشل في رسالة معينة دايمًا. إيه اللي هيحصل؟ (محتاج Dead letter queue بعد 5 محاولات.)"
+  troubleshooting:
+    - p: "‏sent بتفضل 0."
+      s: "`docker compose logs email`. وتأكد إن MODE=queue للاتنين."
+    - p: "الرسايل بتتكرر كتير."
+      s: "‏min_idle_time أقصر من وقت الشغل نفسه، فحد تاني بياخدها."
+  extra: "ضيف API Gateway بـ Traefik قدام orders بحد 5 طلبات في الثانية."
+  cleanup: |
+    ```Ubuntu
+    docker compose down -v --rmi local
+    ```
+mistakes:
+  - m: "‏20 خدمة وفريق من 3."
+    fix: "‏Modular monolith."
+  - m: "قاعدة بيانات مشتركة."
+    fix: "كل خدمة تملك بياناتها، والباقي يسألها أو يسمع رسايلها."
+  - m: "كله اتصال مباشر."
+    fix: "اللي مش محتاج رد فوري يبقى رسالة."
+summary:
+  - التقسيم لحل مشكلة فرق.
+  - قسم على الشغل، وكل خدمة بقاعدتها.
+  - الرسايل بتعزل الوقوع.
+  - ابدأ بسيط وافصل لما توجع.
+terms:
+  - { t: Monolith, ar: "تطبيق واحد بيتنشر مرة واحدة." }
+  - { t: Message queue, ar: "طابور رسايل بين الخدمات." }
+  - { t: Circuit breaker, ar: "بيقف عن سؤال خدمة بتفشل." }
+  - { t: Saga, ar: "معاملة على كذا خدمة، وكل خطوة ليها عكسها." }
+  - { t: API Gateway, ar: "باب واحد قدام الخدمات." }
+quiz:
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: ‏Startup من 4 مطورين بتبدأ منتج.
+    options: [Modular monolith, 15 خدمة, Service mesh, خدمة لكل جدول]
+    explain: السرعة دلوقتي أهم.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: خدمتين بيكتبوا في نفس الجدول.
+    options: [حدود غلط، واحدة بس تملكه, عادي, زود replicas, استخدم Kafka]
+    explain: أي تغيير في الجدول هيكسر الاتنين.
+  - kind: mcq
+    level: 1
+    ref: 2
+    q: "‏\"الكارت مقبول ولا لأ؟\" النوع؟"
+    options: [اتصال مباشر, رسالة, Batch بالليل, Email]
+    explain: محتاج الرد دلوقتي.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: إرسال فاتورة PDF بعد الدفع؟
+    options: [رسالة في Queue, HTTP والعميل مستني, جوه معاملة الدفع, cron كل ساعة]
+    explain: يستنى من غير ما العميل يستنى.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: خدمة التوصيات بطيئة 30 ثانية، وكل خيوط صفحة المنتج مستنياها.
+    options: [Timeout قصير وصفحة من غيرها, سيرفرات أكتر, restart, نستنى]
+    explain: وبعدها Circuit breaker.
+  - kind: tf
+    level: 2
+    ref: 0
+    q: التقسيم بيخلي التطبيق أسرع تلقائيًا.
+    answer: false
+    explain: بيضيف شبكة. المكسب في استقلال الفرق.
+  - kind: scenario
+    level: 3
+    ref: 1
+    q: كل نشر محتاج 5 خدمات تنزل مع بعض بالترتيب.
+    options: [Monolith موزع، راجع الحدود, تمام كده, زود الـ Pipelines, غير اللغة]
+    explain: مش مستقلين.
+  - kind: mcq
+    level: 2
+    ref: 4
+    q: ‏Service mesh بيدي إيه من غير تعديل الكود؟
+    options: [mTLS وإعادة محاولة ومقاييس, قاعدة بيانات, واجهة, Git]
+    explain: وتمنها تعقيد.
+exercise:
+  q: "‏Monolith لمستشفى: مواعيد، وفواتير، ومعامل، ورسايل SMS. لو هتفصل حاجة واحدة بس، أنهي وليه؟"
+  answer: |
+    ‏**SMS**: مبتحتاجش رد، وبتعتمد على شركة برة ممكن تقع، ومبتشاركش بيانات. رسالة في Queue وخلصنا.
+
+    متبدأش بالفواتير: مرتبطة بكله، ومحتاجة معاملات، وغلطتها فلوس.
+sources:
+  - { t: "Martin Fowler: Microservices guide", url: "https://martinfowler.com/microservices/" }
+  - { t: "microservices.io patterns", url: "https://microservices.io/patterns/" }

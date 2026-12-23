@@ -6,7 +6,7 @@ import { lessons, lessonsOf, placement as areas, stageById, stages } from '../co
 import { hoursLeft } from '../domain/progress';
 import { areaFinished, areaResult, type AreaResult } from '../domain/placement';
 import { isRight, type Answer } from '../domain/quiz';
-import { nextLesson } from '../domain/unlock';
+import { nextLesson } from '../domain/path';
 import { etaText } from '../state/derived';
 import { useStudyTimer } from '../state/study';
 import { useStore } from '../state/store';

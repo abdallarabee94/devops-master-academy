@@ -7,7 +7,7 @@ import { allCards, dueByDay, queue } from '../domain/cards';
 import { addDays } from '../domain/dates';
 import { buildPlan, lessonsAhead, secondsPerCard, type PlanDay } from '../domain/plan';
 import { bestStreak } from '../domain/progress';
-import { nextLesson } from '../domain/unlock';
+import { nextLesson } from '../domain/path';
 import { canNotify, setReminders, type Reminder } from '../native/notify';
 import { useStore } from './store';
 

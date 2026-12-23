@@ -1,0 +1,235 @@
+id: adv-04
+title: "Disaster Recovery: يوم ما كل حاجة تروح"
+en: Disaster recovery, backups and point-in-time restore
+level: advanced
+minutes: 30
+topics: [Disaster Recovery]
+prereqs: [adv-03]
+objectives:
+  - تحدد RTO و RPO لكل نظام
+  - تختار استراتيجية على قد التكلفة
+  - ترجع قاعدة بيانات لدقيقة معينة
+  - تقيس الرجوع بدل ما تخمنه
+simple: |
+  ‏HA إن معاك كاوتش استبن. ‏DR إن العربية نفسها ولعت: عندك تأمين؟ والورق فين؟ وهتوصل شغلك إزاي بكرة؟
+why: |
+  أمر `DELETE` من غير `WHERE`، أو Ransomware، أو حساب Cloud اتقفل، أو Region كاملة وقعت. النسخ التانية مش هتنقذك لأنها بتنسخ المصيبة.
+where: |
+  - أي بيانات لو راحت الشركة تتأذي.
+  - متطلبات قانونية وعقود.
+example: |
+  في 2017 مهندس في GitLab مسح قاعدة الإنتاج بالغلط. كان عندهم 5 طرق نسخ احتياطي، ومفيش واحدة شغالة صح وقتها. رجعوا من نسخة عمرها 6 ساعات كانت معمولة بالصدفة، ونشروا القصة كلها.
+sections:
+  - h: رقمين بيقرروا كل حاجة
+    diagram:
+      type: flow
+      title: الكارثة حصلت الساعة 12
+      items:
+        - { t: "آخر نسخة 11:45", s: "RPO: بيانات ربع ساعة ضاعت" }
+        - { t: "الكارثة 12:00", s: "DELETE من غير تفكير" }
+        - { t: "رجعنا 14:00", s: "RTO: واقفين ساعتين" }
+    md: |
+      - **RPO:** أقصى بيانات نقبل نخسرها، بالوقت.
+      - **RTO:** أقصى وقت نقبل نقف فيه.
+
+      صاحب الشغل هو اللي يحددهم، وإنت بتقوله بكام. وكل نظام ليه رقمه: الدفع غير المدونة.
+  - h: الاستراتيجيات
+    diagram:
+      type: table
+      title: كل ما تقلل الوقت تدفع أكتر
+      head: [الاسم, جاهز إيه, RTO, التكلفة]
+      rows:
+        - ["Backup & restore", "النسخ بس", "ساعات", "قليلة"]
+        - ["Pilot light", "البيانات بتتنسخ، والباقي مطفي", "عشرات الدقايق", "متوسطة"]
+        - ["Warm standby", "نسخة صغيرة شغالة", "دقايق", "أعلى"]
+        - ["Active-Active", "كله شغال في مكانين", "ثواني", "الضعف وأكتر"]
+    md: |
+      ‏Terraform بيفرق جدًا هنا: البنية بتتبني تاني من الكود بدل ما تفتكرها.
+  - h: قاعدة 3-2-1-1-0
+    md: |
+      ‏3 نسخ، على 2 نوع تخزين، 1 برة المكان، 1 **محدش يقدر يمسحها** (Object Lock، وحساب تاني)، و 0 أخطاء في آخر تجربة رجوع.
+
+      المهاجم بيمسح الـ Backups الأول. لو نفس الحساب يقدر يمسح الاتنين، يبقى عندك نسخة واحدة.
+  - h: Point-in-time recovery
+    md: |
+      نسخة كاملة كل ليلة + سجل كل تغيير (**WAL**) بيتنقل على طول. ترجع النسخة، وتعيد التغييرات لحد **قبل** المصيبة بثانية.
+
+      على RDS و Azure SQL جاهزة بزرار. والرجوع بيعمل قاعدة **جديدة**، فالتطبيق محتاج العنوان الجديد.
+  - h: الخطة ورق ميت من غير تجربة
+    md: |
+      مرتين في السنة: ارجع في بيئة تانية، بالوقت، وبحد غير اللي كتب الخطة. الخطة تتحفظ في مكان مش هيقع مع النظام.
+commands:
+  - c: pg_basebackup
+    ex: "pg_basebackup -D /backup/base -X none -c fast"
+    d: نسخة كاملة من القاعدة وهي شغالة.
+  - c: pg_verifybackup
+    ex: "pg_verifybackup -n /backup/base"
+    d: يتأكد إن ملفات النسخة سليمة.
+  - c: restic check
+    d: يفحص مستودع نسخ restic.
+  - c: aws rds restore-db-instance-to-point-in-time
+    d: ‏PITR على RDS.
+lab:
+  title: ارجع لثانية قبل المصيبة
+  goal: "هتشغل Postgres بأرشيف WAL، وتعمل نسخة، وتمسح جدول بالغلط، وترجع للحظة اللي قبلها، وتقيس RTO و RPO بالثواني."
+  tools: [WSL Ubuntu, Docker]
+  minutes: 40
+  steps:
+    - do: قاعدة بتكتب كل تغيير برة.
+      cmd: |
+        mkdir -p ~/adv/dr && cd ~/adv/dr
+        [ -f .env ] || echo "PG=$(openssl rand -hex 12)" > .env
+        cat > compose.yaml <<'EOF'
+        name: drlab
+        services:
+          db:
+            image: postgres:18-alpine
+            environment: { POSTGRES_PASSWORD: "${PG}", POSTGRES_DB: shop, PGDATA: /var/lib/postgresql/data }
+            command: [postgres, -c, archive_mode=on, -c, "archive_command=test ! -f /backup/wal/%f && cp %p /backup/wal/%f", -c, archive_timeout=10]
+            volumes: ["data:/var/lib/postgresql/data", "backup:/backup"]
+            healthcheck: { test: [CMD, pg_isready, -U, postgres, -d, shop], interval: 2s, retries: 30 }
+        volumes: { data: {}, backup: {} }
+        EOF
+        docker compose run --rm --entrypoint sh db -c 'mkdir -p /backup/wal /backup/base && chown -R postgres /backup' 2>/dev/null
+        docker compose up -d --wait 2>&1 | grep -E "Healthy|rror"; sql() { docker compose exec -T db psql -qU postgres shop -tAc "$1"; }
+        sql "create table orders(id serial, total int, at timestamptz default clock_timestamp()); insert into orders(total) select g from generate_series(1,1000) g"
+        docker compose exec -T -u postgres db sh -c 'pg_basebackup -D /backup/base -X none -c fast && pg_verifybackup -n /backup/base'
+      explain: "‏`archive_timeout=10`: كل 10 ثواني على الأكتر، التغييرات تتنقل برة. ده اللي بيحدد الـ RPO لو الجهاز كله راح. والـ volume التاني هنا مكان الـ S3."
+      expect: "Healthy، و backup successfully verified."
+    - do: الشغل ماشي، وبعدها المصيبة.
+      cmd: |
+        for i in $(seq 8); do sql "insert into orders(total) select 5000 from generate_series(1,50)"; sleep 1; done
+        echo "before: $(sql 'select count(*) from orders')"; GOOD=$(sql "select clock_timestamp()"); echo "last good moment: $GOOD"; sleep 2
+        sql "delete from orders where total > 0"; echo "after the mistake: $(sql 'select count(*) from orders')"; sql "insert into orders(total) values (7),(8)"
+        sql "select pg_switch_wal()" >/dev/null; sleep 3; docker compose exec -T db sh -c 'ls /backup/wal | wc -l'
+      explain: "الـ WHERE شكلها كويس، بس كل الصفوف ينطبق عليها. وناس كملت شغل بعدها. **أول حاجة في الحقيقة: وقف الكتابة وسجل الوقت بالظبط.**"
+      expect: "‏1400، و 0، وعدد ملفات WAL."
+    - do: ارجع في قاعدة جديدة، مش فوق القديمة.
+      cmd: |
+        START=$(date +%s)
+        cat > restore.sh <<'EOF'
+        cp -r /backup/base/. "$PGDATA/" && rm -f "$PGDATA/postmaster.pid" && touch "$PGDATA/recovery.signal"
+        chown -R postgres "$PGDATA" && chmod 700 "$PGDATA"
+        exec gosu postgres postgres -c archive_mode=off -c restore_command='cp /backup/wal/%f %p' -c recovery_target_time="$TARGET" -c recovery_target_action=promote
+        EOF
+        cat > restore.yaml <<'EOF'
+        name: drlab
+        services:
+          restored:
+            image: postgres:18-alpine
+            environment: { PGDATA: /var/lib/postgresql/data, TARGET: "${GOOD}" }
+            entrypoint: [sh, /restore.sh]
+            volumes: ["./restore.sh:/restore.sh:ro", "backup:/backup:ro", "newdata:/var/lib/postgresql/data"]
+            healthcheck: { test: [CMD-SHELL, "psql -U postgres shop -tAc 'select pg_is_in_recovery()' | grep -q f"], interval: 1s, retries: 60 }
+        volumes: { backup: {}, newdata: {} }
+        EOF
+        export GOOD
+        docker compose -f restore.yaml up -d --wait 2>&1 | grep -E "restored.*Healthy|rror"; RTO=$(( $(date +%s) - START ))
+        docker compose -f restore.yaml logs restored 2>&1 | grep -E "recovery stopping|consistent recovery" | sed 's/.*LOG: *//'
+      explain: "‏`recovery.signal` بيقول لـ Postgres: ارجع من الأرشيف. أخد النسخة، وعاد كل تغيير من الأرشيف، ووقف قبل الـ DELETE. والقديمة لسه موجودة للتحقيق."
+      expect: "‏Healthy، و recovery stopping before commit."
+    - do: قيس، وقرر الباقي.
+      cmd: |
+        new() { docker compose -f restore.yaml exec -T restored psql -qU postgres shop -tAc "$1"; }
+        echo "restored rows: $(new 'select count(*) from orders')   RTO: ${RTO}s"
+        echo "orders made after the mistake, only in the old database: $(sql 'select count(*) from orders')"
+        LOST=$(new "select round(extract(epoch from timestamptz '$GOOD' - max(at))::numeric, 1) from orders"); echo "gap between the newest restored order and the target: ${LOST}s"
+        docker compose exec -T db pg_dump -U postgres -a -t orders --column-inserts shop | grep "^INSERT" | sed 's/(id, total, at) VALUES ([0-9]*, /(total, at) VALUES (/' | docker compose -f restore.yaml exec -T restored psql -qU postgres shop && echo "merged: $(new 'select count(*) from orders')"
+      explain: "رجعنا كل حاجة لحد اللحظة، وبعدها دمجنا الطلبين اللي اتعملوا بعد الغلطة. الدمج ده في الحقيقة أصعب خطوة، وبيحتاج صاحب الشغل."
+      expect: "‏1400، و RTO بالثواني، و 2، و merged: 1402."
+    - do: لو الجهاز كله راح؟
+      cmd: |
+        docker compose exec -T db sh -c 'cd /backup/wal && ls -l --full-time | tail -1' | awk '{print "newest log outside the server:", $7}'; date -u "+now: %T"
+        printf '# Restore the shop database\n1. Stop writes: scale the app to 0.\n2. Write down the last good time in UTC.\n3. docker compose -f restore.yaml up -d --wait   (measured: %ss on %s)\n4. Check: select count(*), max(at) from orders.\n5. Point the app to the new database, then start it.\nWho may decide: the shop owner. Copy of this page: printed, and in the wiki of another provider.\n' "$RTO" "$(date +%F)" | tee RESTORE.md | head -4
+      explain: "الفرق بين آخر ملف ودلوقتي هو الـ RPO الحقيقي. والصفحة دي اللي هتفتحها يوم المصيبة، ومكتوب فيها وقت **اتقاس** مش اتخمن."
+      expect: "وقتين قريبين، والخطة."
+  verify: "ارجع تاني بس للحظة بعد أول 3 inserts، وتأكد من العدد."
+  troubleshooting:
+    - p: "`recovery ended before configured recovery target was reached`"
+      s: "الوقت المطلوب بعد آخر WAL متأرشف. اعمل `pg_switch_wal()` في القديمة لو لسه عايشة، أو قلل الوقت."
+    - p: "الرجوع بيقف عند نسخة قديمة."
+      s: "ملف WAL ناقص في النص. عشان كده الأرشيف نفسه بيتراقب: `select * from pg_stat_archiver`."
+  extra: "احسب: نسخة 500GB على شبكة 1Gbit بترجع في كام؟ (أكتر من ساعة نقل بس). هل ده جوه الـ RTO بتاعك؟"
+  cleanup: |
+    ```Ubuntu
+    docker compose -f restore.yaml down -v; docker compose down -v
+    ```
+mistakes:
+  - m: "‏Backup شغال كل يوم ومحدش رجعه."
+    fix: "تجربة رجوع أوتوماتيك كل أسبوع."
+  - m: "النسخة على نفس السيرفر أو نفس الحساب."
+    fix: "حساب تاني، و Object Lock."
+  - m: "الرجوع فوق القاعدة الأصلية."
+    fix: "قاعدة جديدة، والقديمة دليل."
+  - m: "نسخت البيانات ونسيت الأسرار والـ DNS والشهادات."
+    fix: "اكتب كل اللي محتاجه عشان تبدأ من الصفر."
+summary:
+  - ‏RPO بيانات، و RTO وقت.
+  - "3-2-1-1-0."
+  - ‏PITR نسخة + سجل تغييرات.
+  - رجوع متجربش = مش موجود.
+terms:
+  - { t: RPO, ar: "أقصى بيانات ممكن تضيع، بالوقت." }
+  - { t: RTO, ar: "أقصى وقت للرجوع." }
+  - { t: PITR, ar: "رجوع للحظة معينة." }
+  - { t: WAL, ar: "سجل كل تغيير في القاعدة قبل ما يتطبق." }
+  - { t: Object Lock, ar: "ملفات محدش يقدر يمسحها لمدة." }
+quiz:
+  - kind: scenario
+    level: 1
+    ref: 0
+    q: نسخة كل ليلة الساعة 12، والقاعدة ضاعت 6 المغرب. ضاع قد إيه؟
+    options: [18 ساعة, 6 ساعات, 24 ساعة, ولا حاجة]
+    explain: من آخر نسخة.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: ‏RTO دقايق والميزانية متوسطة.
+    options: [Warm standby, Backup & restore, Active-Active في 5 Regions, ولا حاجة]
+    explain: نسخة صغيرة جاهزة تكبر.
+  - kind: scenario
+    level: 2
+    ref: 2
+    q: ‏Ransomware شفر السيرفرات ومسح الـ Backups. إيه اللي كان ينقذ؟
+    options: [نسخة Object Lock في حساب تاني, Replica, RAID, Snapshot في نفس الحساب]
+    explain: مكان المهاجم ميقدرش يمسحه.
+  - kind: tf
+    level: 1
+    ref: 4
+    q: الـ Backup بيقول Success كل يوم، فإحنا في أمان.
+    answer: false
+    explain: لحد ما ترجعه بنجاح.
+  - kind: order
+    level: 2
+    ref: 3
+    q: رتب بعد DELETE غلط.
+    items: [وقف الكتابة, سجل الوقت بالظبط, ارجع في قاعدة جديدة لقبل اللحظة, اتأكد من العدد, حول التطبيق]
+    explain: ومتلمسش القديمة.
+  - kind: mcq
+    level: 2
+    ref: 0
+    q: مين يحدد RPO للدفع؟
+    options: [صاحب الشغل بعد ما يعرف التكلفة, الـ DBA لوحده, AWS, المبرمج الجديد]
+    explain: قرار شغل.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: ‏PITR على RDS خلص. ليه التطبيق لسه شايف البيانات الغلط؟
+    options: [الرجوع عمل قاعدة جديدة بعنوان جديد, الرجوع فشل, الـ cache, محتاج restart]
+    explain: غير الـ endpoint.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: إيه اللي بيسرع بناء البيئة في Region تانية؟
+    options: [Infrastructure as Code, Screenshots, حفظ الأوامر, تليفون الدعم]
+    explain: terraform apply.
+exercise:
+  q: "متجر: ‏10,000 طلب في اليوم، والطلب بـ 300 جنيه. قارن RPO ‏24 ساعة و 5 دقايق بالفلوس، وقول هتقترح إيه."
+  answer: |
+    - ‏24 ساعة: لحد 10,000 طلب = **3 مليون جنيه** ممكن بياناتهم تضيع.
+    - ‏5 دقايق: حوالي 35 طلب = حوالي 10,000 جنيه.
+
+    اقترح PITR بأرشيف مستمر على حساب تاني: تكلفته تخزين بس، غالبًا أقل من مرتب يوم. وتجربة رجوع أوتوماتيك كل أسبوع.
+sources:
+  - { t: "PostgreSQL PITR", url: "https://www.postgresql.org/docs/current/continuous-archiving.html" }
+  - { t: "AWS DR strategies", url: "https://docs.aws.amazon.com/whitepapers/latest/disaster-recovery-workloads-on-aws/disaster-recovery-options-in-the-cloud.html" }

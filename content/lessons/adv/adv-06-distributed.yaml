@@ -1,0 +1,251 @@
+id: adv-06
+title: "الأنظمة الموزعة: الشبكة بتكدب عليك"
+en: Distributed systems
+level: advanced
+minutes: 30
+topics: [Distributed Systems]
+prereqs: [adv-05]
+objectives:
+  - تفهم ليه Timeout معناه "مش عارف"
+  - تعمل عملية Idempotent
+  - تفهم CAP والاتساق
+  - تعمل Retry من غير ما تهاجم نفسك
+simple: |
+  بعت رسالة لصاحبك "حولي 500 جنيه" ومردش. وصلته وحول؟ ولا موصلتش؟ لو بعت تاني، ممكن يحول مرتين. الأنظمة الموزعة كلها هي الموقف ده.
+why: |
+  أول ما يبقى عندك جهازين، فيه حالة تالتة غير "نجح" و "فشل": **مش عارف**. أغلب الأخطاء الغريبة (دفع مرتين، ومخزون بالسالب) من هنا.
+where: |
+  - أي خدمتين بيتكلموا.
+  - الدفع، والحجز، والمخزون.
+example: |
+  عميل داس "ادفع"، والنت قطع، فداس تاني. اتخصم مرتين. ‏Stripe وغيرها بيطلبوا Idempotency-Key مع كل عملية لنفس السبب.
+sections:
+  - h: أوهام مشهورة
+    md: |
+      الشبكة مضمونة، وسريعة، وآمنة، والساعات متطابقة. **كلهم غلط.**
+
+      متعتمدش على ساعة سيرفرين عشان تعرف مين الأول. استخدم رقم نسخة أو خلي مكان واحد يرتب.
+  - h: Timeout مش فشل
+    diagram:
+      type: flow
+      title: الرد ضاع، بس الفلوس اتخصمت
+      items:
+        - { t: "المتجر: اخصم 500", s: "الطلب وصل" }
+        - { t: "البنك: تم الخصم", s: "اتسجل عنده" }
+        - { t: "الرد ضاع في السكة", s: "المتجر شايف Timeout" }
+        - { t: "المتجر بيعيد", s: "خصم تاني!" }
+    md: |
+      **Idempotency:** نفس العملية مرة أو عشرة = نفس النتيجة. العميل بيولد مفتاح للعملية، والسيرفر لو شافه قبل كده بيرجع النتيجة القديمة.
+  - h: ضمانات التوصيل
+    md: |
+      - **At most once:** ممكن تضيع.
+      - **At least once:** ممكن تتكرر. ده اللي أغلب الـ Queues بتديه.
+      - **Exactly once:** عمليًا = مرة على الأقل + مستقبل Idempotent.
+  - h: CAP والاتساق
+    diagram:
+      type: table
+      title: لما الشبكة تتقطع بين نصين
+      head: [اختيارك, بيحصل إيه, مناسب لـ]
+      rows:
+        - ["CP: اتساق", "نص بيرفض الشغل", "رصيد بنك، وحجز كرسي"]
+        - ["AP: توفر", "الاتنين شغالين وممكن يختلفوا", "عدد اللايكات، وعربة التسوق"]
+    md: |
+      ومن غير انقطاع فيه اختيار تاني: سرعة ولا اتساق؟ ‏**Eventual consistency:** لو الكتابة وقفت، الكل هيتفق بعد شوية. ومع N نسخ: لو W + R > N، القراية لازم تقابل آخر كتابة.
+  - h: Retry بعقل
+    md: |
+      انتظار بيتضاعف (Backoff)، و**عشوائية** (Jitter) عشان الكل ميرجعش في نفس اللحظة، وعدد محدود، وبس للأخطاء المؤقتة (503 مش 400). وطبقة واحدة بس تعيد: ‏3 طبقات × 3 محاولات = 27 طلب.
+commands:
+  - c: curl --retry 3 --retry-all-errors
+    ex: "curl --retry 3 --retry-max-time 20 --retry-all-errors URL"
+    d: ‏Backoff جاهز في curl.
+  - c: uuidgen
+    d: مفتاح Idempotency.
+  - c: chronyc tracking
+    d: فرق ساعة السيرفر عن الحقيقة.
+lab:
+  title: ‏4 تجارب على الكدب
+  goal: "هتعمل بنك بيضيع الردود، وتشوف الخصم المتكرر وتصلحه، وتشوف مخزون بينزل بالسالب، ومليون عميل بيرجعوا مع بعض، والـ Quorum."
+  tools: [WSL Ubuntu, Python]
+  minutes: 35
+  steps:
+    - do: بنك على شبكة وحشة.
+      cmd: |
+        mkdir -p ~/adv/dist && cd ~/adv/dist
+        cat > bank.py <<'EOF'
+        import random, sqlite3, uuid
+        random.seed(5)
+        db = sqlite3.connect(":memory:"); db.executescript("create table charges(customer, amount); create table seen(key primary key, result);")
+        def charge(customer, amount, key=None):
+            with db:                                              # the charge and the key are saved together, or not at all
+                if key:
+                    old = db.execute("select result from seen where key = ?", (key,)).fetchone()
+                    if old: return old[0]
+                db.execute("insert into charges values (?, ?)", (customer, amount))
+                if key: db.execute("insert into seen values (?, 'paid')", (key,))
+            return "paid"
+        def network(f, *a):                                       # 10% never arrive, 20% arrive but the answer is lost
+            r = random.random()
+            if r < .1: raise TimeoutError
+            out = f(*a)
+            if r < .3: raise TimeoutError
+            return out
+        def pay(customer, use_key):
+            key = str(uuid.UUID(int=random.getrandbits(128))) if use_key else None
+            for attempt in range(8):
+                try: return network(charge, customer, 500, key)
+                except TimeoutError: pass
+        for use_key in (False, True):
+            db.execute("delete from charges"); 
+            for c in range(1000): pay(c, use_key)
+            n, twice = db.execute("select count(*), count(*) - count(distinct customer) from charges").fetchone()
+            print(f"key={use_key!s:5}  customers=1000  charges={n}  extra charges={twice}  wrong money={twice * 500}")
+        EOF
+        python3 bank.py
+      explain: "الاتنين بيشوفوا نفس الـ Timeout ومفيش طريقة تفرق بينهم. فالحل مش إنك تبطل تعيد، الحل إن الإعادة تبقى آمنة. ولاحظ: المفتاح والخصم في **نفس المعاملة**."
+      expect: "من غير مفتاح حوالي 250 خصم زيادة، وبالمفتاح 0."
+    - do: آخر قطعة في المخزن.
+      cmd: |
+        cat > stock.py <<'EOF'
+        import os, sqlite3, threading, time
+        def run(buy):
+            if os.path.exists("s.db"): os.remove("s.db")
+            c = sqlite3.connect("s.db"); c.executescript("create table s(left int); insert into s values (5);"); c.close(); sold = []
+            def customer():
+                c = sqlite3.connect("s.db", timeout=20, isolation_level=None)
+                if buy(c): sold.append(1)
+                c.close()
+            t = [threading.Thread(target=customer) for _ in range(20)]; [x.start() for x in t]; [x.join() for x in t]
+            return f"sold {len(sold)} of 5, left {sqlite3.connect('s.db').execute('select left from s').fetchone()[0]}"
+        def read_then_write(c):
+            n = c.execute("select left from s").fetchone()[0]; time.sleep(.02)
+            if n > 0: c.execute("update s set left = ?", (n - 1,)); return True
+        def one_step(c): return c.execute("update s set left = left - 1 where left > 0").rowcount == 1
+        print("read, think, write: ", run(read_then_write)); print("one atomic step:    ", run(one_step))
+        EOF
+        python3 stock.py
+      explain: "‏20 واحد قروا \"فاضل 5\" في نفس اللحظة. الشرط لازم يبقى جوه التحديث نفسه، وقاعدة البيانات هي اللي تحكم."
+      expect: "الأول باع أكتر من 5، والتاني 5 بالظبط و left 0."
+    - do: ألف عميل رجعوا مع بعض.
+      cmd: |
+        python3 - <<'EOF'
+        import random
+        random.seed(1)
+        def peak(delay):       # the server was down until t=0; everyone failed there. requests per 100 ms afterwards, 5 tries each
+            t = {}
+            for c in range(1000):
+                now = 0
+                for a in range(5): now += delay(a); t[int(now * 10)] = t.get(int(now * 10), 0) + 1
+            return max(t.values())
+        print("retry every 1s:          peak", peak(lambda a: 1))
+        print("backoff 1,2,4,8:         peak", peak(lambda a: 2 ** a))
+        print("backoff + full jitter:   peak", peak(lambda a: random.uniform(0, 2 ** a)))
+        EOF
+      explain: "الـ Backoff لوحده بيبعد الموجات، بس كل موجة لسه 1000 في لحظة. العشوائية هي اللي بتفردهم. وده اللي بيخلي السيرفر يعرف يقوم."
+      expect: "‏1000، و 1000، وأقل بكتير."
+    - do: ‏Quorum بالأرقام.
+      cmd: |
+        python3 - <<'EOF'
+        import random
+        random.seed(2)
+        def stale(n, w, r, rounds=20000):
+            bad = 0
+            for _ in range(rounds):
+                fresh = set(random.sample(range(n), w)); bad += not (fresh & set(random.sample(range(n), r)))
+            return bad / rounds
+        for n, w, r in ((3, 1, 1), (3, 2, 1), (3, 2, 2), (5, 3, 3)):
+            print(f"N={n} W={w} R={r}  old answers {stale(n, w, r):5.1%}  writes survive {n - w} dead, reads survive {n - r} dead" + ("   W+R>N" if w + r > n else ""))
+        EOF
+      explain: "‏W=1 و R=1 سريعة، بس تلتين القرايات ممكن ترجع قديم قبل ما النسخ يكمل. و 2+2 من 3 عمرها ما بتغلط، وبتستحمل وقوع واحد. ده اللي ورا إعدادات Cassandra و DynamoDB."
+      expect: "حوالي 67%، و 33%، و 0، و 0."
+  verify: "خلي المفتاح يتسجل **بعد** معاملة الخصم في معاملة لوحده، وضيف وقوع بينهم. هل رجعت المشكلة؟"
+  troubleshooting:
+    - p: "الأرقام مش بالظبط زي المكتوب."
+      s: "العشوائية ثابتة بـ seed، بس تجربة المخزون فيها خيوط حقيقية وبتختلف."
+  extra: "اقرا عن **Outbox pattern**: إزاي تحفظ في القاعدة وتبعت رسالة من غير ما واحدة منهم تضيع."
+  cleanup: "مفيش حاجة شغالة. الفولدر ينفع تسيبه."
+mistakes:
+  - m: "‏Retry لعملية مش Idempotent."
+    fix: "مفتاح لكل عملية."
+  - m: "‏SELECT وبعدها UPDATE للمخزون."
+    fix: "شرط جوه الـ UPDATE، أو قفل، أو رقم نسخة."
+  - m: "ترتيب الأحداث بوقت السيرفر."
+    fix: "رقم متسلسل من مكان واحد."
+  - m: "اتساق قوي لكل حاجة."
+    fix: "للفلوس. واللايكات تستنى ثانية."
+summary:
+  - ‏Timeout يعني مش عارف.
+  - ‏Idempotency بتخلي الإعادة آمنة.
+  - "‏CP للفلوس، و AP للايكات."
+  - ‏Backoff و Jitter وحد.
+terms:
+  - { t: Idempotent, ar: "التكرار بيدي نفس النتيجة." }
+  - { t: Eventual consistency, ar: "كل النسخ هتتفق، بس بعد شوية." }
+  - { t: CAP, ar: "وقت الانقطاع: اتساق أو توفر." }
+  - { t: Jitter, ar: "عشوائية في وقت الانتظار." }
+  - { t: Race condition, ar: "النتيجة بتعتمد على مين سبق." }
+quiz:
+  - kind: mcq
+    level: 1
+    ref: 1
+    q: طلب دفع رجع Timeout. الحقيقة؟
+    options: [مش معروف, فشل أكيد, نجح أكيد, اترفض]
+    explain: الرد ممكن يكون هو اللي ضاع.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: أنهي عملية Idempotent من طبعها؟
+    options: ["SET status = 'paid'", "balance = balance - 5", إرسال SMS, INSERT من غير مفتاح]
+    explain: نفس النتيجة لو اتكررت.
+  - kind: scenario
+    level: 2
+    ref: 3
+    q: حجز كراسي طيارة والشبكة بين مركزين اتقطعت.
+    options: [CP، نص يرفض مؤقتًا, AP والاتنين يبيعوا, نلغي الطيارة, eventual]
+    explain: نفس الكرسي ميتباعش مرتين.
+  - kind: bug
+    level: 2
+    ref: 4
+    q: "المشكلة؟"
+    code: |
+      while not ok:
+          ok = call()
+    options: [من غير انتظار ولا حد, ناقص try, call غلط, مفيش]
+    explain: هتهاجم خدمتك وهي بتقوم.
+  - kind: mcq
+    level: 2
+    ref: 2
+    q: ‏Queue بيضمن at least once. لازم المستقبل يكون؟
+    options: [Idempotent, أسرع, واحد بس, متشفر]
+    explain: الرسالة ممكن تيجي مرتين.
+  - kind: fill
+    level: 3
+    ref: 3
+    q: "‏N=5 و W=3. أقل R عشان القراية دايمًا جديدة؟"
+    accept: ["3", "٣"]
+    explain: "3 + 3 > 5."
+  - kind: tf
+    level: 2
+    ref: 0
+    q: ممكن أعرف مين الأول من وقت السيرفرين.
+    answer: false
+    explain: الساعات بتفرق.
+  - kind: scenario
+    level: 3
+    ref: 4
+    q: المتصفح بيعيد 3، والـ Gateway 3، والخدمة 3. قاعدة البيانات بتاخد كام في أسوأ حال؟
+    options: ["27", "9", "3", "12"]
+    explain: طبقة واحدة تعيد.
+exercise:
+  q: "رسالة order.created بتوصل لخدمة المخزون مرتين أحيانًا. اكتب الخطوات عشان المخزون ينقص مرة واحدة."
+  answer: |
+    في **معاملة واحدة**:
+
+    1. ‏`INSERT INTO processed(message_id) VALUES (...)`، والعمود unique.
+    2. لو اتكرر: اخرج من غير حاجة وأكد الرسالة.
+    3. ‏`UPDATE stock SET left = left - 1 WHERE item = ? AND left > 0`.
+
+    وبعد الـ COMMIT بس، أكد الرسالة (ack).
+sources:
+  - { t: "AWS Builders Library: Timeouts, retries, backoff", url: "https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/" }
+  - { t: "Stripe: Idempotency", url: "https://docs.stripe.com/api/idempotent_requests" }
+  - { t: "Jepsen: Consistency models", url: "https://jepsen.io/consistency" }

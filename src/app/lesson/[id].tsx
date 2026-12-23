@@ -5,7 +5,6 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { lessonById, stageById } from '../../content';
 import type { Part } from '../../db/repo';
 import { lessonPct, partDone, requiredParts, showPct } from '../../domain/progress';
-import { lessonLock } from '../../domain/unlock';
 import { nextPart, partName } from '../../state/derived';
 import { useStudyTimer } from '../../state/study';
 import { useStore } from '../../state/store';
@@ -23,18 +22,15 @@ const TABS: Tab[] = ['read', 'video', 'lab', 'quiz', 'notes'];
 export default function LessonScreen() {
   const q = useLocalSearchParams<{ id: string; part?: string }>();
   const store = useStore();
-  const { theme: { c }, t, snap, rules, ctx, act } = store;
+  const { theme: { c }, t, snap, rules, act } = store;
   const l = lessonById.get(q.id);
   const [tab, setTab] = useState<Tab>(() => (TABS.includes(q.part as Tab) ? (q.part as Tab) : l ? nextPart(l, store) : 'read'));
   const [playing, setPlaying] = useState(false);
   const bottom = useSafeAreaInsets().bottom, wide = useWide();
   useStudyTimer(playing);
-  const lock = l ? lessonLock(l, ctx) : null;
-  const open = !!lock?.open;
-  useEffect(() => { if (l && open && tab !== 'notes') void act((r) => r.openLesson(l.id, tab)); }, [l, open, tab, act]);
+  useEffect(() => { if (l && tab !== 'notes') void act((r) => r.openLesson(l.id, tab)); }, [l, tab, act]);
 
-  if (!l || !lock) return <Screen title={t('الدرس', 'Lesson')}><Empty icon="help-circle" title={t('الدرس ده مش موجود', 'Lesson not found')} body={t('ممكن يكون اتغير في تحديث.', 'It may have changed in an update.')} /></Screen>;
-  if (!lock.open) return <Screen title={t(l.title, l.en)}><Empty icon="lock-closed" title={t('الدرس لسه مقفول', 'This lesson is locked')} body={lock.need.lesson ? t(`خلص الأول درس: ${lock.need.lesson.title}`, `Finish first: ${lock.need.lesson.en}`) : t(`خلص الأول مرحلة: ${lock.need.stage!.ar}`, `Finish the stage first: ${lock.need.stage!.en}`)} /></Screen>;
+  if (!l) return <Screen title={t('الدرس', 'Lesson')}><Empty icon="help-circle" title={t('الدرس ده مش موجود', 'Lesson not found')} body={t('ممكن يكون اتغير في تحديث.', 'It may have changed in an update.')} /></Screen>;
 
   const p = snap.progress.get(l.id), pct = lessonPct(l, snap.progress, rules);
   const fav = snap.favorites.some((f) => f.kind === 'lesson' && f.ref_id === l.id);

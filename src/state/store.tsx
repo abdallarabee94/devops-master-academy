@@ -6,7 +6,7 @@ import { Repo, type Snapshot } from '../db/repo';
 import { defaults } from '../domain/config';
 import type { AreaResult } from '../domain/placement';
 import type { Rules } from '../domain/progress';
-import type { Ctx } from '../domain/unlock';
+import type { Ctx } from '../domain/path';
 import { accents, makeTheme, type AccentId, type Theme } from '../ui/theme';
 
 type Mode = 'system' | 'light' | 'dark';

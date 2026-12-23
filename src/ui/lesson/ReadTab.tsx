@@ -20,7 +20,7 @@ export function ReadTab({ l, next }: { l: Lesson; next: () => void }) {
   return (
     <>
       {!rtl ? <T size={13} color={c.sub}>Lesson text is available in Arabic only for now.</T> : null}
-      <Row style={{ flexWrap: 'wrap', gap: 6 }}><Chip icon="time-outline" title={duration(l.minutes * 60, t)} /><Chip title={t(levelName[l.level][0], levelName[l.level][1])} />{l.prereqs.map((id) => <Chip key={id} title={t(`محتاج: ${lessonById.get(id)!.title}`, `Needs: ${lessonById.get(id)!.en}`)} />)}</Row>
+      <Row style={{ flexWrap: 'wrap', gap: 6 }}><Chip icon="time-outline" title={duration(l.minutes * 60, t)} /><Chip title={t(levelName[l.level][0], levelName[l.level][1])} />{l.prereqs.map((id) => <Chip key={id} title={t(`يفضل قبله: ${lessonById.get(id)!.title}`, `Better after: ${lessonById.get(id)!.en}`)} />)}</Row>
       <Card><T w="b">{t('هتتعلم إيه', 'You will learn')}</T><Bullets items={l.objectives} icon="checkmark" /></Card>
       <Card style={{ backgroundColor: c.soft, borderColor: c.soft }}><T w="b" color={c.accent}>{t('ببساطة', 'In simple words')}</T><Rich md={l.simple} /></Card>
       <H icon="help-circle">{t('ليه محتاجين ده؟', 'Why do we need it?')}</H><Rich md={l.why} />

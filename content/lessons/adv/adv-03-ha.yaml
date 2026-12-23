@@ -1,0 +1,249 @@
+id: adv-03
+title: "High Availability: حاجة تقع ومحدش يحس"
+en: High availability
+level: advanced
+minutes: 30
+topics: [High Availability]
+prereqs: [obs-14]
+objectives:
+  - تلاقي نقطة الفشل الواحدة
+  - تشغل Load Balancer بفحص صحة
+  - تشوف Failover أوتوماتيك لبيانات
+  - تفهم Quorum و Split brain
+simple: |
+  طيارة بمحركين: لو واحد وقف، التاني يوصلك. بس لو الاتنين بيشربوا من نفس الخزان الفاضي، مكسبتش حاجة. النسختين لازم يكونوا مستقلين فعلًا.
+why: |
+  كل حاجة هتقع: ديسك، وسيرفر، ومركز بيانات كامل. السؤال مش "هيقع؟"، السؤال "حد هيلاحظ؟".
+where: |
+  - أي خدمة وقوعها بيكلف فلوس.
+  - قواعد البيانات و Load balancers.
+example: |
+  شركة عندها 4 سيرفرات ويب ومرتاحة. وقعت كلها مع بعض: الأربعة في نفس الـ Rack، وعلى نفس مفتاح الكهربا.
+sections:
+  - h: دور على النقطة الواحدة
+    md: |
+      اسمها **SPOF**. ارسم الطريق من العميل للبيانات، وامسح مربع واحد كل مرة، وشوف الطريق اتقطع؟
+    diagram:
+      type: layers
+      title: "اسأل عن كل طبقة: لو دي وقعت؟"
+      items:
+        - { t: "DNS والـ Load Balancer", s: "اتنين على الأقل، أو Managed" }
+        - { t: "التطبيق", s: "نسختين+ في منطقتين، من غير حالة جواه" }
+        - { t: "قاعدة البيانات", s: "Primary و Replica و Failover أوتوماتيك" }
+        - { t: "المنطقة (AZ)", s: "كل حاجة فوق موزعة على 2 أو 3" }
+        - { t: "البشر والحسابات", s: "شخص واحد معاه الباسورد = نقطة فشل" }
+  - h: Active-Active و Active-Passive
+    md: |
+      - **Active-Active:** الكل شغال. أسهل للتطبيقات اللي من غير حالة. ولو واحد وقع، الباقي لازم يستحمل حمله: ‏3 سيرفرات كل واحد على 60% = تمام. و 2 على 70% = الاتنين هيقعوا.
+      - **Active-Passive:** واحد شغال والتاني مستني. شائع لقواعد البيانات، لأن الكتابة من مكان واحد أبسط.
+  - h: فحص الصحة
+    md: |
+      الـ Load Balancer بيسأل كل نسخة "تمام؟" كل كام ثانية. ‏3 غلطات = برة، ومرتين صح = يرجع.
+
+      الفحص الكويس بيتأكد إن النسخة تقدر تخدم. بس لو كل النسخ بتفحص نفس قاعدة البيانات والقاعدة هزت، **كلهم هيخرجوا مع بعض**.
+  - h: Quorum و Split brain
+    md: |
+      سلك الشبكة بين Primary و Replica اتقطع، والاتنين عايشين. لو الـ Replica افتكرت إنها الوحيدة وبقت Primary، بقى عندك اتنين بيكتبوا: **Split brain**، وبيانات متضاربة.
+
+      الحل تصويت، ولازم **أغلبية**: ‏3 يستحملوا وقوع 1، و 5 يستحملوا 2. و 4 مش أحسن من 3. عشان كده الأعداد فردية.
+  - h: مبتشتغلش غير لو اتجربت
+    md: |
+      ‏Failover عمره ما اتجرب = أمنية. وقع نسخة بإيدك كل شهر في وقت هادي.
+commands:
+  - c: docker compose kill app2
+    d: موت مفاجئ من غير وداع، زي الكهربا.
+  - c: redis-cli -p 26379 sentinel get-master-addr-by-name main
+    d: مين الـ Master دلوقتي؟
+  - c: haproxy -c -f haproxy.cfg
+    d: يفحص الإعدادات.
+lab:
+  title: اقتل نسخة واتفرج
+  goal: "هتشغل 3 نسخ ورا HAProxy، وتقتل واحدة تحت الحمل، وبعدها Redis بـ 3 Sentinels، وتقتل الـ Master، وتعد كام كتابة ضاعت."
+  tools: [WSL Ubuntu, Docker]
+  needs: ["بورت 8090 فاضي"]
+  minutes: 40
+  steps:
+    - do: ‏3 نسخ وباب واحد.
+      cmd: |
+        mkdir -p ~/adv/ha && cd ~/adv/ha
+        cat > haproxy.cfg <<'EOF'
+        defaults
+          mode http
+          timeout connect 1s
+          timeout client 10s
+          timeout server 5s
+          option redispatch
+          retries 2
+        frontend web
+          bind :80
+          default_backend apps
+        backend apps
+          option httpchk GET /
+          default-server check inter 1s fall 2 rise 2 resolvers docker init-addr last,libc,none
+          server app1 app1:80
+          server app2 app2:80
+          server app3 app3:80
+        resolvers docker
+          nameserver dns 127.0.0.11:53
+        listen stats
+          bind :8404
+          stats enable
+          stats uri /
+        EOF
+        cat > compose.yaml <<'EOF'
+        name: halab
+        x-app: &app { image: "traefik/whoami:v1.11" }
+        services:
+          app1: { <<: *app, hostname: app1 }
+          app2: { <<: *app, hostname: app2 }
+          app3: { <<: *app, hostname: app3 }
+          lb: { image: "haproxy:3.2-alpine", ports: ["127.0.0.1:8090:80", "127.0.0.1:8404:8404"], volumes: ["./haproxy.cfg:/usr/local/etc/haproxy/haproxy.cfg:ro"], depends_on: [app1, app2, app3] }
+        EOF
+        docker compose up -d 2>&1 | grep -E "lb.*Started|rror"; until curl -sf localhost:8090 >/dev/null; do sleep 1; done
+        for i in $(seq 30); do curl -s localhost:8090 | grep Hostname; done | sort | uniq -c
+      explain: "‏`retries` و `redispatch`: لو الاتصال فشل، جرب نسخة تانية من غير ما العميل يعرف. وافتح `localhost:8404` في المتصفح وسيبه قدامك."
+      expect: "‏10 لكل نسخة."
+    - do: اقتل واحدة تحت الحمل.
+      cmd: |
+        cat > hit.sh <<'EOF'
+        #!/bin/bash
+        ok=0; bad=0; end=$((SECONDS+$1)); while [ $SECONDS -lt $end ]; do curl -sf -m 3 -o /dev/null localhost:8090 && ok=$((ok+1)) || bad=$((bad+1)); done; echo "ok=$ok failed=$bad"
+        EOF
+        chmod +x hit.sh; ./hit.sh 12 & sleep 3; docker compose kill app2 2>&1 | grep Killed; wait %1
+        st() { curl -s 'localhost:8404/;csv' | awk -F, '$1=="apps" && $2 ~ /^app/ {print $2, $18}'; }; st
+      explain: "‏`kill` مش `stop`: من غير فرصة تقفل بأدب. الـ redispatch غطى اللحظة قبل ما الفحص يكتشف. بس لو طلب كان جوه النسخة ساعتها وبيكتب، كان ممكن يفشل."
+      expect: "‏failed=0 (أو 1)، و app2 حالتها DOWN أو MAINT."
+    - do: رجعها، وشوف الحد.
+      cmd: |
+        docker compose start app2 2>&1 | grep -c Started; sleep 5; st; docker compose kill app1 app2 app3 >/dev/null 2>&1; sleep 3; curl -s -o /dev/null -w '%{http_code}\n' -m 5 localhost:8090; docker compose start app1 app2 app3 >/dev/null 2>&1
+      explain: "النسخة رجعت لوحدها لما نجحت مرتين. ولما كلهم وقعوا: 503. وإحنا لسه عندنا نقطة واحدة: الـ HAProxy نفسه."
+      expect: "كلهم UP، وبعدها 503."
+    - do: البيانات أصعب. ‏Redis بتصويت.
+      cmd: |
+        cat > compose.redis.yaml <<'EOF'
+        name: haredis
+        x-r: &r { image: "redis:8-alpine" }
+        x-s: &s
+          image: redis:8-alpine
+          depends_on: [r1, r2, r3]
+          command: ["sh", "-c", "sleep 2; printf 'sentinel resolve-hostnames yes\\nsentinel announce-hostnames yes\\nsentinel monitor main r1 6379 2\\nsentinel down-after-milliseconds main 2000\\nsentinel failover-timeout main 10000\\n' > /tmp/s.conf; exec redis-sentinel /tmp/s.conf"]
+        services:
+          r1: { <<: *r, hostname: r1, command: [redis-server, --replica-announce-ip, r1] }
+          r2: { <<: *r, hostname: r2, command: [redis-server, --replica-announce-ip, r2, --replicaof, r1, "6379"] }
+          r3: { <<: *r, hostname: r3, command: [redis-server, --replica-announce-ip, r3, --replicaof, r1, "6379"] }
+          s1: *s
+          s2: *s
+          s3: *s
+        EOF
+        rc() { docker compose -f compose.redis.yaml "$@"; }; rc up -d 2>&1 | grep -c Started; sleep 8
+        who() { rc exec -T $1 redis-cli -p 26379 sentinel get-master-addr-by-name main | head -1; }
+        echo "master: $(who s1)"; rc exec -T s1 redis-cli -p 26379 sentinel master main | paste - - | grep -E "num-slaves|num-other|quorum"
+      explain: "‏Sentinel حارس: بيراقب ويصوت. ‏quorum 2 من 3: حارس واحد شبكته مقطوعة ميقدرش يقرر لوحده."
+      expect: "‏6، و master: r1، و num-slaves 2، و num-other-sentinels 2."
+    - do: اقتل الـ Master وعد الخسارة.
+      cmd: |
+        cat > writer.sh <<'EOF'
+        # asks a sentinel who the master is, then writes; counts what the master acknowledged
+        ok=0; bad=0; for i in $(seq 1 150); do M=$(redis-cli -h s2 -p 26379 sentinel get-master-addr-by-name main | head -1)
+          if [ "$(timeout 1 redis-cli -h "$M" incr orders 2>/dev/null | grep -cE '^[0-9]+$')" = 1 ]; then ok=$((ok+1)); else bad=$((bad+1)); fi; sleep 0.1; done; echo "acknowledged=$ok failed=$bad"
+        EOF
+        rc run --rm -T -v "$PWD/writer.sh:/w.sh:ro" --entrypoint sh s1 /w.sh 2>/dev/null & sleep 6; rc kill r1 2>&1 | grep Killed; wait %1
+        M=$(who s2); echo "new master: $M  orders stored: $(rc exec -T $M redis-cli get orders)"
+        rc start r1 2>&1 | grep -c Started; sleep 12; rc exec -T r1 redis-cli role | head -2 | paste - -
+      explain: "كام ثانية فشل (اكتشاف 2 + تصويت)، وبعدها كمل. قارن acknowledged بـ stored: لو أقل، في كتابات الـ Master قال \"تمام\" وماتت معاه، لأن النسخ **غير متزامن**. ولما r1 رجع، بقى Replica ومحاولش يرجع ملك."
+      expect: "‏failed رقم صغير، و new master ‏r2 أو r3، و r1 بقى slave."
+  verify: "اقتل اتنين من الـ Sentinels وبعدها الـ Master. هل فيه Failover؟ ليه؟"
+  troubleshooting:
+    - p: "كل النسخ DOWN وهي شغالة."
+      s: "الفحص بيسأل مسار غلط. شوف العمود LastChk في صفحة 8404."
+    - p: "‏Sentinel لسه بيقول r1."
+      s: "استنى 5 ثواني. ولو فضل، `rc logs s1 | tail`، وتأكد إن quorum أقل من عدد الأحياء."
+  extra: "استخدم `WAIT 1 100` بعد كل كتابة: بيستنى Replica تأكد. قارن السرعة والخسارة."
+  cleanup: |
+    ```Ubuntu
+    docker compose down; docker compose -f compose.redis.yaml down
+    ```
+mistakes:
+  - m: "نسختين على نفس الجهاز أو المنطقة."
+    fix: "وزعهم على AZ مختلفة."
+  - m: "‏Session محفوظة جوه التطبيق."
+    fix: "‏Redis أو JWT، والنسخ تبقى زي بعض."
+  - m: "‏Replica = Backup."
+    fix: "‏DELETE غلط بيتنسخ في ثانية. ده درس الـ DR."
+  - m: "‏Quorum بعدد زوجي."
+    fix: "‏3 أو 5."
+summary:
+  - دور على النقطة الواحدة في كل طبقة.
+  - ‏Load Balancer بفحص صحة وإعادة توجيه.
+  - الأغلبية بتمنع Split brain.
+  - النسخ غير المتزامن ممكن يضيع آخر لحظات.
+terms:
+  - { t: SPOF, ar: "نقطة واحدة لو وقعت كله يقع." }
+  - { t: Failover, ar: "التحويل للنسخة التانية." }
+  - { t: Quorum, ar: "أقل عدد أصوات عشان قرار يتاخد." }
+  - { t: Split brain, ar: "نسختين كل واحدة فاكرة إنها الأساسية." }
+quiz:
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: ‏5 عقد في Cluster. يستحمل وقوع كام؟
+    options: ["2", "3", "4", "1"]
+    explain: لازم 3 أحياء.
+  - kind: scenario
+    level: 2
+    ref: 1
+    q: سيرفرين، كل واحد على 75%. واحد وقع.
+    options: [التاني هيقع من الحمل, مفيش مشكلة, الحمل بينزل, الـ LB بيقف]
+    explain: "150% على واحد."
+  - kind: scenario
+    level: 2
+    ref: 0
+    q: ‏3 نسخ من التطبيق وقاعدة بيانات واحدة على سيرفر واحد.
+    options: [القاعدة نقطة فشل واحدة, النظام HA, محتاج نسخة رابعة, المشكلة في DNS]
+    explain: أضعف حلقة.
+  - kind: tf
+    level: 1
+    ref: 4
+    q: الـ Replica تغني عن النسخة الاحتياطية.
+    answer: false
+    explain: الغلطة بتتنسخ.
+  - kind: scenario
+    level: 3
+    ref: 2
+    q: فحص الصحة بيسأل قاعدة البيانات، والقاعدة بطأت ثانيتين، والموقع كله 503.
+    options: [كل النسخ خرجت مع بعض من الـ LB, الـ LB وقع, الشهادة خلصت, DNS]
+    explain: خلي فحص الـ LB خفيف.
+  - kind: mcq
+    level: 2
+    ref: 3
+    q: ‏Split brain يعني؟
+    options: [اتنين Primary بيكتبوا في نفس الوقت, سيرفر بطيء, بيانات متشفرة, نسختين متطابقتين]
+    explain: التصويت بيمنعها.
+  - kind: mcq
+    level: 2
+    ref: 1
+    q: الأبسط لقاعدة بيانات بكتابة كتير؟
+    options: [Active-Passive بـ Failover, Active-Active في كل مكان, نسخة واحدة, ملفات]
+    explain: كتابة من مكان واحد.
+  - kind: bug
+    level: 2
+    ref: 0
+    q: "إيه المشكلة هنا كـ HA؟"
+    code: |
+      app-1  us-east-1a
+      app-2  us-east-1a
+      app-3  us-east-1a
+    options: [كلهم في AZ واحدة, العدد فردي, محتاج Region تانية فورًا, الأسماء]
+    explain: وزعهم على a و b و c.
+exercise:
+  q: "‏LB ‏99.99%، و 2 نسخ تطبيق كل واحدة 99% (واحدة تكفي)، وقاعدة 99.9%. كام الإجمالي؟ وتصلح إيه الأول؟"
+  answer: |
+    التطبيق: ‏1 − 0.01² = 99.99%.
+
+    الكل: ‏0.9999 × 0.9999 × 0.999 = **99.88%**، يعني حوالي 52 دقيقة في الشهر.
+
+    القاعدة الأول: هي 43 من الـ 52. أي حاجة تانية مش هتفرق.
+sources:
+  - { t: "AWS Well-Architected: Reliability", url: "https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/welcome.html" }
+  - { t: "Redis Sentinel", url: "https://redis.io/docs/latest/operate/oss_and_stack/management/sentinel/" }
+  - { t: "HAProxy health checks", url: "https://docs.haproxy.org/" }

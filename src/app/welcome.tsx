@@ -25,7 +25,7 @@ export default function Welcome() {
       <Row style={{ justifyContent: 'center' }}><Chip title="العربية" on={prefs.lang === 'ar'} onPress={() => void setPref('lang', 'ar')} /><Chip title="English" on={prefs.lang === 'en'} onPress={() => void setPref('lang', 'en')} /></Row>
       <Card>
         <Line n="book" a={t('كل درس: شرح بسيط، وبعده Lab على جهازك، وبعده اختبار.', 'Each lesson: a simple explanation, a lab on your computer, then a quiz.')} />
-        <Line n="lock-open" a={t('الدرس الجاي بيفتح لما تخلص اللي قبله وتنجح فيه.', 'The next lesson opens when you finish and pass the one before.')} />
+        <Line n="lock-open" a={t('كل الدروس مفتوحة. فيه ترتيب مقترح، وتقدر تروح لأي درس في أي وقت.', 'Every lesson is open. There is a suggested order, and you can go to any lesson at any time.')} />
         <Line n="phone-portrait" a={t('تقدمك بيتحفظ على جهازك، والدروس بتشتغل من غير إنترنت. الفيديوهات بس محتاجة نت.', 'Progress stays on your phone and lessons work offline. Only videos need the internet.')} />
       </Card>
       <Card><T w="b">{t('هتذاكر قد إيه في اليوم؟', 'How long will you study each day?')}</T><Row style={{ flexWrap: 'wrap' }}>{dailyOptions.map((m) => <Chip key={m} title={minutesName(m, t)} on={prefs.dailyMinutes === m} onPress={() => void setPref('dailyMinutes', m)} />)}</Row></Card>
