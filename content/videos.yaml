@@ -412,3 +412,107 @@ iac-12:
   - { id: "CHobFQf57LE", title: "Terraform + Ansible Tutorial | Automate Infrastructure & Server Configuration (Full Demo)", channel: "DevOps Steps - DevOps & Clouds Tutorial", lang: en, level: 2, about: "‏Terraform يبني و Ansible يظبط." }
 k8s-16:
   - { id: "jImA5Nv9sAg", title: "15 Kubernetes Best Practices | Kubernetes Primer", channel: "Tech Primers", lang: en, level: 2, about: "‏15 عادة قبل الإنتاج." }
+
+# دروس المراحل الأولى، اتضافت في 1.12.0
+it-04:
+  - { id: r3Jy5dHOj3g, title: "SSD vs HDD vs NVMe vs SATA vs mSATA vs M2: Storage Devices EXPLAINED!", channel: How-FixIT, lang: en, level: 1, about: "الفرق بين أنواع التخزين ووصلاتها." }
+it-05:
+  - { id: LKWQUhm0GLk, title: "ما هو الفرق بين BIOS و UEFI Booting Firmware", channel: RaadLinuxME, lang: ar, level: 1, about: "الفرق بين BIOS و UEFI بالعربي." }
+it-06:
+  - { id: 26QPDBe-NB8, title: "Operating Systems: Crash Course Computer Science #18", channel: CrashCourse, lang: en, level: 1, about: "يعني إيه نظام تشغيل وليه ظهر." }
+it-07:
+  - { id: sguDImkqCaE, title: "PowerShell Get-Service Tutorial: View & Check Windows Services Status for Beginners", channel: CodeLucky, lang: en, level: 1, about: "تشوف خدمات Windows وحالتها من PowerShell." }
+net-05:
+  - { id: BKc7p4QQxGM, title: "أساسيات برتوكول IPv6", channel: EVEREST ACADEMY, lang: ar, level: 1, about: "أساسيات IPv6 بالعربي." }
+  - { id: RLOxFY_yYIs, title: "109- Section 17 : 2. Why Do We Need IPv6 ? - CCNA (Arabic)", channel: EVEREST ACADEMY, lang: ar, level: 2, about: "ليه محتاجين IPv6، من كورس CCNA." }
+net-07:
+  - { id: JEX6El3Uokg, title: "Routing Tables | Explained Simply", channel: TechVision Animated, lang: en, level: 1, about: "الـ Routing Table بالرسوم." }
+  - { id: FAY43J3FvZk, title: "How Routers Actually Work – IP Addresses, Routing Tables & NAT Explained (Animated)", channel: TechVision Animated, lang: en, level: 2, about: "الـ Router بيشتغل إزاي، ومعاه NAT." }
+net-11:
+  - { id: 8HH90zRaueE, title: "What is HTTP and What are HTTP Status Codes? List Of Important Status Codes", channel: ProgrammingKnowledge, lang: en, level: 1, about: "يعني إيه HTTP وأهم أرقام الردود." }
+lx-19:
+  - { id: oS5uH0mzMTg, title: "Backup and Restore Your Linux System with rsync", channel: Average Linux User, lang: en, level: 1, about: "نسخة احتياطية واسترجاع بـ rsync." }
+lx-20:
+  - { id: DmR8cWqlxPI, title: "10 Essential Steps to Harden Your Linux Server | First Steps #linux #hardening #security #homelab", channel: HomeSec Explorer, lang: en, level: 2, about: "أول خطوات تأمين سيرفر جديد." }
+git-03:
+  - { id: RIYrfkZjWmA, title: "Git & GitHub Tutorial for Beginners #7 - Undoing Things", channel: Net Ninja, lang: en, level: 1, about: "التراجع عن التغييرات في Git." }
+git-04:
+  - { id: IamCt_2SB3A, title: "[Arabic] Learn Git & GitHub #12 - Learn About Branching And Merging", channel: Elzero Web School, lang: ar, level: 1, about: "الفروع والدمج بالعربي." }
+git-06:
+  - { id: 0chZFIZLR_0, title: "Git MERGE vs REBASE: Everything You Need to Know", channel: ByteByteGo, lang: en, level: 2, about: "الفرق بين Merge و Rebase." }
+git-09:
+  - { id: Vk6GJDxCfEg, title: "How To Use GitHub Issues For Beginners", channel: corbin, lang: en, level: 1, about: "استخدام GitHub Issues من الأول." }
+git-11:
+  - { id: iUrQWj-S2iE, title: "شرح GitHub Actions مع مشروع عملي (Demo)", channel: Infra Inspector with Alaa, lang: ar, level: 1, about: "‏GitHub Actions بالعربي مع تطبيق." }
+git-12:
+  - { id: K7-wrGpnqUM, title: "How to Rescue Your Commits with Git Reflog", channel: System Crafters, lang: en, level: 2, about: "ترجع Commits ضاعت بـ reflog." }
+prog-01:
+  - { id: hQnZxqp3Q0Y, title: "Learn Python in Arabic #007 - Variables Part One", channel: Elzero Web School, lang: ar, level: 1, about: "المتغيرات في Python بالعربي." }
+prog-02:
+  - { id: v8ZehXS3XF0, title: "Learn Python in Arabic #041 - Control Flow - If, Elif, Else", channel: Elzero Web School, lang: ar, level: 1, about: "الشروط في Python بالعربي." }
+prog-03:
+  - { id: 9rU2fImqSR4, title: "Learn Python in Arabic #048 - Loop - While Training's", channel: Elzero Web School, lang: ar, level: 1, about: "تدريبات على while." }
+  - { id: 9JJDDKj_tGA, title: "Learn Python in Arabic #052 - Loop For Training's", channel: Elzero Web School, lang: ar, level: 1, about: "تدريبات على for." }
+prog-04:
+  - { id: CCMKMBGUxkc, title: "Learn Python in Arabic #057 - Function Parameters And Arguments", channel: Elzero Web School, lang: ar, level: 1, about: "الـ Functions والـ Parameters بالعربي." }
+prog-05:
+  - { id: EpZH9JozUzA, title: "Learn Python in Arabic #021 - Lists", channel: Elzero Web School, lang: ar, level: 1, about: "الـ Lists بالعربي." }
+  - { id: BQ7jFrysbQU, title: "Learn Python in Arabic #030 - Dictionary", channel: Elzero Web School, lang: ar, level: 1, about: "الـ Dictionary بالعربي." }
+prog-06:
+  - { id: LBf_8txij3I, title: "Learn Python in Arabic #091 - Exceptions Handling Try, Except, Else, Finally", channel: Elzero Web School, lang: ar, level: 1, about: "التعامل مع الأخطاء بـ try و except." }
+  - { id: U2ePyJsiVdw, title: "Learn Python in Arabic #093 - Debugging Code", channel: Elzero Web School, lang: ar, level: 1, about: "الـ Debugging خطوة بخطوة." }
+prog-10:
+  - { id: sGO9wAsAW4c, title: "Text Manipulation in Linux - Parsing logs with sed, awk, and grep", channel: Robert Cowher - AI & Robotics Tinkerer, lang: en, level: 2, about: "تحليل Logs بـ grep و sed و awk." }
+prog-12:
+  - { id: qNV7co-tZTc, title: "“Automate Linux System Health Checks with Bash", channel: Tech for All, lang: en, level: 2, about: "‏Script Bash بيفحص حالة السيرفر." }
+prog-17:
+  - { id: aC0ZoZZuhzw, title: "Python JSON Tutorial | Working with JSON Data using the json Module (2020)", channel: Rajsuthan Gopinath, lang: en, level: 1, about: "التعامل مع JSON في Python." }
+prog-20:
+  - { id: rNGJtWGQ3b8, title: "Automating Sysadmin Tasks with Python with Gina Bueno", channel: vBrownBag, lang: en, level: 2, about: "أتمتة شغل إدارة الأنظمة بـ Python." }
+prog-21:
+  - { id: yqm6MBt-yfY, title: "Python Tutorial: Write a Script to Monitor a Website, Send Alert Emails, and Reboot Servers", channel: Corey Schafer, lang: en, level: 2, about: "‏Script بيراقب موقع ويبعت تنبيه." }
+web-02:
+  - { id: RwjOjgk1oZ4, title: "HTTP Response Message Explained | Status Codes, Headers & Body Simplified", channel: Full2Updates, lang: en, level: 1, about: "أجزاء الرد: الرقم والـ Headers والمحتوى." }
+  - { id: qd_sb84_VAg, title: "HTTP Request Methods+ Status Code (HTTP Concepts- Part 2)", channel: "PSTA: Performance & Security Testing Academy", lang: en, level: 1, about: "أنواع الطلبات وأرقام الردود." }
+web-04:
+  - { id: 3dkFE3gmngM, title: "Apache Virtual Host Explained", channel: Tech Blog, lang: en, level: 1, about: "الـ Virtual Host في Apache." }
+web-05:
+  - { id: YJC2E32ubxA, title: "Proxy vs Reverse Proxy Server Explained البروكسي و البروكسي المعكوس {ما لا يسع السنيور جهله 9}", channel: "Islam Mahmoud | إسلام محمود", lang: ar, level: 1, about: "الفرق بين Proxy و Reverse Proxy بالعربي." }
+web-07:
+  - { id: UFsTJ1zanXU, title: "SQL Beginner to Advanced in 2 Hours in (Arabic)", channel: Moataz Bellah Darwish معتز بالله درويش, lang: ar, level: 1, about: "كورس SQL بالعربي في ساعتين." }
+web-10:
+  - { id: eESMCA2O7TU, title: "Learn PostgreSQL Database Administration (DBA) for Beginners - Full Course", channel: Code Geek, lang: en, level: 2, about: "كورس كامل في إدارة PostgreSQL، خد منه اللي يخص الدرس." }
+web-11:
+  - { id: WB6WzuFHcP8, title: "Backing Up a Postgres Database with pg_dump and pg_restore", channel: WittCode, lang: en, level: 1, about: "نسخ PostgreSQL ورجوعه بـ pg_dump و pg_restore." }
+web-13:
+  - { id: KWIIPKbdxD0, title: "How to Deploy Flask with Gunicorn and Nginx (on Ubuntu)", channel: Tony Teaches Tech, lang: en, level: 2, about: "نشر تطبيق Flask ورا Nginx." }
+dk-12:
+  - { id: pLn9oaIjsgE, title: "Docker Logs, Exec and Inspect: Debug a Container That Keeps Exiting", channel: DevOps Simplified, lang: en, level: 1, about: "تشخيص Container بيقف لوحده." }
+dk-14:
+  - { id: 4GcUnR86Xq0, title: "Docker Compose Hands-On: Build a Multi-Container App from Scratch | Live | Red9SysTech", channel: Red9SysTech, lang: en, level: 2, about: "بناء تطبيق من كذا Container بـ Compose." }
+cloud-02:
+  - { id: 3WIJ4axzFlU, title: "Public Cloud vs Private Cloud vs Hybrid Cloud", channel: IntelCanada, lang: en, level: 1, about: "الفرق بين الأنواع التلاتة." }
+cloud-03:
+  - { id: gWDTRf_kGHI, title: "FinOps Explained in 5 Minutes | What is FinOps?", channel: Anglepoint, lang: en, level: 1, about: "إدارة تكلفة الـ Cloud في 5 دقايق." }
+cloud-08:
+  - { id: F6RB4X6dLw4, title: "AWS بالعربي - Amazon Object Storage \"S3\" - 020", channel: Cloud Simplified, lang: ar, level: 1, about: "‏S3 بالعربي." }
+cloud-09:
+  - { id: TaivL1aE3K0, title: "AWS Application Load Balancer with AWS Auto Scaling Group", channel: Cloud Guru, lang: en, level: 2, about: "‏Load Balancer مع Auto Scaling." }
+  - { id: J3IEhGgWH4M, title: "The Only AWS Route 53 Guide You Will Ever Need", channel: Cloud With Zain, lang: en, level: 2, about: "‏Route 53 بالتفصيل." }
+cloud-12:
+  - { id: Yxl7e88cTAQ, title: "Basics of Amazon CloudWatch and CloudWatch Metrics | AWS Tutorials for Beginners", channel: Tiny Technical Tutorials, lang: en, level: 1, about: "أساسيات CloudWatch والـ Metrics." }
+cloud-14:
+  - { id: Ris23gKc7s0, title: "How can I use AWS Budgets to track my spending and usage?", channel: Amazon Web Services, lang: en, level: 1, about: "تعمل Budget يتابع مصاريفك، من القناة الرسمية." }
+cloud-16:
+  - { id: xJTz7ZMafHA, title: "( Azure Virtual Network) Azure Fundamentals | AZ-900- By: Mohamed Zohdy - عربي - شرح كامل", channel: Mohamed Zohdy - محمد زهدي, lang: ar, level: 1, about: "شبكات Azure بالعربي." }
+  - { id: zsJMMcl7QaE, title: "Azure Network Security Groups (NSG) Step-by-Step Tutorial", channel: rijoskill, lang: en, level: 1, about: "قواعد الـ NSG خطوة بخطوة." }
+cloud-17:
+  - { id: _hyZpsqgV40, title: "What is Blob , File Share, Queue, Table (No SQL) - Azure Storage Account (10/100)", channel: Analytics with Nags, lang: en, level: 1, about: "أنواع التخزين جوه Storage Account." }
+cloud-18:
+  - { id: 92oJ20XeQso, title: "Querying Azure Log Analytics (with KQL)", channel: Dustin Vannoy, lang: en, level: 2, about: "الاستعلام في Log Analytics بلغة KQL." }
+cloud-19:
+  - { id: kDCEL4KoZ_g, title: "Learn Azure DevOps YAML Pipelines: Simple Guide for Beginners", channel: The Journey of DevOps, lang: en, level: 1, about: "أول Pipeline بـ YAML." }
+cloud-20:
+  - { id: tRjhTcXMAbo, title: "Deploy to Azure Kubernetes Service (AKS) and Container Registry (ACR) using Azure DevOps Pipelines", channel: Andrei Barbu - courscape com, lang: en, level: 2, about: "من ACR لـ AKS بـ Pipeline." }
+cloud-21:
+  - { id: Oj9BblpnOCE, title: "Azure Pricing Calculator & Cost Estimate Overview", channel: ACI Learning, lang: en, level: 1, about: "تحسب التكلفة قبل ما تبدأ." }
